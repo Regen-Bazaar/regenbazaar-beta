@@ -2,6 +2,8 @@
 
 import { actionLabel, type CostInUsd, type ExtractedActionV02, type IVResultV02, type ImpactDomain, type PriceResultV02 } from "@rb/impact-engine";
 import { Icon } from "../ui/Icon";
+import { Emblem } from "../ui/Emblem";
+import { sdgNumbers } from "../../lib/sdg";
 import { FrameworkTag } from "../FrameworkTag";
 import { ErrorNote } from "../ErrorNote";
 import { DOMAIN_LABEL, fmt } from "../../lib/impact-view";
@@ -24,7 +26,7 @@ function proofText(f: TokenizeForm, level: number): string {
 }
 
 /** "Your impact so far": the card a buyer will roughly see, built from what is typed so far. `full` adds place, proof and price. */
-export function Summary({ f, d, full }: { f: TokenizeForm; d: Derived; full: boolean }) {
+export function Summary({ f, d, full, seed }: { f: TokenizeForm; d: Derived; full: boolean; seed: string }) {
   const area = (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "";
   const has = d.scored.length > 0;
   const tiles = [...d.scored].sort((a, b) => b.quantity - a.quantity).slice(0, 3);
@@ -33,9 +35,14 @@ export function Summary({ f, d, full }: { f: TokenizeForm; d: Derived; full: boo
   return (
     <div className="card tk-prev">
       <div className="tk-prev-top">
-        <span className={`tk-area ${has ? "" : "off"}`}>
-          <Icon name={area ? DOMAIN_ICON[area] : "sprout"} title={area ? DOMAIN_LABEL[area] : undefined} />
-        </span>
+        {has ? (
+          // The pattern is drawn from this draft's own number; after sending it is drawn from the impact's number.
+          <Emblem seed={seed} domain={area || null} sdgs={sdgNumbers(d.iv.frameworkTags.sdg)} className="tk-emblem" />
+        ) : (
+          <span className="tk-area off">
+            <Icon name={area ? DOMAIN_ICON[area] : "sprout"} />
+          </span>
+        )}
         <div>
           <h3>{f.title.trim() || "Your impact"}</h3>
           {!has ? (
@@ -142,8 +149,10 @@ export function ReviewStep({
   closedLinks,
   goTo,
   networkName,
+  seed,
   sending,
   sendError,
+  draftSaved,
 }: {
   f: TokenizeForm;
   d: Derived;
@@ -151,8 +160,10 @@ export function ReviewStep({
   closedLinks: number;
   goTo: (step: number) => void;
   networkName: string;
+  seed: string;
   sending: boolean;
   sendError: string | null;
+  draftSaved: boolean;
 }) {
   const fixes = fixList(problems);
   return (
@@ -161,8 +172,8 @@ export function ReviewStep({
         <div className="note note-bad" role="alert">
           <Icon name="alert" />
           <div>
-            <b>Not sent. Nothing is lost</b>
-            Everything you entered is still on this page. Try again in a moment.
+            <b>{draftSaved ? "Not sent. Your draft is safe" : "Not sent. Nothing is lost"}</b>
+            {draftSaved ? "Everything you entered is saved on this device. Try again in a moment." : "Everything you entered is still on this page. Try again in a moment."}
             <ErrorNote text={sendError} className="mt-1 text-label" />
           </div>
         </div>
@@ -199,7 +210,7 @@ export function ReviewStep({
           </div>
         </div>
       )}
-      <Summary f={f} d={d} full />
+      <Summary f={f} d={d} full seed={seed} />
       <HowCounted f={f} d={d} />
       {f.otherActions.trim() && (
         <div className="card tk-links">
@@ -257,7 +268,7 @@ export function WhatNext() {
 
 const STAGES = ["Sent", "Checked", "Verified", "On sale", "Sold out"];
 
-export function Sent({ id, title, area, onAnother }: { id: string; title: string; area: ImpactDomain | ""; onAnother: () => void }) {
+export function Sent({ id, title, area, sdgs, onAnother }: { id: string; title: string; area: ImpactDomain | ""; sdgs: number[]; onAnother: () => void }) {
   const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
   return (
     <main className="page-wrap py-8 md:py-12">
@@ -268,9 +279,7 @@ export function Sent({ id, title, area, onAnother }: { id: string; title: string
         <div className="tk-side">
           <div className="card tk-prev" role="status">
             <div className="tk-prev-top">
-              <span className="tk-area">
-                <Icon name={area ? DOMAIN_ICON[area] : "sprout"} />
-              </span>
+              <Emblem seed={id} domain={area || null} sdgs={sdgs} className="tk-emblem" />
               <div>
                 <h3>{title}</h3>
                 <span className="tk-place">
