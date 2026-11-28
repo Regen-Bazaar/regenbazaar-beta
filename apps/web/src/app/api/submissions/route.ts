@@ -23,6 +23,7 @@ import { currentNetwork } from "../../../lib/network-server";
 import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
+import { galleryLinks } from "../../../lib/tokenize/links";
 
 export const runtime = "nodejs";
 
@@ -138,12 +139,15 @@ export async function POST(req: Request) {
   if (!cost.ok) return NextResponse.json({ error: cost.error }, { status: 422 });
 
   // Evidence links: plain http(s) URLs only (rendered as links, never embedded).
-  const mediaUris = Array.isArray(body.mediaUris)
+  const givenMedia = Array.isArray(body.mediaUris)
     ? (body.mediaUris as unknown[])
         .filter((u): u is string => typeof u === "string" && /^https?:\/\/\S{3,300}$/i.test(u.trim()))
         .map((u) => u.trim())
         .slice(0, MAX_MEDIA)
     : [];
+  // The form sends one list. Without a separate media list, links to photo and video pages among the proof links
+  // fill the gallery; every link still goes through the proof checks.
+  const mediaUris = body.mediaUris === undefined ? galleryLinks(proofLinks.value).slice(0, MAX_MEDIA) : givenMedia;
 
   const recorder = createRunRecorder();
   const verdict = await moderate([`Organisation: ${orgName}`, `Title: ${title}`, description, ...mediaUris, ...proofLinks.value].join("\n"), { onRun: recorder.onRun });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import {
   computeImpactValueV02,
@@ -32,6 +32,7 @@ import {
   toSubmitBody,
   type TokenizeForm,
 } from "../../lib/tokenize/form";
+import type { LinkState } from "../../lib/tokenize/links";
 import "./tokenize.css";
 
 // Only Community-layer actions are offered; parked ones (need capital or professionals) are not scored.
@@ -79,6 +80,37 @@ export default function Tokenize() {
         if (textNow.current === asked) setReader("keywords");
       });
   }, [step, f.description, f.actionsFromText]);
+  // What our server saw when it tried to open each link, for the period typed at that moment. Kept out of the form:
+  // it is a reading, not something the creator entered.
+  const [linkStates, setLinkStates] = useState<Record<string, LinkState>>({});
+  const period = `${f.periodStart}|${f.periodEnd}`;
+  const periodNow = useRef(period);
+  periodNow.current = period;
+  const checkLink = useCallback((url: string) => {
+    const key = `${url}|${periodNow.current}`;
+    const [periodStart, periodEnd] = periodNow.current.split("|");
+    setLinkStates((m) => ({ ...m, [key]: { state: "checking" } }));
+    fetch("/api/link-check", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ url, periodStart: periodStart || undefined, periodEnd: periodEnd || undefined }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("no answer"))))
+      .then((b: LinkState) => {
+        const ok =
+          b.state === "ok" || b.state === "no_date" || b.state === "closed" || (b.state === "outside" && /^\d{4}-\d{2}-\d{2}$/.test(b.date) && (b.side === "early" || b.side === "late"));
+        setLinkStates((m) => ({ ...m, [key]: ok ? b : { state: "unknown" } }));
+      })
+      .catch(() => setLinkStates((m) => ({ ...m, [key]: { state: "unknown" } })));
+  }, []);
+  useEffect(() => {
+    if (step !== 3) return;
+    for (const url of f.links) if (!linkStates[`${url}|${period}`]) checkLink(url);
+    // linkStates is read, not watched: a finished check must not start another one.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step, f.links, period, checkLink]);
+  const closed = useMemo(() => new Set(f.links.filter((l) => linkStates[`${l}|${period}`]?.state === "closed")), [f.links, linkStates, period]);
+
   const d: Derived = useMemo(() => {
     const scored = f.actionsFromText === f.description ? f.actions : ruleBasedExtract(f.description);
     const iv = computeImpactValueV02(scored, {
@@ -88,7 +120,7 @@ export default function Tokenize() {
       registry: f.registry && f.registry !== "none" ? registryOf(f) : undefined,
     });
     const cost = buildCost(f);
-    const level = expectedLevel(f);
+    const level = expectedLevel(f, closed);
     return {
       scored,
       iv,
@@ -96,7 +128,7 @@ export default function Tokenize() {
       price: level > 0 ? computePriceV02(iv.impactValue, level >= 2 ? "P2" : "P1", cost) : null,
       level,
     };
-  }, [f]);
+  }, [f, closed]);
 
   const problems = useMemo(() => checkForm(f), [f]);
   const here = problemsOfStep(problems, step);
@@ -206,9 +238,9 @@ export default function Tokenize() {
               />
             )}
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
-            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} />}
+            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} goTo={goTo} networkName={NETWORK.chain.name} sending={sending} sendError={sendError} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} sending={sending} sendError={sendError} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (

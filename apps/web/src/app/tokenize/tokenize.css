@@ -620,3 +620,18 @@
     width: 100%;
   }
 }
+
+/* Marks under a link: what our server saw when it opened it */
+.tk-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+.tk-marks .ic {
+  width: 14px;
+  height: 14px;
+}
+.tk-linkrow .textlink {
+  margin: -6px 0;
+}
