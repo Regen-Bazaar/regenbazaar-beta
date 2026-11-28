@@ -27,7 +27,9 @@ export type LogAction =
   | "withdraw_request"
   | "withdraw_approve"
   | "withdraw_reject"
-  | "edition_limit_lift";
+  | "edition_limit_lift"
+  | "photo_hide"
+  | "photo_show";
 
 export type LogEntry = {
   action: LogAction;

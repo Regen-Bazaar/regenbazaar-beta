@@ -24,6 +24,7 @@ import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
 import { galleryLinks } from "../../../lib/tokenize/links";
+import { attachPhotos, parsePhotoAttach } from "../../../lib/media";
 
 export const runtime = "nodejs";
 
@@ -137,6 +138,9 @@ export async function POST(req: Request) {
   if (!registry.ok) return NextResponse.json({ error: registry.error }, { status: 422 });
   const cost = parseCost(body.cost);
   if (!cost.ok) return NextResponse.json({ error: cost.error }, { status: 422 });
+  // Photos uploaded while drafting wait in a holding area; here they are only named, to be attached after scoring.
+  const photos = parsePhotoAttach(body.photos);
+  if (!photos.ok) return NextResponse.json({ error: photos.error }, { status: 422 });
 
   // Evidence links: plain http(s) URLs only (rendered as links, never embedded).
   const givenMedia = Array.isArray(body.mediaUris)
@@ -185,9 +189,12 @@ export async function POST(req: Request) {
       { extractor },
     );
     await recorder.flush(db, submission.id);
+    // A photo that fails to attach never loses the submission: the creator sees the count and the validator the rest.
+    const photosAttached = photos.value ? await attachPhotos(db, submission.id, photos.value).catch(() => 0) : 0;
     return NextResponse.json(
       {
         id: submission.id,
+        photos: photosAttached,
         status: submission.status,
         methodologyVersion: submission.methodologyVersion,
         impactValue: iv.impactValue,

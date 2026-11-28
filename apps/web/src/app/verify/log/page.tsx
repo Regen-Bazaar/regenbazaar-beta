@@ -25,7 +25,7 @@ type Member = { id: string; name: string | null; wallet: string };
 const ACTIONS = [
   "sign_in", "sign_in_refused", "sign_out", "proof_check", "open_impact", "add_note", "set_place_names", "set_proof_level", "set_esm", "approve", "reject", "request_info",
   "partner_create", "partner_pause", "partner_resume", "partner_detach", "validator_add", "validator_remove", "role_change", "first_admin",
-  "withdraw_request", "withdraw_approve", "withdraw_reject", "edition_limit_lift",
+  "withdraw_request", "withdraw_approve", "withdraw_reject", "edition_limit_lift", "photo_hide", "photo_show",
 ];
 
 export default function Log() {

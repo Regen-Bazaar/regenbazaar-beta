@@ -33,6 +33,8 @@ const ACTION_TEXT: Record<string, string> = {
   withdraw_approve: "Withdrawal approved",
   withdraw_reject: "Withdrawal rejected",
   edition_limit_lift: "Edition limit lifted",
+  photo_hide: "Photo hidden",
+  photo_show: "Photo shown again",
 };
 
 export const actionTitle = (a: string) => ACTION_TEXT[a] ?? a.replace(/_/g, " ");
