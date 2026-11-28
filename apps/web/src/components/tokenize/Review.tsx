@@ -139,6 +139,7 @@ export function ReviewStep({
   f,
   d,
   problems,
+  closedLinks,
   goTo,
   networkName,
   sending,
@@ -147,6 +148,7 @@ export function ReviewStep({
   f: TokenizeForm;
   d: Derived;
   problems: Problem[];
+  closedLinks: number;
   goTo: (step: number) => void;
   networkName: string;
   sending: boolean;
@@ -182,6 +184,18 @@ export function ReviewStep({
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+      {closedLinks > 0 && closedLinks === f.links.length && (
+        <div className="note" role="status">
+          <Icon name="lock" />
+          <div>
+            <b>{closedLinks === 1 ? "Your only link does not open for us" : "None of your links opens for us"}</b>
+            You can still send: a validator will try by hand. A link that opens, or a screenshot, makes the check faster.
+            <button type="button" className="textlink" onClick={() => goTo(3)}>
+              Go to the links, step 4
+            </button>
           </div>
         </div>
       )}

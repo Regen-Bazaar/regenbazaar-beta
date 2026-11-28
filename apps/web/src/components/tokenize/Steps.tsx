@@ -20,6 +20,7 @@ import { Note } from "../ui/Note";
 import { Sheet } from "../ui/Sheet";
 import { DOMAIN_KEYS, DOMAIN_LABEL, fmt } from "../../lib/impact-view";
 import { CARBON_STANDARDS, MAX_LINKS, MAX_OTHER_ACTIONS, normalizeLink, num, type TokenizeForm } from "../../lib/tokenize/form";
+import { isGalleryLink, type LinkState } from "../../lib/tokenize/links";
 import { DOMAIN_ICON, DecimalInput, Field, Hint, actionIcon, countryName, invalid } from "./parts";
 
 export interface StepProps {
@@ -551,7 +552,85 @@ export function EvidenceLadder({ level }: { level: number }) {
   );
 }
 
-export function StepProof({ f, set, err, level }: StepProps & { level: number }) {
+const MONTH = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthYear = (iso: string) => `${MONTH[Number(iso.slice(5, 7)) - 1] ?? ""} ${iso.slice(0, 4)}`;
+
+function LinkMarks({ url, st, hasPeriod, onCheck }: { url: string; st?: LinkState; hasPeriod: boolean; onCheck: () => void }) {
+  const gallery = isGalleryLink(url) && <span className="mark">also in the gallery</span>;
+  if (!st || st.state === "checking") {
+    return (
+      <span className="tk-marks" role="status">
+        <span className="mark">
+          <Icon name="spin" />
+          checking
+        </span>
+        {gallery}
+      </span>
+    );
+  }
+  if (st.state === "closed") {
+    return (
+      <>
+        <span className="tk-marks">
+          <span className="mark mark-bad">
+            <Icon name="lock" />
+            we cannot open it
+          </span>
+          {gallery}
+        </span>
+        <span className="tk-label">If the page needs a login, open it to anyone with the link or add a link to a screenshot. A validator will also try by hand.</span>
+        <button type="button" className="textlink" onClick={onCheck}>
+          Check again
+        </button>
+      </>
+    );
+  }
+  if (st.state === "outside") {
+    return (
+      <>
+        <span className="tk-marks">
+          <span className="mark mark-warn">
+            <Icon name="alert" />
+            dated {monthYear(st.date)}, too {st.side}
+          </span>
+          {gallery}
+        </span>
+        <span className="tk-label">Change the period in step 3 or remove the link.</span>
+      </>
+    );
+  }
+  if (st.state === "unknown") {
+    return (
+      <>
+        <span className="tk-marks">
+          <span className="mark">not checked yet</span>
+          {gallery}
+        </span>
+        <button type="button" className="textlink" onClick={onCheck}>
+          Check again
+        </button>
+      </>
+    );
+  }
+  return (
+    <span className="tk-marks">
+      <span className="mark">
+        <Icon name="check" />
+        {st.state === "ok" && hasPeriod ? "opens, dates fit" : st.state === "no_date" && hasPeriod ? "opens, no date on the page" : "opens"}
+      </span>
+      {gallery}
+    </span>
+  );
+}
+
+export function StepProof({
+  f,
+  set,
+  err,
+  level,
+  linkStates,
+  onCheck,
+}: StepProps & { level: number; linkStates: (url: string) => LinkState | undefined; onCheck: (url: string) => void }) {
   const [draft, setDraft] = useState("");
   const [addErr, setAddErr] = useState<string | undefined>();
   const add = () => {
@@ -578,6 +657,7 @@ export function StepProof({ f, set, err, level }: StepProps & { level: number })
                   <span>
                     <b>{p.host}</b>
                     {p.rest && <span className="tk-label">{p.rest}</span>}
+                    <LinkMarks url={url} st={linkStates(url)} hasPeriod={!!(f.periodStart || f.periodEnd)} onCheck={() => onCheck(url)} />
                   </span>
                   <button type="button" className="tk-x" onClick={() => set({ links: f.links.filter((l) => l !== url) })} aria-label={`Remove the link to ${p.host}`}>
                     <Icon name="x" />
@@ -637,6 +717,9 @@ export function StepProof({ f, set, err, level }: StepProps & { level: number })
           Evidence level, set by a validator
         </h3>
         <EvidenceLadder level={level} />
+        <Hint icon="shield">
+          Expected evidence level: {level} of 4. One working public link is the minimum to be listed.
+        </Hint>
         <Hint icon="users">A letter from a partner, school or local authority can lift it to level 3 and raise the price.</Hint>
       </section>
       <div className="tk-fld">

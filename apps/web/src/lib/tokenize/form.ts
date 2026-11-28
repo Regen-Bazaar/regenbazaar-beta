@@ -242,9 +242,13 @@ export function registryOf(f: Pick<TokenizeForm, "registry" | "serial">): { stan
   return { standard: f.registry, serial: f.serial.trim() || undefined };
 }
 
-/** Expected evidence level before a validator looks: one link gives 1, two or more give 2. The validator decides. */
-export function expectedLevel(f: TokenizeForm): 0 | 1 | 2 {
-  return f.links.length >= 2 ? 2 : f.links.length === 1 ? 1 : 0;
+/**
+ * Expected evidence level before a validator looks: one link that opens gives 1, two or more give 2. Links our
+ * server could not open (`closed`) are not counted. The validator decides.
+ */
+export function expectedLevel(f: Pick<TokenizeForm, "links">, closed: ReadonlySet<string> = new Set()): 0 | 1 | 2 {
+  const n = f.links.filter((l) => !closed.has(l)).length;
+  return n >= 2 ? 2 : n === 1 ? 1 : 0;
 }
 
 /** The body of POST /api/submissions. The endpoint and its fields are unchanged. */
@@ -255,7 +259,6 @@ export function toSubmitBody(f: TokenizeForm): Record<string, unknown> {
     title: f.title.trim(),
     description: fullDescription(f),
     domain: f.domain || undefined,
-    mediaUris: [],
     proofLinks: f.links,
     orgName: f.orgName.trim() || undefined,
     payoutWallet: f.payoutWallet.trim() || undefined,
