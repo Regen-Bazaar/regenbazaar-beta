@@ -22,6 +22,7 @@ import { Note } from "../../components/ui/Note";
 import { canStore, isEmptyForm, loadDrafts, newDraftId, removeDraft, saveDraft, savedText, type Draft } from "../../lib/tokenize/draft";
 import { HowCounted, ReviewStep, Sent, Summary, WhatNext, type Derived } from "../../components/tokenize/Review";
 import { fmt } from "../../lib/impact-view";
+import { sdgNumbers } from "../../lib/sdg";
 import {
   EMPTY_FORM,
   LAST_STEP,
@@ -168,7 +169,7 @@ export default function Tokenize() {
 
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [sent, setSent] = useState<{ id: string; title: string; area: ImpactDomain | "" } | null>(null);
+  const [sent, setSent] = useState<{ id: string; title: string; area: ImpactDomain | ""; sdgs: number[] } | null>(null);
 
   function goTo(n: number) {
     setStep(n);
@@ -195,7 +196,7 @@ export default function Tokenize() {
       const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f)) });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
-      setSent({ id: data.id, title: f.title.trim(), area: (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "" });
+      setSent({ id: data.id, title: f.title.trim(), area: (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "", sdgs: sdgNumbers(d.iv.frameworkTags.sdg) });
       if (canSave) removeDraft(window.localStorage, draftId.current);
       draftId.current = newDraftId();
       setSavedAt(null);
@@ -210,7 +211,7 @@ export default function Tokenize() {
     }
   }
 
-  if (sent) return <Sent id={sent.id} title={sent.title} area={sent.area} onAnother={() => setSent(null)} />;
+  if (sent) return <Sent id={sent.id} title={sent.title} area={sent.area} sdgs={sent.sdgs} onAnother={() => setSent(null)} />;
 
   if (phase !== "form") {
     return (
@@ -326,7 +327,7 @@ export default function Tokenize() {
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
             {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} sending={sending} sendError={sendError} draftSaved={canSave && savedAt !== null} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={canSave && savedAt !== null} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (
@@ -368,7 +369,7 @@ export default function Tokenize() {
           {step < LAST_STEP ? (
             <>
               <span className="tk-label">Your impact so far</span>
-              <Summary f={f} d={d} full={step >= 3} />
+              <Summary f={f} d={d} full={step >= 3} seed={draftId.current} />
               {step >= 1 && <HowCounted f={f} d={d} />}
             </>
           ) : (
@@ -393,7 +394,7 @@ export default function Tokenize() {
           </button>
           <Sheet open={previewOpen} onClose={() => setPreviewOpen(false)} title="Your impact so far">
             <div className="tk-side">
-              <Summary f={f} d={d} full={step >= 3} />
+              <Summary f={f} d={d} full={step >= 3} seed={draftId.current} />
               <HowCounted f={f} d={d} />
             </div>
           </Sheet>
