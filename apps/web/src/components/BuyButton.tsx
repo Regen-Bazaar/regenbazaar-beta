@@ -8,6 +8,10 @@ import { buyerCurrencies } from "../lib/networks";
 import { useNetwork } from "./NetworkProvider";
 import { useConnectWallet } from "./useConnectWallet";
 import { ErrorNote } from "./ErrorNote";
+import Link from "next/link";
+import { Emblem } from "./ui/Emblem";
+import { Icon, type IconName } from "./ui/Icon";
+import { Sheet } from "./ui/Sheet";
 
 type VoucherJson = {
   tokenId: string;
@@ -33,7 +37,32 @@ type VoucherJson = {
 };
 
 /** Connect → fetch a platform-signed voucher → (approve ERC-20 if needed) → redeem (pay + lazily mint 1 edition). */
-export function BuyButton({ listingId, label = "Buy this impact", className = "mt-4" }: { listingId: string; label?: string; className?: string }) {
+/** What the buy sheets show about the purchase. Display only: the purchase itself reads nothing from it. */
+export interface BuySummary {
+  id: string; // impact id (emblem)
+  name: string; // short title
+  domain: string | null;
+  sdgs: number[];
+  price: string; // "0.4532 tUSDG", one edition
+  symbol: string;
+  creator: string;
+  creatorGets: string; // "0.4419 tUSDG"
+  facts: { icon: IconName; num: string; noun: string }[]; // the share of one edition
+}
+
+type Step = "start" | "allow" | "buy" | "sent";
+
+export function BuyButton({
+  listingId,
+  label = "Buy this impact",
+  className = "mt-4",
+  summary,
+}: {
+  listingId: string;
+  label?: string;
+  className?: string;
+  summary?: BuySummary;
+}) {
   const net = useNetwork();
   const chain = net.chain;
   const PRIMARY_SALE = net.primarySale;
@@ -42,7 +71,13 @@ export function BuyButton({ listingId, label = "Buy this impact", className = "m
   const { connectAny } = useConnectWallet();
   const { switchChainAsync } = useSwitchChain();
   const { writeContractAsync } = useWriteContract();
-  const [state, setState] = useState<"idle" | "busy" | "done" | "error">("idle");
+  // "unknown": the purchase was sent, but its result could not be read (the network did not answer in time).
+  const [state, setState] = useState<"idle" | "busy" | "done" | "error" | "unknown">("idle");
+  // Where the purchase is, for the sheet: nothing here changes what is called.
+  const [step, setStep] = useState<Step>("start");
+  const [allowed, setAllowed] = useState<"" | "done" | "not needed">("");
+  const [failedAfterSend, setFailedAfterSend] = useState(false);
+  const [open, setOpen] = useState(false);
   const [msg, setMsg] = useState("");
   const [tx, setTx] = useState("");
   // Revision 4: the buyer chooses the stablecoin (owner decision 28.11.2026); today's networks have exactly one.
@@ -58,6 +93,11 @@ export function BuyButton({ listingId, label = "Buy this impact", className = "m
     }
     setState("busy");
     setMsg("");
+    setStep("start");
+    setAllowed("");
+    setFailedAfterSend(false);
+    setTx("");
+    setOpen(true);
     try {
       if (chainId !== chain.id) await switchChainAsync({ chainId: chain.id });
       const res = await fetch(`/api/listings/${listingId}/voucher${coin ? `?currency=${encodeURIComponent(coin)}` : ""}`);
@@ -95,6 +135,7 @@ export function BuyButton({ listingId, label = "Buy this impact", className = "m
           args: [address, PRIMARY_SALE],
         });
         if (allowance < total) {
+          setStep("allow");
           setMsg("Approve the payment token in your wallet…");
           const approveHash = await writeContractAsync({
             address: v.currency,
@@ -106,8 +147,10 @@ export function BuyButton({ listingId, label = "Buy this impact", className = "m
           });
           await publicClient.waitForTransactionReceipt({ hash: approveHash });
           setMsg("");
-        }
-      }
+          setAllowed("done");
+        } else setAllowed("not needed");
+      } else setAllowed("not needed");
+      setStep("buy");
       const common = {
         address: PRIMARY_SALE,
         functionName: "redeem",
@@ -137,47 +180,221 @@ export function BuyButton({ listingId, label = "Buy this impact", className = "m
         hash = await writeContractAsync({ ...common, abi: redeemAbiV1, args: [v, amount, signature] });
       }
       setTx(hash);
+      setStep("sent");
+      // The purchase is sent. Read its result before saying "you own": a turned-down transaction buys nothing.
+      if (summary && publicClient) {
+        let receipt;
+        try {
+          receipt = await publicClient.waitForTransactionReceipt({ hash });
+        } catch {
+          setState("unknown");
+          setOpen(true);
+          return;
+        }
+        if (receipt.status !== "success") {
+          setFailedAfterSend(true);
+          throw new Error(`Transaction ${hash} was turned down by ${chain.name}.`);
+        }
+      }
       setState("done");
+      setOpen(true);
     } catch (e) {
       setState("error");
       setMsg(e instanceof Error ? e.message : "failed");
+      setOpen(true);
     }
   }
 
-  if (state === "done") {
+  const txUrl = tx ? `${chain.blockExplorers?.default.url}/tx/${tx}` : "";
+  const cancelled = /user (rejected|denied)/i.test(msg);
+
+  // Without a summary (older callers) the button keeps its plain inline states.
+  if (!summary) {
+    if (state === "done") {
+      return (
+        <a href={txUrl} target="_blank" rel="noopener noreferrer" className={`btn btn-sm w-full border-ok/40 bg-ok-tint text-ok ${className}`}>
+          Bought ✓ · view tx
+        </a>
+      );
+    }
     return (
-      <a
-        href={`${chain.blockExplorers?.default.url}/tx/${tx}`}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`btn btn-sm w-full border-ok/40 bg-ok-tint text-ok ${className}`}
-      >
-        Bought ✓ · view tx
-      </a>
+      <div className={className}>
+        {coinPicker()}
+        <button onClick={buy} disabled={state === "busy"} className="btn btn-primary w-full">
+          {state === "busy" ? "Confirm in wallet…" : isConnected ? label : "Connect to buy"}
+        </button>
+        {msg && <ErrorNote text={msg} className={`mt-2 text-xs ${state === "error" ? "text-danger" : "text-subtle"}`} />}
+      </div>
     );
   }
+
+  function coinPicker() {
+    if (coins.length <= 1) return null;
+    return (
+      <label className="mb-2 flex items-center justify-between gap-3 text-sm text-muted">
+        Pay with
+        <select value={coin} onChange={(e) => setCoin({ net: net.key, coin: e.target.value })} disabled={state === "busy"} className="field w-auto">
+          {coins.map((c) => (
+            <option key={c.address} value={c.address}>
+              {c.symbol}
+            </option>
+          ))}
+        </select>
+      </label>
+    );
+  }
+
+  const what = (
+    <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
+      <Emblem seed={summary.id} domain={summary.domain} sdgs={summary.sdgs} />
+      <div>
+        <b className="block font-semibold leading-tight">1 edition of {summary.name}</b>
+        <span className="text-label text-subtle">{summary.price}</span>
+      </div>
+    </div>
+  );
+  const sent = step === "sent";
+  const title =
+    state === "done"
+      ? "You own 1 edition"
+      : state === "error"
+        ? failedAfterSend
+          ? "The purchase did not go through"
+          : "Nothing was bought"
+        : state === "unknown"
+          ? "Sent, the result is not read yet"
+          : sent
+            ? "Waiting for the network"
+            : "Confirm in your wallet";
+
   return (
     <div className={className}>
-      {coins.length > 1 && (
-        <label className="mb-2 flex items-center justify-between gap-3 text-sm text-muted">
-          Pay with
-          <select value={coin} onChange={(e) => setCoin({ net: net.key, coin: e.target.value })} disabled={state === "busy"} className="field w-auto">
-            {coins.map((c) => (
-              <option key={c.address} value={c.address}>
-                {c.symbol}
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
-      <button
-        onClick={buy}
-        disabled={state === "busy"}
-        className="btn btn-primary w-full"
-      >
-        {state === "busy" ? "Confirm in wallet…" : isConnected ? label : "Connect to buy"}
+      {coinPicker()}
+      <button onClick={state === "busy" || state === "done" || state === "unknown" ? () => setOpen(true) : buy} className="btn btn-primary w-full">
+        {state === "busy"
+          ? sent
+            ? "Waiting for the network…"
+            : "Confirm in wallet…"
+          : state === "done"
+            ? "Bought · see details"
+            : state === "unknown"
+              ? "Sent · see details"
+              : isConnected
+                ? label
+                : "Connect to buy"}
       </button>
-      {msg && <ErrorNote text={msg} className={`mt-2 text-xs ${state === "error" ? "text-danger" : "text-subtle"}`} />}
+      {/* Before a wallet is connected there is no sheet: the hint (no wallet found) shows under the button. */}
+      {msg && state === "idle" && <ErrorNote text={msg} className="mt-2 text-xs text-subtle" />}
+
+      <Sheet open={open && state !== "idle"} onClose={() => setOpen(false)} title={title}>
+        {state === "done" ? (
+          <>
+            <div className="mx-auto w-28">
+              <Emblem seed={summary.id} domain={summary.domain} sdgs={summary.sdgs} />
+            </div>
+            <p className="text-center text-meta text-muted">
+              {summary.creator} received {summary.creatorGets}.
+            </p>
+            {summary.facts.length > 0 && (
+              <div className="tiles">
+                {summary.facts.map((f) => (
+                  <div key={f.noun} className="tile">
+                    <Icon name={f.icon} />
+                    <span className="num">{f.num}</span>
+                    <span className="label">{f.noun}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <Link href="/portfolio" className="btn btn-primary btn-block">
+              <Icon name="grid" />
+              See my impact
+            </Link>
+            <a href={txUrl} target="_blank" rel="noopener noreferrer" className="textlink justify-center">
+              <Icon name="link" />
+              On-chain record of this purchase
+            </a>
+          </>
+        ) : state === "unknown" ? (
+          <>
+            {what}
+            <div className="card quest">
+              <span className="medal medal-off">
+                <Icon name="clock" />
+              </span>
+              <div>
+                <b>The purchase left your wallet</b>
+                <span className="label">We could not read its result from the network. Check it on the explorer before you buy again.</span>
+              </div>
+            </div>
+            <a href={txUrl} target="_blank" rel="noopener noreferrer" className="btn btn-secondary btn-block">
+              <Icon name="out" />
+              Open it on the explorer
+            </a>
+          </>
+        ) : state === "error" ? (
+          <>
+            {what}
+            <div className="card quest">
+              <span className="medal medal-off">
+                <Icon name="alert" />
+              </span>
+              <div>
+                <b>{cancelled ? "You cancelled in your wallet" : failedAfterSend ? "The network turned the transaction down" : "The purchase stopped before it was sent"}</b>
+                <span className="label">
+                  {failedAfterSend ? `No ${summary.symbol} left your wallet. Only the small network fee was spent.` : "No tokens left your wallet."}
+                </span>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary btn-block" onClick={buy}>
+              <Icon name="refresh" />
+              Try again
+            </button>
+            {!cancelled && msg && <ErrorNote text={msg} className="text-sm text-muted" />}
+          </>
+        ) : (
+          <>
+            {what}
+            <div className="two-steps">
+              <div className={allowed ? "done" : step === "allow" ? "on" : ""}>
+                <b>1. Allow</b>
+                <span className="stt">
+                  {allowed ? <Icon name="check" /> : step === "allow" ? <Icon name="clock" /> : null}
+                  {allowed || (step === "allow" ? "waiting for your wallet" : "checking")}
+                </span>
+              </div>
+              <div className={sent ? "done" : step === "buy" ? "on" : ""}>
+                <b>2. Buy</b>
+                <span className="stt">
+                  {sent ? <Icon name="check" /> : step === "buy" ? <Icon name="clock" /> : null}
+                  {sent ? "sent from your wallet" : step === "buy" ? "waiting for your wallet" : "comes next"}
+                </span>
+              </div>
+            </div>
+            {sent ? (
+              <>
+                <p className="hint !text-meta">
+                  <Icon name="spin" className="animate-spin" />
+                  <span>The network is recording the purchase. Usually under a minute. You can close this; it finishes without you.</span>
+                </p>
+                <a href={txUrl} target="_blank" rel="noopener noreferrer" className="textlink justify-center">
+                  <Icon name="out" />
+                  Follow it on the explorer
+                </a>
+              </>
+            ) : (
+              <p className="hint">
+                <Icon name="wallet" />
+                <span>
+                  {step === "allow"
+                    ? `Allow lets this sale take ${summary.price} and no more. Nothing is paid yet.`
+                    : "The creator is paid in the same transaction."}
+                </span>
+              </p>
+            )}
+          </>
+        )}
+      </Sheet>
     </div>
   );
 }

@@ -1461,3 +1461,41 @@
     font-size: 0.75rem;
   }
 }
+
+/* --- redesign phase 2: buy sheet --- */
+@layer components {
+  .two-steps {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .two-steps > div {
+    padding-top: 8px;
+    border-top: 6px solid var(--rb-raised);
+    font-size: 0.875rem;
+    color: var(--rb-subtle);
+  }
+  .two-steps > div.on {
+    border-color: var(--rb-fg);
+    color: var(--rb-fg);
+  }
+  .two-steps > div.done {
+    border-color: var(--rb-ok);
+    color: var(--rb-fg);
+  }
+  .two-steps b {
+    display: block;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+  .two-steps .stt {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--rb-muted);
+  }
+  .two-steps .stt .ic {
+    width: 16px;
+    height: 16px;
+  }
+}
