@@ -4,13 +4,15 @@
 
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { impactSubmissions, media } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { PHOTO_LIMITS, sniffPhotoType, type PhotoType } from "./media-limits";
 
-export const MEDIA_DIR = process.env.MEDIA_DIR || "/data/media";
+// In the container the folder is a volume (deploy/docker-compose.yml). Outside it, a scratch folder keeps development working.
+export const MEDIA_DIR = process.env.MEDIA_DIR || (process.env.NODE_ENV === "production" ? "/data/media" : join(tmpdir(), "rb-media"));
 /** All originals and copies together; uploads stop above it so the shared disk cannot fill up. */
 export const MEDIA_TOTAL_CAP_BYTES = Number(process.env.MEDIA_TOTAL_CAP_GB || 8) * 1024 ** 3;
 const PUBLIC_MAX_SIDE = 1600;
