@@ -5,6 +5,7 @@ import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
 import { partnerShareError } from "../../../lib/partner-share";
+import { soldEditions, soldOf } from "../../../lib/editions-sold";
 
 export const runtime = "nodejs";
 
@@ -23,14 +24,28 @@ export async function GET(req: Request) {
       active: listings.active,
       submissionId: listings.submissionId,
       title: impactSubmissions.title,
+      contractGeneration: listings.contractGeneration,
+      maxEditions: listings.maxEditions,
+      firstSaleAt: listings.firstSaleAt,
     })
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .where(isNotNull(listings.partnerId));
+  // Editions already bought, from our purchase record (the detach dialog says whether a partner can be attached again).
+  const soldByChain = new Map<number, Map<string, number> | null>();
+  for (const chainId of new Set(attached.map((l) => l.chainId))) soldByChain.set(chainId, await soldEditions(db, chainId));
   return NextResponse.json(
     rows.map((p) => ({
       ...p,
-      listings: attached.filter((l) => l.partnerId === p.id).map(({ partnerId: _p, ...l }) => ({ ...l, tokenId: String(l.tokenId) })),
+      listings: attached
+        .filter((l) => l.partnerId === p.id)
+        .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, ...l }) => ({
+          ...l,
+          tokenId: String(l.tokenId),
+          maxEditions,
+          sold: soldOf(soldByChain.get(l.chainId) ?? null, { contractGeneration, tokenId: l.tokenId, maxEditions }),
+          firstSaleAt,
+        })),
     })),
   );
 }

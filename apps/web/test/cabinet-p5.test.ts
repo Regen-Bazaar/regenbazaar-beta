@@ -1,0 +1,148 @@
+// Validator cabinet in the new look (redesign phase 5): what the screens read, who may read it, and what the pages
+// must and must not contain. Real route handlers against an in-memory Postgres (PGlite); nothing touches the network.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { createSiweMessage } from "viem/siwe";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { eq, sql } from "drizzle-orm";
+
+process.env.PGLITE_DIR = "memory://";
+process.env.VALIDATOR_AUTH = "personal";
+process.env.ADMIN_TOKEN = "shared-code-for-tests-0123456789";
+process.env.IPFS_API_URL = "http://127.0.0.1:1";
+delete process.env.OPERATOR_PRIVATE_KEY;
+delete process.env.ANTHROPIC_API_KEY;
+delete process.env.DEEPSEEK_API_KEY;
+
+const ORIGIN = "https://app.regenbazaar.com";
+const HOST = "app.regenbazaar.com";
+
+const { getDb } = await import("../src/lib/db");
+const schema = await import("@rb/db/schema");
+const nonceRoute = await import("../src/app/api/auth/nonce/route");
+const signInRoute = await import("../src/app/api/auth/sign-in/route");
+const verificationsRoute = await import("../src/app/api/verifications/route");
+const queueRoute = await import("../src/app/api/review/queue/route");
+const workspaceRoute = await import("../src/app/api/review/[id]/route");
+const partnersRoute = await import("../src/app/api/partners/route");
+const validatorsRoute = await import("../src/app/api/validators/route");
+const logRoute = await import("../src/app/api/action-log/route");
+const { proofDeps } = await import("../src/lib/review");
+
+const db = await getDb();
+let ipCounter = 0;
+function req(url: string, o: { method?: string; cookie?: string; body?: unknown; headers?: Record<string, string> } = {}) {
+  const headers: Record<string, string> = { ...o.headers };
+  ipCounter += 1;
+  headers["x-real-ip"] = `10.${Math.floor(ipCounter / 65000)}.${Math.floor(ipCounter / 250) % 250}.${ipCounter % 250}`;
+  if (o.body !== undefined) headers["content-type"] = "application/json";
+  if (o.cookie) headers.cookie = o.cookie;
+  if ((o.method ?? "GET") !== "GET") headers.origin = ORIGIN;
+  return new Request(`${ORIGIN}${url}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+}
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+
+async function addUser(role: "validator" | "admin", name: string = role) {
+  const account = privateKeyToAccount(generatePrivateKey());
+  const [u] = await db.insert(schema.users).values({ walletAddress: account.address.toLowerCase(), displayName: name, role }).returning();
+  const nonce = ((await (await nonceRoute.POST(req("/api/auth/nonce", { method: "POST" }))).json()) as { nonce: string }).nonce;
+  const now = new Date();
+  const message = createSiweMessage({ address: account.address, chainId: 421614, domain: HOST, nonce, uri: ORIGIN, version: "1", statement: "Sign in to Regen Bazaar as validator", issuedAt: now, expirationTime: new Date(now.getTime() + 300_000) });
+  const res = await signInRoute.POST(req("/api/auth/sign-in", { method: "POST", body: { message, signature: await account.signMessage({ message }) } }));
+  assert.equal(res.status, 200);
+  return { id: u.id, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
+}
+
+async function wipe() {
+  for (const t of ["action_log", "ai_runs", "proof_pages", "review_notes", "review_state", "verifications", "validator_sessions", "auth_nonces", "listings", "impact_submissions", "organizations", "users"]) {
+    await db.execute(sql.raw(`delete from ${t}`));
+  }
+  proofDeps.fetcher = async () => {
+    throw new Error("offline in tests"); // no test touches the network unless it installs its own fake site
+  };
+  proofDeps.factExtractor = null;
+  proofDeps.awaitOpenFetch = true; // the open route waits for its background fetch, so no test leaks work into the next
+}
+beforeEach(wipe);
+
+async function org(n: string) {
+  const [o] = await db.insert(schema.organizations).values({ walletAddress: `0x${n.padStart(40, "0")}`, name: `Org ${n}`, slug: `org-${n}` }).returning();
+  return o;
+}
+async function impact(orgId: string, o: Partial<typeof schema.impactSubmissions.$inferInsert> = {}) {
+  const [s] = await db
+    .insert(schema.impactSubmissions)
+    .values({
+      orgId, title: "Beach cleanup", description: "We collected 380 kg of plastic on Koh Phangan", status: "pending_verification", ivValue: "20",
+      methodologyVersion: "v0.2", extractedActions: [{ actionType: "waste_collected_kg", quantity: 380, unit: "kg" }],
+      context: { periodStart: "2026-06-01", periodEnd: "2026-06-30", country: "TH" }, proofLinks: ["https://example.org/post/1"], mediaUris: ["https://example.org/photo.jpg"], ...o,
+    })
+    .returning();
+  return s;
+}
+
+const json = async (r: Response) => (await r.json()) as Record<string, any>;
+const src = (p: string) => readFileSync(join(import.meta.dirname, "../src", p), "utf8");
+
+test("queue rows carry the goal numbers for the emblem; decided rows carry the tRWI number and partner share", async () => {
+  const a = await addUser("admin", "Ann");
+  const o = await org("c1");
+  const w = await impact(o.id, { frameworkTags: { sdg: ["SDG-14", "SDG-13"], ebf: [] } });
+  const d = await impact(o.id, { title: "Done", status: "tokenized", proofLevel: "P2" });
+  const [p] = await db.insert(schema.partners).values({ name: "Reef Friends", payoutAddress: "0x" + "2".repeat(40), feeBps: 250 }).returning();
+  await db.insert(schema.listings).values({
+    submissionId: d.id, chainId: 421614, tokenId: "7", beneficiary: o.walletAddress, totalIvWei: "1", maxEditions: 100, pricePerEdition: "1",
+    currency: "0x" + "0".repeat(40), easUid: "0x" + "a".repeat(64), metadataUri: "ipfs://x", nonce: 1, partnerId: p.id,
+  } as never);
+  await db.insert(schema.verifications).values({ submissionId: d.id, decision: "approve", validatorId: a.id } as never);
+  const waiting = await json(await queueRoute.GET(req("/api/review/queue", { cookie: a.cookie })));
+  assert.deepEqual(waiting.rows.find((r: any) => r.id === w.id).sdgs, [14, 13]);
+  const decided = await json(await queueRoute.GET(req("/api/review/queue?tab=decided", { cookie: a.cookie })));
+  const row = decided.rows.find((r: any) => r.id === d.id);
+  assert.equal(row.listing.tokenId, "7");
+  assert.equal(row.listing.partnerFeeBps, 250);
+});
+
+test("partner list: every validator reads it with editions bought; only an admin may change it", async () => {
+  const v = await addUser("validator", "Val");
+  const o = await org("c2");
+  const d = await impact(o.id, { status: "tokenized" });
+  const [p] = await db.insert(schema.partners).values({ name: "Reef Friends", payoutAddress: "0x" + "2".repeat(40), feeBps: 250 }).returning();
+  await db.insert(schema.listings).values({
+    submissionId: d.id, chainId: 421614, tokenId: "9", beneficiary: o.walletAddress, totalIvWei: "1", maxEditions: 100, pricePerEdition: "1",
+    currency: "0x" + "0".repeat(40), easUid: "0x" + "b".repeat(64), metadataUri: "ipfs://x", nonce: 2, partnerId: p.id,
+  } as never);
+  const list = await partnersRoute.GET(req("/api/partners", { cookie: v.cookie }));
+  assert.equal(list.status, 200);
+  const l = (await list.json())[0].listings[0];
+  assert.equal(l.maxEditions, 100);
+  assert.ok(l.sold === 0 || l.sold === null, "sold is a count from the purchase record, or null when unreadable");
+  assert.equal((await partnersRoute.POST(req("/api/partners", { method: "POST", cookie: v.cookie, body: { name: "X", payoutAddress: "0x" + "3".repeat(40), feeBps: 100 } }))).status, 403);
+});
+
+test("a validator never receives team data or other people's log lines from the server", async () => {
+  const a = await addUser("admin", "Ann");
+  const v = await addUser("validator", "Val");
+  assert.equal((await validatorsRoute.GET(req("/api/validators", { cookie: v.cookie }))).status, 403);
+  assert.equal((await validatorsRoute.GET(req("/api/validators"))).status, 401);
+  const lines = await json(await logRoute.GET(req(`/api/action-log?person=${a.id}`, { cookie: v.cookie })));
+  assert.ok(Array.isArray(lines) && lines.length > 0);
+  for (const l of lines as unknown as { actorId: string }[]) assert.equal(l.actorId, v.id);
+});
+
+test("screens: two queue tabs only; Team and partner actions only for an admin; no AI reading block", () => {
+  const queue = src("app/verify/page.tsx");
+  assert.match(queue, />\s*Waiting/);
+  assert.match(queue, />\s*Decided/);
+  assert.doesNotMatch(queue, /Second look|Waiting for the creator/);
+  const bar = src("components/ValidatorBar.tsx");
+  assert.match(bar, /admin && tab\("team"/);
+  const partners = src("app/verify/partners/page.tsx");
+  for (const action of ["Pause", "Detach", "Add partner"]) assert.ok(partners.includes(action));
+  assert.match(partners, /isAdmin && p\.listings\.length > 0/);
+  assert.match(partners, /!denied && isAdmin && \(/);
+  const team = src("app/verify/team/page.tsx");
+  assert.match(team, /fetch\("\/api\/validators", \{ headers: sharedHeaders\(\) \}\)/);
+});

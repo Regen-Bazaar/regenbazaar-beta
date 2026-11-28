@@ -1,8 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../../components/ValidatorBar";
+import { Icon, type IconName } from "../../../components/ui/Icon";
+import { EmptyCard, SkeletonRows, dateTime } from "../../../components/verify/parts";
 import { actionTitle, describeChange } from "../../../lib/log-format";
 
 type Line = {
@@ -27,6 +30,30 @@ const ACTIONS = [
   "partner_create", "partner_pause", "partner_resume", "partner_detach", "validator_add", "validator_remove", "role_change", "first_admin",
   "withdraw_request", "withdraw_approve", "withdraw_reject", "edition_limit_lift", "photo_hide", "photo_show",
 ];
+const TONE: Record<string, { cls: string; icon: IconName }> = {
+  approve: { cls: "", icon: "check" },
+  reject: { cls: "mark-bad", icon: "x" },
+  request_info: { cls: "mark-warn", icon: "alert" },
+  sign_in_refused: { cls: "mark-bad", icon: "lock" },
+  validator_remove: { cls: "mark-bad", icon: "users" },
+  validator_add: { cls: "", icon: "users" },
+  role_change: { cls: "mark-warn", icon: "shield" },
+  partner_create: { cls: "", icon: "link" },
+  partner_detach: { cls: "mark-warn", icon: "link" },
+  partner_pause: { cls: "mark-warn", icon: "pause" },
+  photo_hide: { cls: "mark-warn", icon: "eyeoff" },
+};
+
+function ActionMark({ l }: { l: Line }) {
+  const t = l.result === "failed" ? { cls: "mark-bad", icon: "alert" as IconName } : (TONE[l.action] ?? { cls: "mark-warn", icon: "clock" as IconName });
+  return (
+    <span className={`mark ${t.cls} !whitespace-normal`}>
+      <Icon name={t.icon} />
+      {actionTitle(l.action)}
+      {l.result === "failed" ? ", failed" : ""}
+    </span>
+  );
+}
 
 export default function Log() {
   const me = useValidatorMe();
@@ -41,6 +68,7 @@ export default function Log() {
   const seq = useRef(0);
   const isAdmin = me.user?.role === "admin" || me.mode === "shared";
 
+  // The server returns only the reader's own lines to a validator, whatever filter is sent.
   const load = useCallback(async () => {
     const q = new URLSearchParams();
     if (person) q.set("person", person);
@@ -67,55 +95,91 @@ export default function Log() {
     fetch("/api/validators", { headers: sharedHeaders() }).then((r) => (r.ok ? r.json() : [])).then(setTeam).catch(() => {});
   }, [me.user?.role]);
 
+  const filtered = !!(person || action || object.trim() || from || to);
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Action log</h1>
-      <p className="mt-3 max-w-[70ch] text-lg text-muted">
-        {isAdmin ? "Every validator action, newest first." : "Your own actions, newest first."} Lines are only added, never edited. Decisions made before personal
-        accounts were made with the shared code and have no named validator.
-      </p>
+    <main className="page-wrap py-8 md:py-12">
+      <div className="vf-head">
+        <h1>{isAdmin ? "Action log" : "My log"}</h1>
+      </div>
       <ValidatorBar me={me} current="log" />
-      {status === 401 ? (
-        <p className="card mt-8 p-6 text-muted">Sign in to see the log.</p>
-      ) : (
+      {status === 401 ? null : (
         <>
-          <div className="mt-6 flex flex-wrap gap-2 text-sm">
+          <div className="vf-filters">
             {me.user?.role === "admin" && (
-              <select className="field !w-auto" value={person} onChange={(e) => setPerson(e.target.value)}>
+              <select className="field !w-auto" value={person} onChange={(e) => setPerson(e.target.value)} aria-label="Person">
                 <option value="">All people</option>
                 {team.map((m) => (
-                  <option key={m.id} value={m.id}>{m.name ?? m.wallet}</option>
+                  <option key={m.id} value={m.id}>
+                    {m.name ?? m.wallet}
+                  </option>
                 ))}
               </select>
             )}
-            <select className="field !w-auto" value={action} onChange={(e) => setAction(e.target.value)}>
+            <select className="field !w-auto" value={action} onChange={(e) => setAction(e.target.value)} aria-label="Action">
               <option value="">All actions</option>
               {ACTIONS.map((a) => (
-                <option key={a} value={a}>{actionTitle(a)}</option>
+                <option key={a} value={a}>
+                  {actionTitle(a)}
+                </option>
               ))}
             </select>
-            <input className="field !w-auto" placeholder="Impact / object id" value={object} onChange={(e) => setObject(e.target.value)} />
             <input className="field !w-auto" type="date" value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From" />
             <input className="field !w-auto" type="date" value={to} onChange={(e) => setTo(e.target.value)} aria-label="To" />
+            <label className="vf-search">
+              <Icon name="search" />
+              <span className="sr-only">Impact or object id</span>
+              <input className="field" placeholder="Impact or object id" value={object} onChange={(e) => setObject(e.target.value)} />
+            </label>
           </div>
-          {rows.length === 0 && status === 200 ? <ErrorNote text="No lines for these filters." className="mt-6 text-muted" /> : null}
-          <div className="mt-6 grid gap-2">
-            {rows.map((l) => (
-              <div key={l.id} className="card p-4 text-sm">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <div>
-                    <b>{actionTitle(l.action)}</b>
-                    {l.result === "failed" && <span className="ml-2 text-danger">failed: {l.error}</span>}
-                    <span className="text-muted"> · {l.actorName ?? l.actorWallet ?? "unknown"}</span>
-                  </div>
-                  <time className="text-subtle">{new Date(l.createdAt).toLocaleString()}</time>
-                </div>
-                {l.objectId && <div className="mt-1 break-all font-mono text-xs text-subtle">{l.objectType} {l.objectId}</div>}
-                {describeChange(l) && <div className="mt-1 break-words text-muted">{describeChange(l)}</div>}
-                {l.note && <div className="mt-1 text-muted">Reason: {l.note}</div>}
+          <p className="mt-4 text-[0.9375rem] text-muted">
+            {status === 200 ? `${rows.length}${rows.length === 100 ? "+" : ""} line${rows.length === 1 ? "" : "s"}, newest first. ` : ""}
+            {isAdmin ? "Every validator action." : "Your own actions only."} Lines are only added, never edited. Decisions made before personal accounts have no named validator.
+          </p>
+          {status === 0 && <ErrorNote text="Could not load the log. Check the connection." className="mt-4 text-danger" />}
+          {status === null ? (
+            <div className="mt-5">
+              <SkeletonRows />
+            </div>
+          ) : rows.length === 0 && status === 200 ? (
+            <EmptyCard icon="clock" title={filtered ? "No lines for these filters" : "No actions yet"}>
+              {filtered ? "Change or clear a filter." : "Sign-ins, decisions and partner changes appear here as they happen."}
+            </EmptyCard>
+          ) : rows.length > 0 ? (
+            <div className="card vf-table">
+              <div className="vf-thead vf-l" aria-hidden="true">
+                <span>When</span>
+                <span>Who</span>
+                <span>Action</span>
+                <span>Impact or object</span>
               </div>
-            ))}
-          </div>
+              {rows.map((l) => {
+                const change = describeChange(l);
+                return (
+                  <div key={l.id} className="vf-row vf-l">
+                    <span className="text-[0.9375rem] text-muted">{dateTime(l.createdAt)}</span>
+                    <span className="font-semibold">{l.actorName ?? l.actorWallet ?? "shared access code"}</span>
+                    <div className="min-w-0">
+                      <ActionMark l={l} />
+                      {change && <div className="vf-sub break-words">{change}</div>}
+                      {l.note && <div className="vf-sub break-words">Reason: {l.note}</div>}
+                      {l.error && <div className="vf-sub break-words text-danger">{l.error}</div>}
+                    </div>
+                    <div className="min-w-0 break-all text-[0.9375rem]">
+                      {l.objectId && l.objectType === "impact" ? (
+                        <Link href={`/verify/${l.objectId}`} className="link">
+                          Open the impact
+                        </Link>
+                      ) : l.objectId ? (
+                        <span className="font-mono text-sm text-subtle">
+                          {l.objectType} {l.objectId.slice(0, 8)}
+                        </span>
+                      ) : null}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : null}
         </>
       )}
     </main>
