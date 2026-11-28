@@ -121,11 +121,11 @@ export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, lim
               Editions
             </span>
             <div className="qty mt-1.5" role="group" aria-labelledby="qty-label">
-              <button type="button" aria-label="One edition fewer" disabled={qty <= 1} onClick={() => setChosen(qty - 1)}>
+              <button type="button" aria-label="One edition fewer" disabled={qty <= 1} onClick={() => setChosen((c) => Math.max(1, Math.min(c, most) - 1))}>
                 <Icon name="minus" />
               </button>
               <span aria-live="polite">{qty}</span>
-              <button type="button" aria-label="One edition more" disabled={!canBuy || qty >= most} onClick={() => setChosen(qty + 1)}>
+              <button type="button" aria-label="One edition more" disabled={!canBuy || qty >= most} onClick={() => setChosen((c) => Math.min(most, Math.max(1, c) + 1))}>
                 <Icon name="plus" />
               </button>
             </div>
