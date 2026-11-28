@@ -287,4 +287,27 @@ CREATE UNIQUE INDEX IF NOT EXISTS "edition_events_log_idx" ON "edition_events" U
 CREATE INDEX IF NOT EXISTS "edition_events_wallet_idx" ON "edition_events" USING btree ("wallet");
 CREATE INDEX IF NOT EXISTS "edition_events_token_idx" ON "edition_events" USING btree ("chain_id","token_contract","token_id");
 CREATE INDEX IF NOT EXISTS "holdings_wallet_idx" ON "holdings" USING btree ("wallet");
+CREATE TABLE IF NOT EXISTS "media" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "submission_id" uuid REFERENCES "impact_submissions"("id"),
+  "holding_id" varchar(64),
+  "original_file" text NOT NULL,
+  "public_file" text NOT NULL,
+  "mime" varchar(40) NOT NULL,
+  "bytes" integer NOT NULL,
+  "width" integer,
+  "height" integer,
+  "taken_at" timestamp with time zone,
+  "lat" numeric(9, 6),
+  "lon" numeric(9, 6),
+  "device" text,
+  "is_cover" boolean DEFAULT false NOT NULL,
+  "position" integer DEFAULT 0 NOT NULL,
+  "consent" boolean DEFAULT false NOT NULL,
+  "hidden" boolean DEFAULT false NOT NULL,
+  "hidden_by" text,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "media_submission_idx" ON "media" USING btree ("submission_id");
+CREATE INDEX IF NOT EXISTS "media_holding_idx" ON "media" USING btree ("holding_id");
 `;
