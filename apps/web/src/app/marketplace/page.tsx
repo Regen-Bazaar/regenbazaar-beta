@@ -1,334 +1,352 @@
 import Link from "next/link";
-import { and, desc, eq, inArray } from "drizzle-orm";
-import { impactSubmissions, listings, organizations, partners } from "@rb/db/schema";
-import { getDb } from "../../lib/db";
-import { BuyButton } from "../../components/BuyButton";
-import { SaleSplit } from "../../components/SaleSplit";
-import { TestTokens } from "../../components/TestTokens";
-import { currentNetwork } from "../../lib/network-server";
-import { DEFAULT_NETWORK_KEY, getNetwork, listingPriceUnit } from "../../lib/networks";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { formatUnits } from "viem";
-import { FrameworkTag } from "../../components/FrameworkTag";
-import { ProofBadge, VersionBadge } from "../../components/ImpactBadges";
-import { headline, impactView } from "../../lib/impact-view";
+import { impactSubmissions, listings } from "@rb/db/schema";
+import { getDb } from "../../lib/db";
+import { currentNetwork } from "../../lib/network-server";
+import { DEFAULT_NETWORK_KEY, enabledNetworks, getNetwork, listingPriceUnit } from "../../lib/networks";
+import { impactView } from "../../lib/impact-view";
+import { AREA_CHIP, AREA_ICON, countryCode, countryName, impactFacts, isArea, proofNumber } from "../../lib/impact-facts";
+import { SORTS, catalogueHref, effectiveSort, filterItems, sortItems, type CatFilter, type CatItem } from "../../lib/catalogue";
+import { SDG_COLORS, SDG_SHORT, sdgInk, sdgNumber, sdgNumbers } from "../../lib/sdg";
+import { soldEditions, soldOf } from "../../lib/editions-sold";
+import { ListingCard, type ListingCardData } from "../../components/ListingCard";
+import { CatalogueSheets } from "../../components/CatalogueSheets";
+import { Icon } from "../../components/ui/Icon";
 
 export const metadata = {
   title: "Marketplace",
-  description: "Buy verified real-world impact. Each tRWI edition is a fractional share of impact verified by a validator.",
+  description: "Buy impact that already happened. Each tRWI edition is a share of real work checked by a validator.",
 };
 
 export const dynamic = "force-dynamic";
 
-type Tags = { sdg: string[]; ebf: string[] } | null;
-type Search = { domain?: string; sdg?: string; ebf?: string; q?: string; proof?: string; sort?: string };
-const PROOF_FILTERS = ["P1", "P2", "P3", "P4"];
-const SORTS = [
-  ["", "Newest"],
-  ["iv", "Impact Value"],
-  ["score", "Domain score"],
-  ["price", "Price per edition"],
-  ["value", "IV per $100"],
-] as const;
-
-function hrefWith(current: Search, patch: Partial<Search>): string {
-  const merged = { ...current, ...patch };
-  const params = new URLSearchParams();
-  for (const [k, v] of Object.entries(merged)) if (v) params.set(k, v);
-  const qs = params.toString();
-  return qs ? `/marketplace?${qs}` : "/marketplace";
-}
+type Search = { domain?: string; sdg?: string; q?: string; proof?: string; sort?: string; country?: string; all?: string };
+type Row = CatItem & { card: ListingCardData };
 
 export default async function Marketplace({ searchParams }: { searchParams: Promise<Search> }) {
   const NETWORK = await currentNetwork();
   const sp = await searchParams;
   const db = await getDb();
-  const submitted = (
-    await db
-      .select({ s: impactSubmissions, orgName: organizations.name })
-      .from(impactSubmissions)
-      .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-      .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
-      .orderBy(desc(impactSubmissions.createdAt))
-      .limit(120)
-  ).map((r) => ({ ...r.s, orgName: r.orgName }));
+  const submitted = await db
+    .select()
+    .from(impactSubmissions)
+    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
+    .orderBy(desc(impactSubmissions.createdAt))
+    .limit(120);
 
-  // Active primary listings (v2): submissionId -> listingId. A listed item is buyable via voucher redeem.
+  // Listings of this network: submissionId -> listing. A listed impact is bought on its own page.
   const listingRows = await db
     .select({
       submissionId: listings.submissionId,
-      id: listings.id,
       pricePerEdition: listings.pricePerEdition,
       maxEditions: listings.maxEditions,
-      priceUsd: listings.priceUsd,
       contractGeneration: listings.contractGeneration,
-      partnerName: partners.name,
-      partnerFeeBps: partners.feeBps,
+      tokenId: listings.tokenId,
+      active: listings.active,
+      withdrawnAt: listings.withdrawnAt,
     })
     .from(listings)
-    .leftJoin(partners, eq(listings.partnerId, partners.id))
-    .where(and(eq(listings.active, true), eq(listings.chainId, NETWORK.chain.id)));
+    .where(eq(listings.chainId, NETWORK.chain.id));
   const listingBySubmission = new Map(listingRows.map((r) => [r.submissionId, r]));
+  const sold = await soldEditions(db, NETWORK.chain.id);
 
-  // One report, one network: show a report only on the network it is listed on, or (not listed yet) the one
-  // it was submitted on. Legacy rows without a network belong to the default network.
-  const listedAnywhere = new Set(
-    (await db.select({ submissionId: listings.submissionId }).from(listings)).map((r) => r.submissionId),
-  );
+  // One impact, one network: show an impact only on the network it is listed on, or (not listed yet) the one
+  // it was submitted on. Rows without a network belong to the default network.
+  const listedAnywhere = new Set((await db.select({ submissionId: listings.submissionId }).from(listings)).map((r) => r.submissionId));
   const defaultChainId = getNetwork(DEFAULT_NETWORK_KEY).chain.id;
-  const all = submitted.filter(
-    (r) =>
-      listingBySubmission.has(r.id) ||
-      (!listedAnywhere.has(r.id) && (r.chainId ?? defaultChainId) === NETWORK.chain.id),
-  );
-
-  // Filter facets derived from the full set (so chips reflect what's actually available).
-  const domains = [...new Set(all.map((r) => r.domain).filter(Boolean) as string[])].sort();
-  const sdgs = [...new Set(all.flatMap((r) => (r.frameworkTags as Tags)?.sdg ?? []))].sort();
-  const ebfs = [...new Set(all.flatMap((r) => (r.frameworkTags as Tags)?.ebf ?? []))].sort();
-
-  const q = (sp.q ?? "").toLowerCase().trim();
-  const rows = all.filter((r) => {
-    const tags = r.frameworkTags as Tags;
-    if (sp.domain && r.domain !== sp.domain) return false;
-    if (sp.sdg && !(tags?.sdg ?? []).includes(sp.sdg)) return false;
-    if (sp.ebf && !(tags?.ebf ?? []).includes(sp.ebf)) return false;
-    if (q && !r.title.toLowerCase().includes(q)) return false;
-    // Proof filter: this level or higher (v0.1 reports have no proof level).
-    if (sp.proof && PROOF_FILTERS.includes(sp.proof)) {
-      const level = impactView(r).proofLevel;
-      if (!level || level < sp.proof) return false;
-    }
-    return true;
-  });
-  const ivPer100 = (r: (typeof rows)[number]) => {
-    const usd = Number(listingBySubmission.get(r.id)?.priceUsd ?? 0);
-    return usd > 0 ? (Number(r.ivValue ?? 0) / usd) * 100 : -1;
-  };
-  if (sp.sort === "iv") {
-    rows.sort((a, b) => Number(b.ivValue ?? 0) - Number(a.ivValue ?? 0));
-  } else if (sp.sort === "value") {
-    rows.sort((a, b) => ivPer100(b) - ivPer100(a));
-  } else if (sp.sort === "score") {
-    rows.sort((a, b) => (impactView(b).primary?.score ?? 0) - (impactView(a).primary?.score ?? 0));
-  } else if (sp.sort === "price") {
-    const price = (id: string) => {
-      const l = listingBySubmission.get(id);
-      return l ? BigInt(l.pricePerEdition) : -1n;
-    };
-    rows.sort((a, b) => {
-      const pa = price(a.id);
-      const pb = price(b.id);
-      if (pa < 0n || pb < 0n) return pa < 0n ? (pb < 0n ? 0 : 1) : -1;
-      return pa < pb ? -1 : pa > pb ? 1 : 0;
+  const all: Row[] = submitted
+    .filter((r) => listingBySubmission.has(r.id) || (!listedAnywhere.has(r.id) && (r.chainId ?? defaultChainId) === NETWORK.chain.id))
+    .map((r) => {
+      const l = listingBySubmission.get(r.id);
+      const view = impactView(r);
+      const unit = l ? listingPriceUnit(NETWORK, l.contractGeneration) : null;
+      const price = l && unit ? Number(formatUnits(BigInt(l.pricePerEdition), unit.decimals)) : null;
+      const bought = l ? soldOf(sold, l) : null;
+      const left = l && bought !== null ? l.maxEditions - bought : null;
+      const state: ListingCardData["state"] = !l ? "unlisted" : l.withdrawnAt ? "withdrawn" : !l.active ? "paused" : left === 0 ? "soldout" : "sale";
+      const sdg = sdgNumbers((r.frameworkTags as { sdg?: unknown } | null)?.sdg);
+      return {
+        id: r.id,
+        title: r.title,
+        area: isArea(r.domain) ? r.domain : null,
+        country: countryCode(r.context),
+        sdg,
+        proof: proofNumber(view.proofLevel),
+        iv: view.iv,
+        v02: view.version === "v0.2",
+        created: r.createdAt.getTime(),
+        price,
+        left,
+        buyable: state === "sale",
+        card: {
+          id: r.id,
+          title: r.title,
+          domain: r.domain,
+          sdg,
+          place: countryName(r.context),
+          iv: view.iv,
+          v02: view.version === "v0.2",
+          facts: impactFacts(r.ivResult),
+          proof: proofNumber(view.proofLevel),
+          price: price !== null && unit ? { amount: price.toLocaleString("en-US", { maximumFractionDigits: 4 }), symbol: unit.symbol } : null,
+          state,
+        },
+      };
     });
-  }
 
-  const active = sp.domain || sp.sdg || sp.ebf || sp.q || sp.proof;
+  const area = isArea(sp.domain) ? sp.domain : undefined;
+  const filter: CatFilter = {
+    area,
+    proof: proofNumber(sp.proof) || undefined,
+    country: all.some((r) => r.country === sp.country) ? sp.country : undefined,
+    sdg: sdgNumber(sp.sdg ?? "") ?? undefined,
+    q: (sp.q ?? "").trim().slice(0, 80) || undefined,
+    all: sp.all === "1" || undefined,
+  };
+  const sort = effectiveSort(sp.sort, area);
+  const rows = sortItems(filterItems(all, filter), sort);
+  const hidden = filterItems(all, { ...filter, all: true }).length - rows.length;
 
-  const Chip = ({ label, on, href }: { label: string; on: boolean; href: string }) => (
-    <Link
-      href={href}
-      aria-current={on ? "true" : undefined}
-      className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-        on ? "border-fg bg-fg text-bg" : "border-line-strong text-muted hover:border-accent hover:text-accent"
-      }`}
-    >
-      {label}
-    </Link>
-  );
+  // What the chips offer comes from what this network has.
+  const areas = Object.keys(AREA_CHIP).filter((d) => all.some((r) => r.area === d)) as (keyof typeof AREA_CHIP)[];
+  const countries = [...new Set(all.map((r) => r.country).filter((c): c is string => !!c))]
+    .map((code) => ({ code, name: countryName({ country: code }) ?? code }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const sdgs = [...new Set(all.flatMap((r) => r.sdg))].sort((a, b) => a - b);
+  const items: CatItem[] = all.map(({ card: _card, ...item }) => item);
 
-  const filterGroups = (
+  const href = (patch: Partial<Record<keyof Search, string | boolean | undefined>>) =>
+    catalogueHref({
+      q: filter.q,
+      domain: filter.area,
+      proof: filter.proof ? `P${filter.proof}` : "",
+      country: filter.country,
+      sdg: filter.sdg ? `SDG-${filter.sdg}` : "",
+      all: filter.all,
+      sort: sort === "new" ? "" : sort,
+      ...patch,
+    });
+  // Leaving an area drops the Impact Value order with it.
+  const areaHref = (d: string) => href({ domain: d, sort: d || sort !== "iv" ? (sort === "new" ? "" : sort) : "" });
+  const active = !!(filter.area || filter.proof || filter.country || filter.sdg || filter.q);
+
+  const areaChips = (
     <>
-            {domains.length > 0 && (
-              <div className="mt-6">
-                <h2 className="label-mono mb-2.5">Domain</h2>
-                <div className="flex flex-wrap gap-2">
-                  {domains.map((d) => (
-                    <Chip key={d} label={d.replace(/_/g, " ")} on={sp.domain === d} href={hrefWith(sp, { domain: sp.domain === d ? "" : d })} />
-                  ))}
-                </div>
-              </div>
-            )}
-            <div className="mt-6">
-              <h2 className="label-mono mb-2.5">Proof level</h2>
-              <div className="flex flex-wrap gap-2">
-                {PROOF_FILTERS.map((p) => (
-                  <Chip key={p} label={`${p}+`} on={sp.proof === p} href={hrefWith(sp, { proof: sp.proof === p ? "" : p })} />
-                ))}
-              </div>
-            </div>
-            <div className="mt-6">
-              <h2 className="label-mono mb-2.5">Sort by</h2>
-              <div className="flex flex-wrap gap-2">
-                {SORTS.map(([v, label]) => (
-                  <Chip key={v || "newest"} label={label} on={(sp.sort ?? "") === v} href={hrefWith(sp, { sort: v })} />
-                ))}
-              </div>
-            </div>
-            {sdgs.length > 0 && (
-              <div className="mt-6">
-                <h2 className="label-mono mb-2.5">SDG</h2>
-                <div className="flex flex-wrap gap-2">
-                  {sdgs.map((t) => (
-                    <Chip key={t} label={t} on={sp.sdg === t} href={hrefWith(sp, { sdg: sp.sdg === t ? "" : t })} />
-                  ))}
-                </div>
-              </div>
-            )}
-            {ebfs.length > 0 && (
-              <div className="mt-6">
-                <h2 className="label-mono mb-2.5">EBF</h2>
-                <div className="flex flex-wrap gap-2">
-                  {ebfs.map((t) => (
-                    <Chip key={t} label={t} on={sp.ebf === t} href={hrefWith(sp, { ebf: sp.ebf === t ? "" : t })} />
-                  ))}
-                </div>
-              </div>
-            )}
+      <Link href={areaHref("")} className="chip" aria-current={!area ? "true" : undefined}>
+        All
+      </Link>
+      {areas.map((d) => (
+        <Link key={d} href={areaHref(area === d ? "" : d)} className="chip" aria-current={area === d ? "true" : undefined}>
+          <Icon name={AREA_ICON[d]} />
+          {AREA_CHIP[d]}
+        </Link>
+      ))}
     </>
   );
-  const activeFilters = [sp.domain, sp.sdg, sp.ebf, sp.proof].filter(Boolean).length;
+
+  const sortLabel = SORTS.find((s) => s.key === sort)?.label.toLowerCase() ?? "newest first";
+  const legend =
+    rows.length > 0 ? (
+      <p className="text-label text-subtle">
+        {rows.length} {rows.length === 1 ? "impact" : "impacts"}, {sortLabel}. Price is for one edition. IV is Impact Value, our index inside one area.
+        {hidden > 0 && (
+          <>
+            {" "}
+            <Link href={href({ all: true })} className="link">
+              {hidden} more {hidden === 1 ? "is" : "are"} sold out or not on sale
+            </Link>
+            .
+          </>
+        )}
+      </p>
+    ) : null;
+
+  // Where to send a visitor when this network has nothing: the network with the most listed impacts.
+  let elsewhere: { key: string; name: string; count: number } | null = null;
+  if (all.length === 0) {
+    const counts = await db
+      .select({ chainId: listings.chainId, n: sql<number>`count(*)::int` })
+      .from(listings)
+      .where(and(eq(listings.active, true)))
+      .groupBy(listings.chainId);
+    for (const n of enabledNetworks()) {
+      const c = counts.find((x) => x.chainId === n.chain.id)?.n ?? 0;
+      if (n.key !== NETWORK.key && c > (elsewhere?.count ?? 0)) elsewhere = { key: n.key, name: n.chain.name, count: c };
+    }
+  }
 
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Marketplace</h1>
-      <p className="mt-3 max-w-[70ch] text-lg text-muted">
-        Buy verified real-world impact. Each purchase pays the creator directly. Each edition is a fractional share of
-        the claim. Paid in{" "}
-        {NETWORK.saleCurrency.symbol} on {NETWORK.chain.name}.{" "}
-        <Link href="/guide" className="link">
-          New here? How to buy →
-        </Link>
-      </p>
+    <main className="page-wrap flex flex-col gap-5 py-5 lg:gap-8 lg:py-10">
+      <h1 className="text-[1.875rem] lg:text-[clamp(2.5rem,4vw,3.5rem)]">Marketplace</h1>
 
-      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)]">
-        {/* filter rail */}
-        <aside className="lg:sticky lg:top-24" aria-label="Filters">
-          <form method="get" className="flex gap-2">
-            <input
-              name="q"
-              defaultValue={sp.q ?? ""}
-              placeholder="Search title…"
-              aria-label="Search impact by title"
-              className="field min-w-0 flex-1"
-            />
-            {sp.domain && <input type="hidden" name="domain" value={sp.domain} />}
-            {sp.sdg && <input type="hidden" name="sdg" value={sp.sdg} />}
-            {sp.ebf && <input type="hidden" name="ebf" value={sp.ebf} />}
-            {sp.proof && <input type="hidden" name="proof" value={sp.proof} />}
-            {sp.sort && <input type="hidden" name="sort" value={sp.sort} />}
-            <button className="btn btn-secondary btn-sm">Search</button>
-          </form>
-          <div className="hidden lg:block">{filterGroups}</div>
-          <details className="mt-3 lg:hidden" open={activeFilters > 0}>
-            <summary className="btn btn-secondary btn-sm w-full cursor-pointer list-none">
-              Filters{activeFilters > 0 ? ` (${activeFilters} on)` : ""} ▾
-            </summary>
-            <div className="pt-2">{filterGroups}</div>
-          </details>
-        </aside>
-
-        <section aria-label="Results">
-          {rows.some((r) => listingBySubmission.has(r.id)) && (
-            <div className="mb-6">
-              <TestTokens />
-            </div>
+      {all.length === 0 ? (
+        <div className="card state mx-auto w-full max-w-xl">
+          <span className="medal medal-off">
+            <Icon name="store" />
+          </span>
+          <h2>No impact on {NETWORK.chain.name} yet</h2>
+          <p>
+            Nothing has been verified on this network.
+            {elsewhere ? ` ${elsewhere.count} ${elsewhere.count === 1 ? "impact is" : "impacts are"} on ${elsewhere.name}.` : ""}
+          </p>
+          {elsewhere && (
+            <a href={`/marketplace?network=${elsewhere.key}`} className="btn btn-primary">
+              <Icon name="switch" />
+              See {elsewhere.name}
+            </a>
           )}
-          <div className="mb-5 flex items-baseline justify-between gap-4 text-muted">
-            <span>
-              {rows.length} {rows.length === 1 ? "report" : "reports"}
-            </span>
-            {active && (
-              <Link href="/marketplace" className="link">
-                Clear filters
-              </Link>
-            )}
-          </div>
-
-      {rows.length === 0 ? (
-        <div className="card p-10 text-center text-muted">
-          {active ? (
-            <>No impact matches these filters. <Link href="/marketplace" className="link">Clear</Link>.</>
-          ) : (
-            <>No verified impact yet. Approve submissions in the{" "}
-              <Link href="/verify" className="link">verification queue</Link>.</>
-          )}
+          <Link href="/tokenize" className="textlink">
+            <Icon name="plus" />
+            Tokenize the first impact here
+          </Link>
         </div>
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-6">
-          {rows.map((l) => {
-            const tags = l.frameworkTags as Tags;
-            const listing = listingBySubmission.get(l.id);
-            const tokenized = !!listing; // listed (EAS-attested) on THIS network
-            const view = impactView(l);
-            const h = headline(view);
-            return (
-              <article key={l.id} className="card flex flex-col overflow-hidden transition-colors hover:!border-line-strong">
-                <Link href={`/submission/${l.id}`} className="relative block">
-                  {/* eslint-disable-next-line @next/next/no-img-element -- our own generated SVG */}
-                  <img src={`/api/submissions/${l.id}/image`} alt={`tRWI card: ${l.title}`} className="block aspect-square w-full" loading="lazy" />
-                  <span className={`badge absolute right-3 top-3 !bg-ink ${tokenized ? "badge-ok !text-[#8fbf7f]" : "badge-gold !text-gold"}`}>
-                    {tokenized ? "on-chain" : "verified"}
-                  </span>
-                </Link>
-                <div className="flex flex-1 flex-col p-5">
-                  <Link href={`/submission/${l.id}`} className="line-clamp-2 text-[1.25rem] font-semibold leading-snug hover:text-accent">
-                    {l.title}
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[260px_minmax(0,1fr)] lg:gap-7 xl:grid-cols-[280px_minmax(0,1fr)]">
+          <aside className="flex flex-col gap-5 lg:sticky lg:top-24" aria-label="Search and filters">
+            <div className="flex gap-2">
+              <form method="get" action="/marketplace" className="searchbox" role="search">
+                <Icon name="search" />
+                <input name="q" type="search" defaultValue={filter.q ?? ""} placeholder="Search impact" aria-label="Search impact by title" enterKeyHint="search" />
+                {filter.area && <input type="hidden" name="domain" value={filter.area} />}
+                {filter.proof && <input type="hidden" name="proof" value={`P${filter.proof}`} />}
+                {filter.country && <input type="hidden" name="country" value={filter.country} />}
+                {filter.sdg && <input type="hidden" name="sdg" value={`SDG-${filter.sdg}`} />}
+                {filter.all && <input type="hidden" name="all" value="1" />}
+                {sort !== "new" && <input type="hidden" name="sort" value={sort} />}
+              </form>
+              <div className="flex gap-2 lg:hidden">
+                <CatalogueSheets items={items} filter={filter} sort={sort} facets={{ countries, sdgs }} />
+              </div>
+            </div>
+
+            <div className="chips-scroll lg:hidden">{areaChips}</div>
+
+            <div className="hidden flex-col gap-5 lg:flex">
+              <div>
+                <h2 className="label-mono mb-2">Area</h2>
+                <div className="chips">{areaChips}</div>
+              </div>
+              <div>
+                <h2 className="label-mono mb-2">Proof level, at least</h2>
+                <div className="chips">
+                  {[1, 2, 3, 4].map((n) => (
+                    <Link
+                      key={n}
+                      href={href({ proof: filter.proof === n ? "" : `P${n}` })}
+                      className="chip"
+                      aria-current={filter.proof === n ? "true" : undefined}
+                      aria-label={`Proof level ${n} or higher`}
+                    >
+                      {n}
+                    </Link>
+                  ))}
+                </div>
+              </div>
+              {countries.length > 0 && (
+                <div>
+                  <h2 className="label-mono mb-2">Place</h2>
+                  <div className="chips">
+                    {countries.map((c) => (
+                      <Link key={c.code} href={href({ country: filter.country === c.code ? "" : c.code })} className="chip" aria-current={filter.country === c.code ? "true" : undefined}>
+                        <Icon name="pin" />
+                        {c.name}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {sdgs.length > 0 && (
+                <div>
+                  <h2 className="label-mono mb-2">UN goals</h2>
+                  <div className="chips">
+                    {sdgs.map((n) => (
+                      <Link key={n} href={href({ sdg: filter.sdg === n ? "" : `SDG-${n}` })} className="chip" aria-current={filter.sdg === n ? "true" : undefined}>
+                        <span className="sdg sdg-sm" style={{ background: SDG_COLORS[n], color: sdgInk(n) }} aria-hidden="true">
+                          {n}
+                        </span>
+                        {SDG_SHORT[n]}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div>
+                <h2 className="label-mono mb-2">Editions</h2>
+                <div className="chips">
+                  <Link href={href({ all: false })} className="chip" aria-current={!filter.all ? "true" : undefined}>
+                    Can be bought
                   </Link>
-                  <div className="mt-1 truncate text-sm text-muted">by {l.orgName}</div>
-                  <div className="mb-5 mt-3 flex flex-wrap gap-1.5">
-                    {view.version === "v0.2" && <ProofBadge level={view.proofLevel} />}
-                    <VersionBadge version={view.version} />
-                    {tags?.sdg.slice(0, 3).map((t) => (
-                      <FrameworkTag key={t} kind="sdg" value={t} />
-                    ))}
-                    {tags?.ebf.slice(0, 1).map((t) => (
-                      <FrameworkTag key={t} kind="ebf" value={t} />
-                    ))}
-                  </div>
-                  <div className="mt-auto grid grid-cols-2 gap-3 border-t border-line pt-4">
-                    <div className="min-w-0">
-                      <div className="label-mono truncate">{h.label}</div>
-                      <div className="text-xl font-semibold text-accent">{h.value}</div>
-                      {view.version === "v0.2" && h.sub && <div className="truncate text-xs text-subtle">{h.sub}</div>}
-                    </div>
-                    <div>
-                      <div className="label-mono">Per edition</div>
-                      <div className="text-xl font-semibold">
-                        {listing ? (
-                          <>
-                            {listing.priceUsd != null && <span>${(Number(listing.priceUsd) / listing.maxEditions).toLocaleString("en-US", { maximumFractionDigits: 4 })} </span>}
-                            <span className={listing.priceUsd != null ? "text-sm font-normal text-muted" : ""}>
-                              {Number(formatUnits(BigInt(listing.pricePerEdition), listingPriceUnit(NETWORK, listing.contractGeneration).decimals)).toLocaleString("en-US", { maximumFractionDigits: 6 })}
-                            </span>{" "}
-                            <span className="text-base font-normal text-muted">{listingPriceUnit(NETWORK, listing.contractGeneration).symbol}</span>
-                          </>
-                        ) : (
-                          <span className="text-base font-normal text-subtle">not listed</span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  {listing ? (
-                    <>
-                      {listing.partnerName != null && listing.partnerFeeBps != null && (
-                        <SaleSplit partner={{ name: listing.partnerName, feeBps: listing.partnerFeeBps }} />
-                      )}
-                      <BuyButton listingId={listing.id} />
-                    </>
+                  <Link href={href({ all: true })} className="chip" aria-current={filter.all ? "true" : undefined}>
+                    Sold out too
+                  </Link>
+                </div>
+              </div>
+            </div>
+          </aside>
+
+          <section aria-label="Impacts" className="flex min-w-0 flex-col gap-3">
+            {rows.length === 0 ? (
+              <>
+                <p className="text-label text-subtle">
+                  0 of {all.length} impacts fit{filter.q ? `: “${filter.q}”` : ""}.
+                </p>
+                <div className="card state">
+                  <span className="medal medal-off">
+                    <Icon name="search" />
+                  </span>
+                  <h2>No impact fits yet</h2>
+                  <p>
+                    {active
+                      ? `Nothing${area ? ` in ${AREA_CHIP[area]}` : ""} matches${filter.q ? ` “${filter.q}”` : " these filters"}${filter.proof ? ` at proof level ${filter.proof} or more` : ""}.`
+                      : "Every impact on this network is sold out or not on sale."}
+                  </p>
+                  {active ? (
+                    <Link href="/marketplace" className="btn btn-primary">
+                      Clear the search and filters
+                    </Link>
                   ) : (
-                    <button disabled className="btn btn-sm mt-4 w-full whitespace-normal">
-                      {l.status === "tokenized" ? `Not yet listed on ${NETWORK.chain.name}` : "Awaiting verification"}
-                    </button>
+                    <Link href={href({ all: true })} className="btn btn-primary">
+                      Show sold out too
+                    </Link>
+                  )}
+                  {active && hidden > 0 && (
+                    <Link href={href({ all: true })} className="textlink">
+                      {hidden} more {hidden === 1 ? "is" : "are"} sold out or not on sale
+                    </Link>
                   )}
                 </div>
-              </article>
-            );
-          })}
+              </>
+            ) : (
+              <>
+                <div className="flex flex-col gap-3 2xl:flex-row 2xl:items-center 2xl:justify-between 2xl:gap-4">
+                  {legend}
+                  <div className="hidden shrink-0 flex-wrap gap-2 lg:flex" role="group" aria-label="Sort">
+                    {SORTS.map((s) =>
+                      s.key === "iv" && !area ? (
+                        <span key={s.key} className="chip chip-locked" aria-disabled="true" title="Choose one area first: areas are not compared">
+                          <Icon name="lock" className="ic-sm" />
+                          {s.short}
+                        </span>
+                      ) : (
+                        <Link key={s.key} href={href({ sort: s.key === "new" ? "" : s.key })} className="chip" aria-current={sort === s.key ? "true" : undefined}>
+                          {sort === s.key && <Icon name="sort" />}
+                          {s.short}
+                        </Link>
+                      ),
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2 xl:gap-4">
+                  {rows.map((r) => (
+                    <ListingCard key={r.id} item={r.card} />
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
         </div>
       )}
-        </section>
-      </div>
     </main>
   );
 }
