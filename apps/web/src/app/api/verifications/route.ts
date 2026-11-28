@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { verifications, impactSubmissions, organizations, listings, partners, proofPages, reviewNotes } from "@rb/db/schema";
-import { buildTokenMetadata, renderImpactCard } from "@rb/pipeline";
+import { buildTokenMetadata } from "@rb/pipeline";
 import {
   clampEsm,
   computeImpactValueV02,
@@ -27,8 +27,9 @@ import type { DB } from "@rb/db";
 import { requireActor, type Actor } from "../../../lib/validator-auth";
 import { attestationValidator, contractGenerationOf } from "../../../lib/revision4";
 import { logAction } from "../../../lib/action-log";
-import { cardHeadline } from "../../../lib/impact-view";
 import { siteUrl } from "../../../lib/site";
+import { renderEmblemSvg } from "../../../lib/emblem";
+import { sdgNumbers } from "../../../lib/sdg";
 
 export const runtime = "nodejs";
 
@@ -59,19 +60,9 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   const v02 = s.methodologyVersion === "v0.2";
   const domainScores = v02 ? ((s.domainScores ?? []) as DomainScoreV02[]) : [];
   const proofLevel = v02 ? (parseProofLevel(s.proofLevel) ?? null) : null;
-  // Generative artwork (deterministic from the impact data), pinned so the token image outlives our site.
-  const card = renderImpactCard({
-    seed: s.id,
-    title: s.title,
-    orgName: org.name,
-    domain: s.domain,
-    impactValue: Number(s.ivValue),
-    sdgs: (s.frameworkTags as FrameworkTags | null)?.sdg ?? [],
-    periodStart: c.periodStart ?? null,
-    periodEnd: c.periodEnd ?? null,
-    headline: cardHeadline(s),
-    proofLevel,
-  });
+  // Token picture: the light emblem (area tint, ring of goal colours, area icon, no text), drawn by fixed code from the
+  // impact id, area and goals, so the same impact always gives the same file. Pinned so it outlives our site.
+  const card = renderEmblemSvg({ seed: s.id, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as FrameworkTags | null)?.sdg) });
   const imageUri = await pinFile(card, "trwi.svg", "image/svg+xml");
   const meta = buildTokenMetadata({
     imageUri,
