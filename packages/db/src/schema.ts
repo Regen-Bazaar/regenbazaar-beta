@@ -84,6 +84,22 @@ export const validatorSessions = pgTable(
   (t) => [index("validator_sessions_user_idx").on(t.userId)],
 );
 
+// Creator sign-in sessions ("My impacts", next-version 2.6). Separate from validator sessions on purpose: a
+// creator session proves only that the browser controls this payout wallet and never passes a validator check.
+// Only the SHA-256 fingerprint of the cookie value is stored. Migration 0013 only adds this.
+export const creatorSessions = pgTable(
+  "creator_sessions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    wallet: varchar("wallet", { length: 42 }).notNull(), // lowercase
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+  },
+  (t) => [index("creator_sessions_wallet_idx").on(t.wallet)],
+);
+
 // One-time sign-in numbers (valid 5 minutes, usable once).
 export const authNonces = pgTable("auth_nonces", {
   nonce: varchar("nonce", { length: 64 }).primaryKey(),
@@ -223,6 +239,9 @@ export const listings = pgTable("listings", {
   firstSaleAt: timestamp("first_sale_at", { withTimezone: true }),
   editionLimitLiftedAt: timestamp("edition_limit_lifted_at", { withTimezone: true }),
   editionLimitLiftedBy: uuid("edition_limit_lifted_by").references(() => users.id),
+  // "Stop sales" by the creator (site pause, next-version 2.7 row 6). Set together with active = false; only a
+  // pause the creator made can be resumed by the creator. Any pause by a validator or an admin clears it.
+  pausedByCreatorAt: timestamp("paused_by_creator_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("listings_chain_token_idx").on(t.chainId, t.tokenId)]);
 
 // A validator's request to withdraw a false claim; only an admin decides. Rows are never deleted.

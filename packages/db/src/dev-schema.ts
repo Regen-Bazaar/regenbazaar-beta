@@ -140,6 +140,16 @@ CREATE TABLE IF NOT EXISTS "validator_sessions" (
   CONSTRAINT "validator_sessions_token_hash_unique" UNIQUE("token_hash")
 );
 CREATE INDEX IF NOT EXISTS "validator_sessions_user_idx" ON "validator_sessions" ("user_id");
+CREATE TABLE IF NOT EXISTS "creator_sessions" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "token_hash" varchar(64) NOT NULL,
+  "wallet" varchar(42) NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "expires_at" timestamp with time zone NOT NULL,
+  "revoked_at" timestamp with time zone,
+  CONSTRAINT "creator_sessions_token_hash_unique" UNIQUE("token_hash")
+);
+CREATE INDEX IF NOT EXISTS "creator_sessions_wallet_idx" ON "creator_sessions" ("wallet");
 CREATE TABLE IF NOT EXISTS "auth_nonces" (
   "nonce" varchar(64) PRIMARY KEY NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
@@ -168,6 +178,7 @@ ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "withdrawn_reason" text;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "first_sale_at" timestamp with time zone;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_at" timestamp with time zone;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_by" uuid REFERENCES "users"("id");
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_creator_at" timestamp with time zone;
 CREATE TABLE IF NOT EXISTS "withdrawal_requests" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "listing_id" uuid NOT NULL REFERENCES "listings"("id"),
