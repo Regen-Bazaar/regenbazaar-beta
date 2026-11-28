@@ -1,353 +1,544 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
-import { impactSubmissions, listings, partners, verifications } from "@rb/db/schema";
-import { currentNetwork } from "../../../lib/network-server";
-import { listingPriceUnit, networkByChainId, tokenInstanceUrl } from "../../../lib/networks";
-import { getDb } from "../../../lib/db";
-import { BuyButton } from "../../../components/BuyButton";
-import { SaleSplit } from "../../../components/SaleSplit";
-import { CopyValue } from "../../../components/CopyValue";
 import { formatUnits } from "viem";
-import { FrameworkTag } from "../../../components/FrameworkTag";
-import { DomainScores, ProofBadge, VersionBadge } from "../../../components/ImpactBadges";
+import { getDb } from "../../../lib/db";
+import { listingPriceUnit } from "../../../lib/networks";
+import { loadImpact } from "../../../lib/impact-page";
+import { editionLimit, limitFactsFor, type LimitState } from "../../../lib/edition-limit";
 import { fmt, impactView } from "../../../lib/impact-view";
-import { actionLabel, type IVResultV02 } from "@rb/impact-engine";
+import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, proofNumber, type Fact } from "../../../lib/impact-facts";
+import { sdgNumbers } from "../../../lib/sdg";
+import { safeHref } from "../../../lib/safe-link";
+import { BuyButton } from "../../../components/BuyButton";
+import { TestTokens } from "../../../components/TestTokens";
+import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
+import { Emblem } from "../../../components/ui/Emblem";
+import { Icon, type IconName } from "../../../components/ui/Icon";
+import { Note } from "../../../components/ui/Note";
+import { ProofPips } from "../../../components/ui/ProofPips";
 
 export const dynamic = "force-dynamic";
 
-type Breakdown = {
-  actionType: string;
-  quantity: number;
-  aw: number;
-  sm: number;
-  tbv: number;
-  esm: number;
-  pim: number;
-  acdm: number;
-  raw: number;
-};
-type IVResult = {
-  impactValue: number;
-  tablesVersion: string;
-  breakdown: Breakdown[];
-  frameworkTags: { sdg: string[]; ebf: string[] };
-  capped: boolean;
-} | null;
-
-const STATUS_STYLES: Record<string, string> = {
-  draft: "badge-muted",
-  scored: "badge-muted",
-  pending_verification: "badge-gold",
-  verified: "badge-ok",
-  tokenized: "badge-ok",
-  rejected: "badge-danger",
-};
-
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return { title: "Impact report" };
-  const db = await getDb();
-  const [s] = await db
-    .select({ title: impactSubmissions.title, description: impactSubmissions.description, status: impactSubmissions.status })
-    .from(impactSubmissions)
-    .where(eq(impactSubmissions.id, id))
-    .limit(1);
-  // Pending and rejected reports stay private: no title or text in link previews.
-  if (!s || !["verified", "tokenized"].includes(s.status)) return { title: "Impact report", robots: { index: false } };
-  const description = s.description.length > 180 ? `${s.description.slice(0, 177)}…` : s.description;
-  return { title: s.title, description, openGraph: { title: s.title, description }, twitter: { title: s.title, description } };
+  const d = await loadImpact(id);
+  // Pending and rejected impacts stay private: no title or text in link previews.
+  if (!d || !d.isPublic) return { title: "Impact", robots: { index: false } };
+  const text = d.s.description;
+  const description = text.length > 180 ? `${text.slice(0, 177)}…` : text;
+  return { title: d.s.title, description, openGraph: { title: d.s.title, description }, twitter: { title: d.s.title, description } };
 }
 
-export default async function SubmissionDetail({ params }: { params: Promise<{ id: string }> }) {
-  const NETWORK = await currentNetwork();
+const IMAGE_LINK = /\.(jpe?g|png|webp|gif|avif)$/i;
+const LEVEL_ICON: IconName[] = ["link", "link", "camera", "users", "ruler"];
+
+function host(u: string): string {
+  try {
+    return new URL(u).hostname.replace(/^www\./, "");
+  } catch {
+    return u;
+  }
+}
+
+/** How many marks draw a quantity, and what one mark stands for (1, 2, 5, 10, 20, 50, ...). */
+function unitMarks(quantity: number): { marks: number; each: number } {
+  if (quantity <= 30) return { marks: Math.max(1, Math.round(quantity)), each: 1 };
+  for (let p = 1; p <= 1e12; p *= 10) {
+    for (const step of [1, 2, 5]) {
+      const each = step * p;
+      if (quantity / each <= 30) return { marks: Math.max(1, Math.round(quantity / each)), each };
+    }
+  }
+  return { marks: 30, each: quantity / 30 };
+}
+
+export default async function ImpactPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const db = await getDb();
-  const [s] = await db.select().from(impactSubmissions).where(eq(impactSubmissions.id, id)).limit(1);
-  if (!s) notFound();
-
-  const [lastReview] = await db
-    .select()
-    .from(verifications)
-    .where(eq(verifications.submissionId, id))
-    .orderBy(desc(verifications.createdAt))
-    .limit(1);
-
-  const [listing] = await db
-    .select()
-    .from(listings)
-    .where(and(eq(listings.submissionId, id), eq(listings.chainId, NETWORK.chain.id)))
-    .limit(1);
-  const [partner] = listing?.partnerId
-    ? await db
-        .select({ name: partners.name, feeBps: partners.feeBps })
-        .from(partners)
-        .where(eq(partners.id, listing.partnerId))
-        .limit(1)
-    : [];
-  // One report, one network: if it is listed elsewhere, point there instead of "not listed".
-  const [elsewhere] = listing
-    ? []
-    : await db.select({ chainId: listings.chainId }).from(listings).where(eq(listings.submissionId, id)).limit(1);
-  const otherNet = elsewhere ? networkByChainId(elsewhere.chainId) : undefined;
-  const explorer = NETWORK.chain.blockExplorers?.default.url ?? "";
+  const d = await loadImpact(id);
+  if (!d) notFound();
+  const { s, NETWORK, listing, partner, otherNet, counts, lastReview } = d;
 
   const view = impactView(s);
-  const iv = view.version === "v0.1" ? (s.ivResult as IVResult) : null;
-  const iv02 = view.version === "v0.2" ? (s.ivResult as IVResultV02 | null) : null;
-  const tags = (s.frameworkTags as { sdg: string[]; ebf: string[]; iris?: string[] } | null) ?? { sdg: [], ebf: [] };
-  const proofLinks = Array.isArray(s.proofLinks) ? (s.proofLinks as string[]) : [];
+  const facts = impactFacts(s.ivResult);
+  const goals = sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg);
+  const level = proofNumber(view.proofLevel);
+  const place = countryName(s.context);
+  const period = periodText(s.context);
+  const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
+  const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
+  const isImage = (u: string) => IMAGE_LINK.test(new URL(u).pathname);
+  const photos = d.isPublic ? media.filter(isImage) : [];
+  const otherMedia = media.filter((u) => !photos.includes(u));
 
-  return (
-    <main className="page-wrap py-10 md:py-14">
-      <Link href="/marketplace" className="text-muted hover:text-accent">
-        ← Marketplace
-      </Link>
+  // Automatic checks of the proof links. Shown only where links were checked; a mark is green only when a
+  // checked page really fits the claim.
+  const checks = Array.isArray(s.proofChecks) ? (s.proofChecks as { flags?: { code?: string }[] }[]) : [];
+  const codes = new Set(checks.flatMap((c) => (Array.isArray(c?.flags) ? c.flags.map((f) => f?.code) : [])));
+  const marks: [boolean, string, string][] = [
+    [codes.has("date_in_period"), "dates fit", "dates not confirmed"],
+    [codes.has("numbers_match"), "numbers fit", "numbers not confirmed"],
+    [codes.has("place_match"), "place fits", "place not confirmed"],
+  ];
 
-      <div className="mt-5 flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          {s.domain && <div className="label-mono">{s.domain.replace(/_/g, " ")}</div>}
-          <h1 className="mt-2 max-w-[24ch] text-[clamp(2.25rem,4vw,3.5rem)]">{s.title}</h1>
+  // Sale state on this network.
+  const unit = listing ? listingPriceUnit(NETWORK, listing.contractGeneration) : null;
+  const one = listing && unit ? Number(formatUnits(BigInt(listing.pricePerEdition), unit.decimals)) : 0;
+  const money = (n: number) => n.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  const max = listing?.maxEditions ?? 0;
+  const bought = counts?.bought ?? null;
+  let limit: LimitState | null = null;
+  if (listing && NETWORK.primarySaleVersion === 3) {
+    try {
+      limit = editionLimit(await limitFactsFor(await getDb(), listing.id, new Date()));
+    } catch {
+      limit = null;
+    }
+  }
+  const cap = limit?.limited ? limit.cap : max;
+  const leftNow = bought === null ? null : Math.max(0, cap - bought);
+  const later = max - cap;
+  const state: "pending" | "rejected" | "withdrawn" | "paused" | "soldout" | "sale" | "elsewhere" | "unlisted" = !d.isPublic
+    ? s.status === "rejected"
+      ? "rejected"
+      : "pending"
+    : !listing
+      ? otherNet
+        ? "elsewhere"
+        : "unlisted"
+      : listing.withdrawnAt
+        ? "withdrawn"
+        : !listing.active
+          ? "paused"
+          : bought !== null && bought >= max
+            ? "soldout"
+            : "sale";
+  const canBuy = state === "sale" && (leftNow === null || leftNow > 0);
+  const share = max > 0 ? 100 / max : 0;
+
+  const head = (
+    <>
+      <BackLink href="/marketplace">Marketplace</BackLink>
+      <div>
+        <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3.5">
+          <Emblem seed={s.id} domain={s.domain} sdgs={goals} muted={state === "withdrawn"} />
+          <h1 className="text-[1.625rem] leading-[1.1] [overflow-wrap:anywhere] lg:text-[2rem]">{s.title}</h1>
         </div>
-        <span className={`badge mt-1 ${STATUS_STYLES[s.status] ?? ""}`}>
-          {s.status.replace(/_/g, " ")}
-        </span>
+        <div className="facts mt-2.5 text-muted">
+          {place && (
+            <span className="fact">
+              <Icon name="pin" />
+              {place}
+            </span>
+          )}
+          {period && (
+            <span className="fact">
+              <Icon name="calendar" />
+              {period}
+            </span>
+          )}
+          {d.isPublic && level > 0 && <ProofPips level={level} />}
+          {state === "pending" && (
+            <span className="mark mark-warn">
+              <Icon name="clock" className="ic-sm" />
+              being checked
+            </span>
+          )}
+          {state === "rejected" && (
+            <span className="mark mark-bad">
+              <Icon name="x" className="ic-sm" />
+              not verified
+            </span>
+          )}
+        </div>
       </div>
+    </>
+  );
 
-      <div className="mt-10 grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px] xl:gap-16">
-        <div className="max-w-[72ch]">
-          <Section title="Report">
-            <p className="text-lg leading-relaxed">{s.description}</p>
-          </Section>
-          {lastReview?.note && (
-            <Section title="Validator note">
-              <div
-                className={`rounded-xl border px-4 py-3 ${
-                  lastReview.decision === "reject"
-                    ? "border-danger/40 bg-danger-tint text-danger"
-                    : "border-line bg-surface text-muted"
-                }`}
-              >
-                <span className="capitalize">{lastReview.decision.replace(/_/g, " ")}</span>: {lastReview.note}
-              </div>
-            </Section>
-          )}
-          {Array.isArray(s.mediaUris) && (s.mediaUris as string[]).length > 0 && (
-            <Section title="Evidence">
-              <ul className="space-y-1">
-                {(s.mediaUris as string[]).map((u) => (
-                  <li key={u} className="break-all">
-                    <a href={u} target="_blank" rel="noopener noreferrer nofollow ugc" className="link">
-                      {u}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-sm text-subtle">External links provided by the creator, not hosted or checked by us.</p>
-            </Section>
-          )}
-          {proofLinks.length > 0 && (
-            <Section title="Public proof">
-              <ul className="space-y-1">
-                {proofLinks.map((u) => (
-                  <li key={u} className="break-all">
-                    <a href={u} target="_blank" rel="noopener noreferrer nofollow ugc" className="link">
-                      {u}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p className="mt-2 text-sm text-subtle">
-                Links given by the creator. A validator reviews them and sets the proof level (
-                <a href="/methodology#proof" className="link">P0 to P4</a>).
-              </p>
-            </Section>
-          )}
-          {iv02 && (
-            <Section title="Recognised actions">
-              <div className="space-y-3">
-                {iv02.breakdown.map((b) => (
-                  <div key={b.actionType} className="card px-4 py-3">
-                    <div className="flex justify-between gap-4">
-                      <a href={`/methodology/cards/${b.actionType}`} className="font-semibold hover:text-accent">
-                        {actionLabel(b.actionType)}
-                      </a>
-                      <span className="font-semibold text-accent">{fmt(b.raw, 2)}</span>
-                    </div>
-                    <div className="mt-1 font-mono text-sm text-subtle">
-                      {fmt(b.units, 2)} {b.scoredUnit} × AW {b.aw} · SM {b.sm} · ESM {b.esm} · S {b.s}
-                    </div>
-                    <div className="mt-1 text-xs text-subtle">
-                      {b.awStatus} · {b.awSource}
-                    </div>
-                  </div>
-                ))}
-                {iv02.breakdown.length === 0 && <p className="text-subtle">No recognised actions.</p>}
-              </div>
-            </Section>
-          )}
-          {!iv02 && (
-          <Section title="Recognised actions">
-            <div className="space-y-3">
-              {(iv?.breakdown ?? []).map((b) => (
-                <div key={b.actionType} className="card px-4 py-3">
-                  <div className="flex justify-between gap-4">
-                    <span className="font-semibold">{actionLabel(b.actionType)}</span>
-                    <span className="font-semibold text-accent">{b.raw.toLocaleString()}</span>
-                  </div>
-                  <div className="mt-1 font-mono text-sm text-subtle">
-                    {b.quantity} × AW {b.aw} · SM {b.sm} · TBV {b.tbv.toFixed(2)} · ESM {b.esm} · PIM {b.pim} · ACDM {b.acdm.toFixed(2)}
-                  </div>
-                </div>
-              ))}
-              {(!iv || iv.breakdown.length === 0) && <p className="text-subtle">No recognised actions.</p>}
-            </div>
-          </Section>
-          )}
+  const tiles = facts.length > 0 && (
+    <div className="tiles">
+      {facts.slice(0, 3).map((f) => (
+        <div key={f.actionType} className="tile">
+          <Icon name={f.icon} />
+          <span className="num">{f.num}</span>
+          <span className="label">{f.noun}</span>
         </div>
+      ))}
+    </div>
+  );
 
-        <aside className="card p-6 lg:sticky lg:top-24">
-          {(s.status === "verified" || s.status === "tokenized") && (
-            // eslint-disable-next-line @next/next/no-img-element -- our own generated SVG
-            <img src={`/api/submissions/${s.id}/image`} alt="tRWI card" className="art mb-6 aspect-square w-full" />
-          )}
-          {view.version === "v0.2" ? (
-            <>
-              <DomainScores scores={view.domainScores} />
-              <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-subtle">
-                <span className="label-mono">Proof</span> <ProofBadge level={view.proofLevel} />
-                <VersionBadge version="v0.2" />
-              </div>
-              <div className="mt-3 text-sm text-subtle">
-                Impact Value (all areas) <b className="text-fg">{fmt(view.iv)}</b> · methodology v0.2, Community layer ·
-                Regen Bazaar&apos;s own relative index
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="label-mono">Impact Value</div>
-              <div className="mt-1 font-display text-5xl text-accent">{Number(s.ivValue ?? 0).toLocaleString()}</div>
-              <div className="mt-2 text-sm text-subtle">
-                platform-assessed (beta) · {s.tablesVersion ?? "n/a"}
-              </div>
-            </>
-          )}
+  const reportLink = (
+    <Link href={`/submission/${s.id}/report`} className="textlink self-start">
+      <Icon name="doc" />
+      Creator&apos;s report and score by action
+    </Link>
+  );
 
-          <div className="mt-5 flex flex-wrap gap-1.5">
-            {tags.sdg.map((t) => (
-              <FrameworkTag key={t} kind="sdg" value={t} />
-            ))}
-            {tags.ebf.map((t) => (
-              <FrameworkTag key={t} kind="ebf" value={t} />
+  // Not public yet: the page is reachable by its link only (the creator gets it after sending).
+  if (state === "pending" || state === "rejected") {
+    return (
+      <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
+        {head}
+        {state === "pending" ? (
+          <Note title="Not on sale yet">A validator is checking the proof. The result will appear on this page.</Note>
+        ) : (
+          <Note tone="bad" title="This impact was not verified">
+            {lastReview ? dateText(lastReview.createdAt) : ""}
+            {lastReview?.note && <span className="quote mt-2 block !text-meta">“{lastReview.note}”</span>}
+          </Note>
+        )}
+        {tiles}
+        <p className="hint">
+          <Icon name="lock" />
+          <span>It is not listed. Only people who have this link see the page until a validator verifies the impact.</span>
+        </p>
+        {reportLink}
+      </main>
+    );
+  }
+
+  const first = facts[0];
+  const drawn = first ? unitMarks(first.quantity) : null;
+
+  const what = (
+    <>
+      {tiles}
+      {first && drawn && (
+        <div className="card p-3.5">
+          <span className="mb-2 block text-label text-subtle">
+            {drawn.each === 1 ? `${first.num} ${first.noun}.` : `Each mark is ${fmtQty(drawn.each)} ${first.noun}.`}
+          </span>
+          <div className="units" role="img" aria-label={`${first.num} ${first.noun}`}>
+            {Array.from({ length: drawn.marks }, (_, i) => (
+              <Icon key={i} name={first.icon} />
             ))}
           </div>
+        </div>
+      )}
+      {photos.length > 0 && (
+        <div>
+          <div className={`gal ${photos.length === 1 ? "gal-1" : photos.length === 2 ? "gal-2" : ""}`}>
+            {photos.slice(0, 3).map((u, i) => (
+              <a key={u} href={u} target="_blank" rel="noopener noreferrer nofollow ugc">
+                {/* eslint-disable-next-line @next/next/no-img-element -- a link the creator gave, shown as it is */}
+                <img src={u} alt={`Photo ${i + 1} from the creator`} loading="lazy" referrerPolicy="no-referrer" />
+                {i === 2 && photos.length > 3 && <span className="more">+{photos.length - 3} more</span>}
+              </a>
+            ))}
+          </div>
+          <p className="hint mt-2">
+            <Icon name="camera" />
+            <span>Photos the creator gave as links. They are hosted elsewhere.</span>
+          </p>
+        </div>
+      )}
+    </>
+  );
 
-          <div className="mt-6 border-t border-line pt-5">
-            {listing ? (
-              <div className="space-y-2 text-sm">
-                <p className="text-base font-semibold text-ok">Verified by a validator and listed on {NETWORK.chain.name} ✓</p>
-                <p className="text-muted">
-                  tRWI #{String(listing.tokenId)} ·{" "}
-                  <a
-                    href={tokenInstanceUrl(NETWORK, listing.tokenId)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-4 hover:text-accent"
-                  >
-                    token on explorer
-                  </a>{" "}
-                  (appears after the first purchase)
-                </p>
-                <dl className="space-y-2 text-muted">
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <dt>
-                      On-chain record{" "}
-                      <a
-                        href={`${explorer}/address/${NETWORK.eas}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="underline underline-offset-4 hover:text-accent"
-                      >
-                        contract
-                      </a>
-                    </dt>
-                    <dd>
-                      <CopyValue value={listing.easUid} label="On-chain record ID" />
-                    </dd>
-                  </div>
-                  <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                    <dt>
-                      Metadata (IPFS){" "}
-                      {listing.metadataUri.startsWith("ipfs://") && (
-                        <a
-                          href={`/api/ipfs/${listing.metadataUri.slice("ipfs://".length)}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="underline underline-offset-4 hover:text-accent"
-                        >
-                          open
-                        </a>
-                      )}
-                    </dt>
-                    <dd>
-                      <CopyValue value={listing.metadataUri} label="metadata URI" />
-                    </dd>
-                  </div>
-                </dl>
-                {listing.active ? (
-                  <div className="!mt-5 border-t border-line pt-5">
-                    {listing.priceUsd != null && (
-                      <div className="mb-2 flex items-baseline justify-between gap-3 text-sm text-muted">
-                        <span>Price (all {listing.maxEditions} editions)</span>
-                        <span>
-                          ${Number(listing.priceUsd).toLocaleString("en-US", { maximumFractionDigits: 2 })} ·{" "}
-                          {listing.priceModelVersion?.startsWith("v0.2") ? "IV × rate × proof × cost coefficient" : "IV × rate"}
-                        </span>
-                      </div>
-                    )}
-                    <div className="flex items-baseline justify-between gap-3">
-                      <span className="label-mono">Per edition</span>
-                      <span className="text-xl font-semibold">
-                        {Number(formatUnits(BigInt(listing.pricePerEdition), listingPriceUnit(NETWORK, listing.contractGeneration).decimals)).toLocaleString("en-US", { maximumFractionDigits: 6 })}{" "}
-                        <span className="text-base font-normal text-muted">{listingPriceUnit(NETWORK, listing.contractGeneration).symbol}</span>
-                      </span>
-                    </div>
-                    <SaleSplit partner={partner ?? null} />
-                    <BuyButton listingId={listing.id} />
-                    <p className="mt-3 text-sm text-subtle">
-                      {NETWORK.chain.testnet ? "Need test tokens or a wallet?" : "Need a wallet?"} See the <Link href="/guide" className="link">guide</Link>.
-                    </p>
-                  </div>
-                ) : (
-                  <p className="!mt-4 text-muted">This listing is not active.</p>
-                )}
+  const proof = (
+    <>
+      <section className="sec">
+        <h2>Who checked</h2>
+        <div className="card px-3.5 py-1">
+          {checks.length > 0 && (
+            <div className="ev">
+              <span className="icbox">
+                <Icon name="search" />
+              </span>
+              <div>
+                <b>Automatic checks</b>
+                <div className="checks">
+                  {marks.map(([ok, yes, no]) => (
+                    <span key={yes} className={ok ? "" : "off"}>
+                      <Icon name={ok ? "check" : "minus"} />
+                      {ok ? yes : no}
+                    </span>
+                  ))}
+                </div>
               </div>
-            ) : otherNet ? (
-              <p className="text-muted">
-                Listed on {otherNet.chain.name}.{" "}
-                <a href={`/submission/${s.id}?network=${otherNet.key}`} className="link">
-                  Switch to {otherNet.chain.name}
+            </div>
+          )}
+          <div className="ev">
+            <span className="icbox">
+              <Icon name="shield" />
+            </span>
+            <div>
+              <b>Verified by a validator{lastReview?.decision === "approve" ? `, ${dateText(lastReview.createdAt)}` : ""}</b>
+              {lastReview?.decision === "approve" && lastReview.note && <span className="label">“{lastReview.note}”</span>}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="sec">
+        <h2>Evidence level</h2>
+        {level > 0 ? (
+          <div className="groups">
+            {[
+              ["Basic verification", [1, 2]],
+              ["Independent confirmation", [3, 4]],
+            ].map(([title, levels]) => (
+              <div key={title as string}>
+                <span className="text-label text-subtle">{title as string}</span>
+                <div className="ladder">
+                  {(levels as number[]).map((n) => (
+                    <div key={n} className={n <= level ? "on" : ""}>
+                      <Icon name={LEVEL_ICON[n]} />
+                      <b>{n === level ? `${n} · now` : n}</b>
+                      {PROOF_NAME[n]}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-meta text-muted">This impact was scored before evidence levels existed. A validator read the report and its links.</p>
+        )}
+        {(links.length > 0 || otherMedia.length > 0) && (
+          <div className="border-t border-line">
+            {[...otherMedia.map((u) => [u, "camera", "media from the creator"] as const), ...links.map((u) => [u, "link", "public link from the creator"] as const)].map(
+              ([u, icon, label]) => (
+                <a key={`${icon}:${u}`} href={u} target="_blank" rel="noopener noreferrer nofollow ugc" className="ev">
+                  <span className="icbox">
+                    <Icon name={icon} />
+                  </span>
+                  <div>
+                    <b>{host(u)}</b>
+                    <span className="label">{label}</span>
+                  </div>
                 </a>
-              </p>
-            ) : s.status === "verified" || s.status === "tokenized" ? (
-              <p className="text-muted">Verified. Not listed on {NETWORK.chain.name} yet.</p>
-            ) : (
-              <p className="text-muted">
-                {s.status === "rejected" ? "Rejected by validator." : "Awaiting validator verification."}
-              </p>
+              ),
             )}
           </div>
-        </aside>
-      </div>
-    </main>
-  );
-}
+        )}
+      </section>
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="mb-10">
-      <h2 className="label-mono mb-3">{title}</h2>
-      {children}
+      {goals.length > 0 && (
+        <section className="sec">
+          <h2 className="!font-serif !text-label text-subtle">UN goals this work serves</h2>
+          <SdgList goals={goals} />
+        </section>
+      )}
+    </>
+  );
+
+  const editions = listing && (
+    <section className="sec">
+      <h2>{max} editions</h2>
+      {max <= 400 && (
+        <div className="eds" role="img" aria-label={bought === null ? `${max} editions` : `${bought} of ${max} editions sold`}>
+          {Array.from({ length: max }, (_, i) => (
+            <i key={i} className={bought !== null && i < bought ? "sold" : i >= cap ? "later" : ""} />
+          ))}
+        </div>
+      )}
+      {bought !== null && (
+        <div className="keyrow">
+          <span>
+            <i className="sold" />
+            {bought} sold
+          </span>
+          {state === "paused" || state === "withdrawn" ? (
+            <span>
+              <i />
+              {max - bought} not on sale now
+            </span>
+          ) : (
+            max - bought > 0 && (
+              <span>
+                <i />
+                {leftNow} left{later > 0 ? " now" : ""}
+              </span>
+            )
+          )}
+          {later > 0 && (
+            <span>
+              <i className="later" />
+              {later} later
+            </span>
+          )}
+        </div>
+      )}
+      {limit?.limited && (
+        <div className="card quest">
+          <span className="medal medal-off">
+            <Icon name="lock" />
+          </span>
+          <div>
+            <b>
+              {cap} of {max} available now
+            </b>
+            <span className="label">
+              The other {later} open when the proof reaches level 2, or 30 days after the first sale. It keeps a new claim small until it is better evidenced.
+            </span>
+          </div>
+        </div>
+      )}
     </section>
+  );
+
+  const scaled = (f: Fact) => `${fmtQty(f.quantity / max)} ${f.short.slice(f.num.length + 1)}`;
+
+  const buy = listing && unit && (
+    <>
+      {state === "withdrawn" && (
+        <Note tone="bad" title={`Withdrawn on ${dateText(listing.withdrawnAt)}`}>
+          {listing.withdrawnReason || "A validator found the claim false."} Editions already bought stay in their buyers&apos; wallets, marked as withdrawn. It is no longer sold.
+        </Note>
+      )}
+      {state === "paused" && (
+        <div className="card quest !border-[color:var(--color-gold)]">
+          <span className="medal">
+            <Icon name="pause" />
+          </span>
+          <div>
+            <b>{d.underReview ? "Sales paused: under review" : "Sales paused"}</b>
+            <span className="label">
+              Editions already bought stay with their buyers.{d.underReview ? " This page will say how the review ended." : ""}
+            </span>
+          </div>
+        </div>
+      )}
+      {state === "soldout" && (
+        <>
+          <div className="card quest">
+            <span className="medal">
+              <Icon name="check" />
+            </span>
+            <div>
+              <b>Sold out</b>
+              <span className="label">All {max} editions are bought. The creator was paid at each purchase.</span>
+              <span className="bar mt-2 block" aria-hidden="true">
+                <i style={{ width: "100%" }} />
+              </span>
+            </div>
+          </div>
+          <Link href="/marketplace" className="btn btn-primary btn-block">
+            <Icon name="store" />
+            See impact you can buy
+          </Link>
+        </>
+      )}
+      {state === "sale" && (
+        <div className="card buycard">
+          <div className="flex items-end justify-between gap-3">
+            <div>
+              <span className="block text-label text-subtle">Editions</span>
+              <span className="mt-1.5 block font-semibold tabular-nums">1 of {max}</span>
+            </div>
+            <div className="text-right">
+              <span className="block text-label text-subtle">You pay</span>
+              <div className="num mt-2">
+                {money(one)} <span className="font-serif text-meta text-subtle">{unit.symbol}</span>
+              </div>
+            </div>
+          </div>
+          {leftNow === 1 && (
+            <Note title="This is the last edition">After it the impact is sold out and stays on this page.</Note>
+          )}
+          {facts.length > 0 && (
+            <div className="border-y border-line py-3">
+              <span className="text-label text-subtle">One edition is {share.toLocaleString("en-US", { maximumFractionDigits: 2 })}% of this impact</span>
+              <div className="facts mt-1.5">
+                {facts.slice(0, 2).map((f) => (
+                  <span key={f.actionType} className="fact">
+                    <Icon name={f.icon} />
+                    {scaled(f)}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+          <SplitBar partner={partner} amount={{ value: one, digits: 4 }} />
+          <div className="flex flex-wrap justify-between gap-x-4 text-label text-subtle">
+            <span>
+              All {max} editions: {money(one * max)} {unit.symbol}
+            </span>
+            <span>Impact Value {fmt(view.iv)}</span>
+          </div>
+          {canBuy ? (
+            <div className="hidden lg:block">
+              <BuyButton listingId={listing.id} label="Buy 1 edition" className="" />
+            </div>
+          ) : (
+            <button type="button" className="btn btn-block hidden lg:inline-flex" disabled>
+              No edition is available now
+            </button>
+          )}
+          {NETWORK.saleCurrency.testMint && <TestTokens link />}
+        </div>
+      )}
+    </>
+  );
+
+  const aside = (
+    <>
+      {state === "elsewhere" && otherNet && (
+        <Note title={`This impact is on ${otherNet.chain.name}`}>
+          You are on {NETWORK.chain.name}. Price and editions left are shown after switching.
+          <a href={`/submission/${s.id}?network=${otherNet.key}`} className="btn btn-secondary btn-sm mt-3">
+            <Icon name="switch" />
+            Switch network
+          </a>
+        </Note>
+      )}
+      {state === "unlisted" && <Note title="Verified, not on sale yet">It is not listed on {NETWORK.chain.name} yet.</Note>}
+      {editions}
+      {buy}
+      <CreatorCard name={d.org.name} sub={`${d.org.verifiedImpacts} verified ${d.org.verifiedImpacts === 1 ? "impact" : "impacts"}`} />
+      <div className="flex flex-col">
+        {reportLink}
+        {listing && (
+          <>
+            <Link href={`/submission/${s.id}/price`} className="textlink self-start">
+              <Icon name="ruler" />
+              How the price is set
+            </Link>
+            <Link href={`/submission/${s.id}/record`} className="textlink self-start">
+              <Icon name="link" />
+              On-chain record and token details
+            </Link>
+          </>
+        )}
+      </div>
+    </>
+  );
+
+  return (
+    <main className="page-wrap py-4 lg:py-8">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:gap-7">
+        <div className="flex min-w-0 flex-col gap-5">
+          {head}
+          {what}
+          {proof}
+        </div>
+        <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24">{aside}</aside>
+      </div>
+
+      {listing && unit && (state === "sale" || state === "paused") && (
+        <div className="buybar">
+          <div>
+            <span className="price">
+              {money(one)} <small>{unit.symbol}</small>
+            </span>
+            <span className="label">
+              {state === "paused" ? "for one edition" : leftNow === 1 ? "the last edition" : leftNow !== null && later > 0 ? `1 edition, ${leftNow} left now` : "1 edition"}
+            </span>
+          </div>
+          {state === "paused" ? (
+            <button type="button" className="btn" disabled>
+              <Icon name="pause" />
+              Sales paused
+            </button>
+          ) : canBuy ? (
+            <BuyButton listingId={listing.id} label="Buy 1 edition" className="shrink-0" />
+          ) : (
+            <button type="button" className="btn" disabled>
+              None available now
+            </button>
+          )}
+        </div>
+      )}
+    </main>
   );
 }

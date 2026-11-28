@@ -1171,3 +1171,243 @@
     background: #8f8168;
   }
 }
+
+/* --- redesign phase 2: impact page blocks --- */
+@layer components {
+  /* Evidence and "who checked" rows. */
+  .ev {
+    display: grid;
+    grid-template-columns: 44px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    min-height: 64px;
+    padding: 10px 0;
+    border-top: 1px solid var(--rb-line);
+  }
+  .ev:first-child {
+    border-top: 0;
+  }
+  .ev .icbox {
+    color: var(--rb-muted);
+  }
+  .ev b {
+    display: block;
+    font-weight: 600;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
+  .ev .label {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: var(--rb-subtle);
+  }
+  a.ev:hover b {
+    color: var(--rb-accent);
+  }
+  .checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    margin-top: 2px;
+    font-size: 0.875rem;
+    color: var(--rb-ok);
+  }
+  .checks span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .checks .ic {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.4;
+  }
+  .checks .off {
+    color: var(--rb-subtle);
+  }
+  /* Evidence ladder: two groups of two levels. */
+  .groups {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .groups > div {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ladder {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .ladder > div {
+    padding-top: 8px;
+    border-top: 6px solid var(--rb-raised);
+    font-size: 0.875rem;
+    line-height: 1.25;
+    color: var(--rb-subtle);
+  }
+  .ladder > div.on {
+    border-color: var(--rb-ok);
+    color: var(--rb-fg);
+  }
+  .ladder .ic {
+    display: block;
+    margin-bottom: 4px;
+  }
+  .ladder b {
+    display: block;
+    font-weight: 600;
+  }
+  /* Photos the creator gave as links. */
+  .gal {
+    display: grid;
+    grid-template-columns: 2fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 6px;
+    height: 190px;
+  }
+  .gal > a {
+    position: relative;
+    display: block;
+    min-height: 0;
+    overflow: hidden;
+    border: 1px solid var(--rb-line);
+    border-radius: var(--rb-r-ctl);
+    background: var(--rb-raised);
+  }
+  .gal > a:first-child {
+    grid-row: span 2;
+  }
+  .gal-1 > a:first-child {
+    grid-column: span 2;
+  }
+  .gal-2 > a:nth-child(2) {
+    grid-row: span 2;
+  }
+  .gal img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .gal .more {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    background: var(--rb-scrim);
+    color: #fffbef;
+    font-size: 1rem;
+  }
+  @media (min-width: 1024px) {
+    .gal {
+      height: 300px;
+    }
+  }
+  /* The editions of one impact as a sheet of dots. */
+  .eds {
+    display: grid;
+    grid-template-columns: repeat(20, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .eds i,
+  .keyrow i {
+    border: 1.5px solid var(--rb-line-strong);
+    border-radius: 50%;
+  }
+  .eds i {
+    aspect-ratio: 1;
+  }
+  .eds i.sold,
+  .keyrow i.sold {
+    border-color: #8f8168;
+    background: #8f8168;
+  }
+  .eds i.own,
+  .keyrow i.own {
+    border-color: var(--rb-accent);
+    background: var(--color-gold);
+  }
+  .eds i.later,
+  .keyrow i.later {
+    border-style: dashed;
+  }
+  .keyrow {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    font-size: 0.875rem;
+    color: var(--rb-muted);
+  }
+  .keyrow span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+  .keyrow i {
+    width: 10px;
+    height: 10px;
+  }
+  .buycard {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 16px;
+  }
+  /* A card with a medal and two lines: sold out, sales paused, the edition limit. */
+  .quest {
+    display: grid;
+    grid-template-columns: 52px minmax(0, 1fr);
+    gap: 12px;
+    align-items: center;
+    padding: 12px;
+  }
+  .quest b {
+    display: block;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .quest .label {
+    display: block;
+    font-size: 0.875rem;
+    line-height: 1.35;
+    color: var(--rb-subtle);
+  }
+  /* Phone: the buy bar is fixed to the bottom and replaces the tab bar on that page. */
+  .buybar {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 40;
+    display: flex;
+    min-height: 64px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--rb-line);
+    background: var(--rb-surface);
+  }
+  .buybar .price {
+    font-size: 1.375rem;
+  }
+  .buybar .label {
+    display: block;
+    font-size: 0.875rem;
+    color: var(--rb-subtle);
+  }
+  @media (max-width: 1023.98px) {
+    body:has(.buybar) .tabbar {
+      display: none;
+    }
+    body:has(.buybar) main {
+      padding-bottom: 28px;
+    }
+  }
+  @media (min-width: 1024px) {
+    .buybar {
+      display: none;
+    }
+  }
+}
