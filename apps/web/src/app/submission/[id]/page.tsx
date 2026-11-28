@@ -9,9 +9,7 @@ import { fmt, impactView } from "../../../lib/impact-view";
 import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, proofNumber, type Fact } from "../../../lib/impact-facts";
 import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
-import { BuyButton, type BuySummary } from "../../../components/BuyButton";
-import { saleSplitBps } from "../../../lib/partner-share";
-import { TestTokens } from "../../../components/TestTokens";
+import { BuyBlock } from "../../../components/impact/BuyBlock";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon, type IconName } from "../../../components/ui/Icon";
@@ -397,24 +395,6 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
     </section>
   );
 
-  const summary: BuySummary | undefined =
-    listing && unit
-      ? {
-          id: s.id,
-          name: shortTitle(s.title),
-          domain: s.domain,
-          sdgs: goals,
-          price: `${money(one)} ${unit.symbol}`,
-          symbol: unit.symbol,
-          creator: d.org.name,
-          creatorGets: `${((one * saleSplitBps(partner?.feeBps ?? 0).creator) / 10_000).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unit.symbol}`,
-          facts: facts.filter((f) => f.quantity / max >= 1).slice(0, 3).map((f) => ({ icon: f.icon, num: fmtQty(f.quantity / max), noun: f.noun })),
-        }
-      : undefined;
-  // A share is shown in whole things only: "0.1 teachers" says nothing.
-  const shareFacts = max > 0 ? facts.filter((f) => f.quantity / max >= 1).slice(0, 2) : [];
-  const scaled = (f: Fact) => `${fmtQty(f.quantity / max)} ${f.short.slice(f.num.length + 1)}`;
-
   const buy = listing && unit && (
     <>
       {state === "withdrawn" && (
@@ -455,55 +435,6 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           </Link>
         </>
       )}
-      {state === "sale" && (
-        <div className="card buycard">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <span className="block text-label text-subtle">Editions</span>
-              <span className="mt-1.5 block font-semibold tabular-nums">1 of {max}</span>
-            </div>
-            <div className="text-right">
-              <span className="block text-label text-subtle">You pay</span>
-              <div className="num mt-2">
-                {money(one)} <span className="font-serif text-meta text-subtle">{unit.symbol}</span>
-              </div>
-            </div>
-          </div>
-          {leftNow === 1 && (
-            <Note title="This is the last edition">After it the impact is sold out and stays on this page.</Note>
-          )}
-          {shareFacts.length > 0 && (
-            <div className="border-y border-line py-3">
-              <span className="text-label text-subtle">One edition is {share.toLocaleString("en-US", { maximumFractionDigits: 2 })}% of this impact</span>
-              <div className="facts mt-1.5">
-                {shareFacts.map((f) => (
-                  <span key={f.actionType} className="fact">
-                    <Icon name={f.icon} />
-                    {scaled(f)}
-                  </span>
-                ))}
-              </div>
-            </div>
-          )}
-          <SplitBar partner={partner} amount={{ value: one, digits: 4 }} />
-          <div className="flex flex-wrap justify-between gap-x-4 text-label text-subtle">
-            <span>
-              All {max} editions: {money(one * max)} {unit.symbol}
-            </span>
-            <span>Impact Value {fmt(view.iv)}</span>
-          </div>
-          {canBuy ? (
-            <div className="hidden lg:block">
-              <BuyButton listingId={listing.id} label="Buy 1 edition" className="" summary={summary} />
-            </div>
-          ) : (
-            <button type="button" className="btn btn-block hidden lg:inline-flex" disabled>
-              No edition is available now
-            </button>
-          )}
-          {NETWORK.saleCurrency.testMint && <TestTokens link />}
-        </div>
-      )}
     </>
   );
 
@@ -519,8 +450,26 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         </Note>
       )}
       {state === "unlisted" && <Note title="Verified, not on sale yet">It is not listed on {NETWORK.chain.name} yet.</Note>}
-      {editions}
-      {buy}
+      {state === "sale" && listing && unit ? (
+        <BuyBlock
+          listingId={listing.id}
+          impact={{ id: s.id, name: shortTitle(s.title), domain: s.domain, sdgs: goals, creator: d.org.name, iv: fmt(view.iv) }}
+          one={one}
+          symbol={unit.symbol}
+          max={max}
+          bought={bought}
+          cap={cap}
+          limited={!!limit?.limited}
+          partner={partner}
+          facts={facts.map((f) => ({ actionType: f.actionType, icon: f.icon, noun: f.noun, unit: f.short.slice(f.num.length + 1), quantity: f.quantity }))}
+          testMint={!!NETWORK.saleCurrency.testMint}
+        />
+      ) : (
+        <>
+          {editions}
+          {buy}
+        </>
+      )}
       <CreatorCard name={d.org.name} sub={`${d.org.verifiedImpacts} verified ${d.org.verifiedImpacts === 1 ? "impact" : "impacts"}`} />
       <div className="flex flex-col">
         {reportLink}
@@ -552,28 +501,18 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24">{aside}</aside>
       </div>
 
-      {listing && unit && (state === "sale" || state === "paused") && (
+      {listing && unit && state === "paused" && (
         <div className="buybar">
           <div>
             <span className="price">
               {money(one)} <small>{unit.symbol}</small>
             </span>
-            <span className="label">
-              {state === "paused" ? "for one edition" : leftNow === 1 ? "the last edition" : leftNow !== null && later > 0 ? `1 edition, ${leftNow} left now` : "1 edition"}
-            </span>
+            <span className="label">for one edition</span>
           </div>
-          {state === "paused" ? (
-            <button type="button" className="btn" disabled>
-              <Icon name="pause" />
-              Sales paused
-            </button>
-          ) : canBuy ? (
-            <BuyButton listingId={listing.id} label="Buy 1 edition" className="shrink-0" summary={summary} />
-          ) : (
-            <button type="button" className="btn" disabled>
-              None available now
-            </button>
-          )}
+          <button type="button" className="btn" disabled>
+            <Icon name="pause" />
+            Sales paused
+          </button>
         </div>
       )}
     </main>

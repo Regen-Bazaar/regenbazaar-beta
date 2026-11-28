@@ -56,6 +56,17 @@ export function editionLimitError(state: LimitState, minted: number, amount: num
     : "no editions left";
 }
 
+/**
+ * Editions asked for in one purchase: a whole number from 1 to the impact's editions. No value means 1.
+ * Null for anything else ("0", "1.5", "2e3", "-1", text), so a strange value is refused, never rounded.
+ */
+export function purchaseAmount(raw: string | null | undefined, maxEditions: number): number | null {
+  if (raw === null || raw === undefined || raw === "") return 1;
+  if (!/^[1-9][0-9]{0,6}$/.test(raw)) return null;
+  const n = Number(raw);
+  return n >= 1 && n <= maxEditions ? n : null;
+}
+
 /** Reads the facts for one listing from the database. */
 export async function limitFactsFor(db: DB, listingId: string, now: Date): Promise<LimitFacts> {
   const [l] = await db

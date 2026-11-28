@@ -223,6 +223,27 @@ test("voucher: a withdrawn listing is refused", async () => {
   assert.equal((await voucherRoute.GET(req(`/api/listings/${l.id}/voucher`), params(l.id))).status, 409);
 });
 
+test("voucher: an amount of editions is a whole number from 1 to the impact's editions, and never changes the voucher", async () => {
+  const { purchaseAmount } = await import("../src/lib/edition-limit");
+  assert.equal(purchaseAmount(null, 100), 1);
+  assert.equal(purchaseAmount("", 100), 1);
+  assert.equal(purchaseAmount("7", 100), 7);
+  assert.equal(purchaseAmount("100", 100), 100);
+  for (const bad of ["0", "101", "-1", "1.5", "2e1", "07", " 3", "3 ", "abc", "1;drop", "99999999"]) assert.equal(purchaseAmount(bad, 100), null, bad);
+
+  const l = await insertListing({ generation: 3 });
+  const get = (q: string) => voucherRoute.GET(req(`/api/listings/${l.id}/voucher${q}`), params(l.id));
+  const one = (await (await get("")).json()) as { voucher: Record<string, string> };
+  const five = await get("?amount=5");
+  assert.equal(five.status, 200);
+  const j = (await five.json()) as { voucher: Record<string, string> };
+  // the price of one edition, the editions of the impact and the shares are the same whatever is asked for
+  for (const k of ["pricePerEdition", "maxEditions", "feeBps", "partnerFeeBps", "royaltyBps", "currency", "beneficiary", "tokenId", "nonce"]) {
+    assert.equal(j.voucher[k], one.voucher[k], k);
+  }
+  for (const bad of ["0", "-2", "1.5", "abc", String(l.maxEditions + 1)]) assert.equal((await get(`?amount=${bad}`)).status, 422, bad);
+});
+
 // ---- item 5: withdraw flow -----------------------------------------------------------------------------------
 
 type Hex = `0x${string}`;
