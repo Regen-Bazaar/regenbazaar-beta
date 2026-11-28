@@ -20,6 +20,8 @@ interface ListedImpact {
   domain: string | null;
   proofLevel: string | null;
   withdrawnAt: Date | null;
+  beneficiary: string;
+  actions: unknown;
   impact: PointsImpact;
 }
 
@@ -47,6 +49,7 @@ async function listedImpacts(db: DB, tokens: { chainId: number; tokenContract: s
       methodologyVersion: impactSubmissions.methodologyVersion,
       domainScores: impactSubmissions.domainScores,
       proofLevel: impactSubmissions.proofLevel,
+      actions: impactSubmissions.extractedActions,
       orgWallet: organizations.walletAddress,
     })
     .from(listings)
@@ -64,6 +67,8 @@ async function listedImpacts(db: DB, tokens: { chainId: number; tokenContract: s
       domain: r.domain,
       proofLevel: r.proofLevel,
       withdrawnAt: r.withdrawnAt,
+      beneficiary: r.beneficiary.toLowerCase(),
+      actions: r.actions,
       impact: {
         methodologyVersion: r.methodologyVersion,
         domain: r.domain,
@@ -96,6 +101,9 @@ export interface HoldingRow {
   pointsPerEdition: AreaPoints;
   points: AreaPoints;
   tokenUrl: string | null; // the edition collection on the block explorer
+  creatorWallet: string | null; // payout wallet of the tRWI (lowercase)
+  maxEditions: number | null;
+  actions: unknown; // extracted actions of the impact, for impact units
 }
 
 /** What a wallet holds and has retired, on every network, with the points each holding gives. */
@@ -124,6 +132,9 @@ export async function walletHoldings(db: DB, wallet: string, opts: { includeUnli
       pointsPerEdition: l ? pointsPerEdition(l.impact) : emptyAreaPoints(),
       points: l ? holdingPoints(w, { editionsHeld: r.editionsHeld, editionsRetired: r.editionsRetired, impact: l.impact }) : emptyAreaPoints(),
       tokenUrl: net ? tokenUrlFor(r.chainId, r.tokenContract, r.tokenId) : null,
+      creatorWallet: l?.beneficiary ?? null,
+      maxEditions: l?.impact.maxEditions ?? null,
+      actions: l?.actions ?? null,
     });
   }
   return out.sort((a, b) => a.chainId - b.chainId || Number(a.tokenId) - Number(b.tokenId));

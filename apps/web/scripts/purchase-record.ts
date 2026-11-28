@@ -3,11 +3,13 @@
 //   node --import tsx scripts/purchase-record.ts sync            read every network up to now, once (also the first backfill)
 //   node --import tsx scripts/purchase-record.ts status          rows per network and kind, last block read
 //   node --import tsx scripts/purchase-record.ts wallet 0x...    points, holdings and history of one wallet
+//   node --import tsx scripts/purchase-record.ts progress 0x...  levels, badges and streak of one wallet, as buyer and as creator
 //   node --import tsx scripts/purchase-record.ts rebuild --yes   empty the record and read it again from the chain
 import { sql } from "drizzle-orm";
 import { createPostgresDb } from "@rb/db";
 import { syncAll, clearRecord, type ChainSyncResult } from "../src/lib/purchase-record/sync.ts";
 import { purchaseHistory, recordStatus, walletHoldings, walletPoints } from "../src/lib/purchase-record/read.ts";
+import { buyerProgress, creatorProgress } from "../src/lib/purchase-record/progress.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 const url = process.env.DATABASE_URL;
@@ -59,13 +61,33 @@ try {
       holdings: await walletHoldings(db, args[0], { includeUnlisted: true }),
       history: await purchaseHistory(db, args[0], { includeUnlisted: true }),
     });
+  } else if (cmd === "progress" && args[0]) {
+    const b = await buyerProgress(db, args[0]);
+    const c = await creatorProgress(db, args[0]);
+    const short = (l: { area: string; points: number; level: number; name: string | null; toNext: number | null }) => ({ area: l.area, points: l.points, level: l.level, name: l.name, toNext: l.toNext });
+    print({
+      buyer: {
+        levels: b.levels.map(short),
+        areasOpened: b.areasOpened, trwiCount: b.trwiCount, editionsHeld: b.editionsHeld, editionsRetired: b.editionsRetired,
+        badges: b.badges.filter((x) => x.earned).map((x) => [x.id, x.earnedAt]),
+        impactBadges: b.impactBadges.filter((x) => x.earned).map((x) => x.name),
+        units: b.units.map((u) => [u.noun, u.amount]),
+        streak: { current: b.streak.current, longest: b.streak.longest },
+        closest: b.closest && [b.closest.name, b.closest.have, b.closest.need],
+      },
+      creator: {
+        levels: c.levels.map(short), verifiedImpacts: c.verifiedImpacts, buyers: c.buyers,
+        badges: c.badges.filter((x) => x.earned).map((x) => [x.id, x.earnedAt]),
+        listings: c.listings.map((l) => [l.title, l.sold, l.maxEditions]),
+      },
+    });
   } else if (cmd === "rebuild" && args.includes("--yes")) {
     await clearRecord(db);
     const results = await syncAll(db);
     print(results);
     if (results.some((r) => r.error)) process.exitCode = 1;
   } else {
-    console.error("usage: purchase-record.ts loop | sync | status | wallet <address> | rebuild --yes");
+    console.error("usage: purchase-record.ts loop | sync | status | wallet <address> | progress <address> | rebuild --yes");
     process.exitCode = 1;
   }
 } finally {
