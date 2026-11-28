@@ -82,6 +82,8 @@ export function BuyButton({
   const [allowed, setAllowed] = useState<"" | "done" | "not needed">("");
   const [failedAfterSend, setFailedAfterSend] = useState(false);
   const [open, setOpen] = useState(false);
+  // What the sheet shows belongs to the purchase attempt it was opened for, not to a quantity chosen later.
+  const [snap, setSnap] = useState<BuySummary | null>(null);
   const [msg, setMsg] = useState("");
   const [tx, setTx] = useState("");
   // Revision 4: the buyer chooses the stablecoin (owner decision 28.11.2026); today's networks have exactly one.
@@ -101,6 +103,7 @@ export function BuyButton({
     setAllowed("");
     setFailedAfterSend(false);
     setTx("");
+    setSnap(summary ?? null);
     setOpen(true);
     try {
       if (chainId !== chain.id) await switchChainAsync({ chainId: chain.id });
@@ -252,16 +255,17 @@ export function BuyButton({
     );
   }
 
-  const n = summary.editions ?? 1;
+  const shown = snap ?? summary;
+  const n = shown.editions ?? 1;
   const eds = `${n} ${n === 1 ? "edition" : "editions"}`;
   const what = (
     <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
-      <Emblem seed={summary.id} domain={summary.domain} sdgs={summary.sdgs} />
+      <Emblem seed={shown.id} domain={shown.domain} sdgs={shown.sdgs} />
       <div>
         <b className="block font-semibold leading-tight">
-          {eds} of {summary.name}
+          {eds} of {shown.name}
         </b>
-        <span className="text-label text-subtle">{summary.price}</span>
+        <span className="text-label text-subtle">{shown.price}</span>
       </div>
     </div>
   );
@@ -302,14 +306,14 @@ export function BuyButton({
         {state === "done" ? (
           <>
             <div className="mx-auto w-28">
-              <Emblem seed={summary.id} domain={summary.domain} sdgs={summary.sdgs} />
+              <Emblem seed={shown.id} domain={shown.domain} sdgs={shown.sdgs} />
             </div>
             <p className="text-center text-meta text-muted">
-              {summary.creator} received {summary.creatorGets}.
+              {shown.creator} received {shown.creatorGets}.
             </p>
-            {summary.facts.length > 0 && (
+            {shown.facts.length > 0 && (
               <div className="tiles">
-                {summary.facts.map((f) => (
+                {shown.facts.map((f) => (
                   <div key={f.noun} className="tile">
                     <Icon name={f.icon} />
                     <span className="num">{f.num}</span>
@@ -354,7 +358,7 @@ export function BuyButton({
               <div>
                 <b>{cancelled ? "You cancelled in your wallet" : failedAfterSend ? "The network turned the transaction down" : "The purchase stopped before it was sent"}</b>
                 <span className="label">
-                  {failedAfterSend ? `No ${summary.symbol} left your wallet. Only the small network fee was spent.` : "No tokens left your wallet."}
+                  {failedAfterSend ? `No ${shown.symbol} left your wallet. Only the small network fee was spent.` : "No tokens left your wallet."}
                 </span>
               </div>
             </div>
@@ -399,7 +403,7 @@ export function BuyButton({
                 <Icon name="wallet" />
                 <span>
                   {step === "allow"
-                    ? `Allow lets this sale take ${summary.price} and no more. Nothing is paid yet.`
+                    ? `Allow lets this sale take ${shown.price} and no more. Nothing is paid yet.`
                     : "The creator is paid in the same transaction."}
                 </span>
               </p>
