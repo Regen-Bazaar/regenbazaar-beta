@@ -109,7 +109,7 @@ export default function Team() {
               </div>
             </div>
           )}
-          <div className="card vf-table">
+          <div className="card vf-table vf-cards">
             <div className="vf-thead vf-t" aria-hidden="true">
               <span />
               <span>Name, team only</span>

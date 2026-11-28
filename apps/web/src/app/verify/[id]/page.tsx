@@ -313,10 +313,10 @@ export default function ImpactPage() {
                 <h2 id="claim-h">The claim</h2>
                 <div className="card flex flex-col gap-4 p-4 lg:p-5">
                   <div className="flex gap-3">
-                    <Emblem seed={s.id} domain={s.domain} sdgs={sdgNumbers(s.frameworkTags?.sdg)} className="w-16 lg:w-20" />
+                    <Emblem seed={s.id} domain={s.domain} sdgs={sdgNumbers(s.frameworkTags?.sdg)} className="w-16 self-start lg:w-20" />
                     <div className="min-w-0">
                       <h1 className="vf-title !text-[1.25rem] lg:!text-[1.375rem]">{s.title}</h1>
-                      <div className="vf-sub flex flex-wrap gap-x-3">
+                      <div className="vf-sub vf-meta">
                         {countryName(s.context) && (
                           <span>
                             <Icon name="pin" /> {countryName(s.context)}

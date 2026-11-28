@@ -77,9 +77,9 @@ export function Decision({
           {saveError ? (
             saveError
           ) : savedAt ? (
-            <>
+            <span className="vf-saved">
               <Icon name="check" /> Draft saved {new Date(savedAt).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}
-            </>
+            </span>
           ) : (
             "Draft saves by itself"
           )}
