@@ -797,3 +797,26 @@ button.tk-photo {
 .tk-consent .tk-label {
   display: block;
 }
+
+/* Pin on the map */
+.tk-maprow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.tk-map-bad {
+  outline: 2px solid var(--rb-danger);
+  outline-offset: -2px;
+}
+
+/* Headings inside the flow are labels: the text face, not the display face. */
+.tk-cap h2,
+.tk-side h3.field-label,
+.tk-side h2.text-title {
+  font-family: var(--font-serif);
+  letter-spacing: 0;
+}
+.tk-side h3.field-label {
+  line-height: 1.35;
+}

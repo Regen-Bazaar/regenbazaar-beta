@@ -18,6 +18,7 @@ import {
 import { Icon, type IconName } from "../ui/Icon";
 import { Note } from "../ui/Note";
 import { Sheet } from "../ui/Sheet";
+import { PlaceMap } from "../ui/PlaceMap";
 import { DOMAIN_KEYS, DOMAIN_LABEL, fmt } from "../../lib/impact-view";
 import { CARBON_STANDARDS, MAX_LINKS, MAX_OTHER_ACTIONS, normalizeLink, num, type TokenizeForm } from "../../lib/tokenize/form";
 import { isGalleryLink, type LinkState } from "../../lib/tokenize/links";
@@ -445,8 +446,60 @@ const COUNTRIES = [...new Set([...Object.keys(GRID_FACTORS), ...Object.keys(MIN_
   .sort((a, b) => a[1].localeCompare(b[1]));
 
 export function StepWhere({ f, set, err }: StepProps) {
+  const [typing, setTyping] = useState(false);
+  const la = num(f.lat);
+  const lo = num(f.lon);
+  const center = la !== undefined && lo !== undefined && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { lat: la, lon: lo } : null;
+  const pinErr = err("pin");
   return (
     <>
+      <div className="tk-fld">
+        <span className="field-label" id="pin-label">
+          Where the work was done
+        </span>
+        <PlaceMap
+          center={center}
+          mode="pin"
+          onPick={(p) => set({ lat: p.lat.toFixed(5), lon: p.lon.toFixed(5) })}
+          caption={center ? "Tap the map or drag the pin to move it" : "Tap the map to place the pin"}
+          label="Map. Tap to place the pin where the work was done; the coordinates can also be typed below."
+          className={`h-[240px] lg:h-[340px] ${pinErr ? "tk-map-bad" : ""}`}
+          fallback={
+            <p className="note" role="status">
+              <Icon name="alert" />
+              <span>The map did not load. Type the coordinates of the place below.</span>
+            </p>
+          }
+        />
+        <div className="tk-maprow">
+          <button type="button" className="textlink" aria-expanded={typing} onClick={() => setTyping(!typing)}>
+            <Icon name="edit" />
+            {typing ? "Hide the coordinates" : "Type the coordinates"}
+          </button>
+          {center && (
+            <span className="tk-label" aria-live="polite">
+              {center.lat.toFixed(4)}, {center.lon.toFixed(4)}
+            </span>
+          )}
+        </div>
+        {pinErr && (
+          <p className="errtxt" role="alert">
+            <Icon name="alert" />
+            <span>{pinErr}</span>
+          </p>
+        )}
+        {(typing || err("lat") || err("lon")) && (
+          <div className="tk-two" style={{ marginTop: 8 }}>
+            <Field id="lat" label="Latitude" icon="pin" error={err("lat")}>
+              <input id="lat" inputMode="decimal" value={f.lat} onChange={(e) => set({ lat: e.target.value })} placeholder="e.g. 9.7870" className="field" {...invalid("lat", err("lat"))} />
+            </Field>
+            <Field id="lon" label="Longitude" icon="pin" error={err("lon")}>
+              <input id="lon" inputMode="decimal" value={f.lon} onChange={(e) => set({ lon: e.target.value })} placeholder="e.g. 100.0580" className="field" {...invalid("lon", err("lon"))} />
+            </Field>
+          </div>
+        )}
+        <Hint icon="lock">The validator sees the exact point. The public page shows the place within about 1 km.</Hint>
+      </div>
       <Field id="country" label="Country" icon="globe">
         <select id="country" value={f.country} onChange={(e) => set({ country: e.target.value })} className="field">
           <option value="">Other or not listed</option>
@@ -469,19 +522,6 @@ export function StepWhere({ f, set, err }: StepProps) {
             </button>
           ))}
         </div>
-      </div>
-      <div>
-        <div className="tk-two">
-          <Field id="lat" label="Latitude" icon="pin" error={err("lat")}>
-            <input id="lat" inputMode="decimal" value={f.lat} onChange={(e) => set({ lat: e.target.value })} placeholder="e.g. 9.7870" className="field" {...invalid("lat", err("lat"))} />
-          </Field>
-          <Field id="lon" label="Longitude" icon="pin" error={err("lon")}>
-            <input id="lon" inputMode="decimal" value={f.lon} onChange={(e) => set({ lon: e.target.value })} placeholder="e.g. 100.0580" className="field" {...invalid("lon", err("lon"))} />
-          </Field>
-        </div>
-        <Hint icon="lock">
-          The point lets a validator check the site against open maps of mangroves, reefs and forest. Exact coordinates are never put in token metadata.
-        </Hint>
       </div>
       <div className="tk-two">
         <Field id="from" label="From">
