@@ -17,6 +17,9 @@ import { Icon } from "../../components/ui/Icon";
 import { Sheet } from "../../components/ui/Sheet";
 import { Stepper } from "../../components/tokenize/parts";
 import { StepActions, StepCost, StepProof, StepWhat, StepWhere } from "../../components/tokenize/Steps";
+import { DraftStart } from "../../components/tokenize/Drafts";
+import { Note } from "../../components/ui/Note";
+import { canStore, isEmptyForm, loadDrafts, newDraftId, removeDraft, saveDraft, savedText, type Draft } from "../../lib/tokenize/draft";
 import { HowCounted, ReviewStep, Sent, Summary, WhatNext, type Derived } from "../../components/tokenize/Review";
 import { fmt } from "../../lib/impact-view";
 import {
@@ -56,6 +59,35 @@ export default function Tokenize() {
   stepNow.current = step;
   const top = useRef<HTMLDivElement>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
+
+  // Drafts: kept in this browser only (lib/tokenize/draft.ts). "start" shows the drafts found on opening.
+  const [phase, setPhase] = useState<"loading" | "start" | "form">("loading");
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [canSave, setCanSave] = useState(true);
+  const [savedAt, setSavedAt] = useState<string | null>(null);
+  const draftId = useRef<string>("");
+  useEffect(() => {
+    const ok = canStore(typeof window === "undefined" ? null : window.localStorage);
+    setCanSave(ok);
+    const found = ok ? loadDrafts(window.localStorage) : [];
+    setDrafts(found);
+    draftId.current = newDraftId();
+    setPhase(found.length ? "start" : "form");
+  }, []);
+  // Saving happens by itself a moment after each change. An untouched form is not a draft.
+  useEffect(() => {
+    if (phase !== "form" || !canSave || isEmptyForm(f)) return;
+    const t = setTimeout(() => {
+      const at = new Date().toISOString();
+      if (saveDraft(window.localStorage, { id: draftId.current, savedAt: at, step, form: f })) setSavedAt(at);
+      else {
+        setCanSave(false);
+        setSavedAt(null);
+      }
+    }, 600);
+    return () => clearTimeout(t);
+  }, [f, step, phase, canSave]);
+  const [copied, setCopied] = useState(false);
 
   // Re-read the text when it changes, unless the creator has already edited the list for this text.
   useEffect(() => {
@@ -164,6 +196,9 @@ export default function Tokenize() {
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
       setSent({ id: data.id, title: f.title.trim(), area: (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "" });
+      if (canSave) removeDraft(window.localStorage, draftId.current);
+      draftId.current = newDraftId();
+      setSavedAt(null);
       setF(EMPTY_FORM);
       setStep(0);
       setTried([]);
@@ -176,6 +211,37 @@ export default function Tokenize() {
   }
 
   if (sent) return <Sent id={sent.id} title={sent.title} area={sent.area} onAnother={() => setSent(null)} />;
+
+  if (phase !== "form") {
+    return (
+      <main className="page-wrap py-8 md:py-12">
+        <div className="tk-head">
+          <h1>Tokenize impact</h1>
+        </div>
+        {phase === "start" && (
+          <DraftStart
+            drafts={drafts}
+            onContinue={(dr) => {
+              draftId.current = dr.id;
+              setF(dr.form);
+              setStep(dr.step);
+              setSavedAt(dr.savedAt);
+              setReader("ai");
+              setTried([]);
+              setPhase("form");
+            }}
+            onNew={() => setPhase("form")}
+            onRemove={(dr) => {
+              removeDraft(window.localStorage, dr.id);
+              const rest = drafts.filter((x) => x.id !== dr.id);
+              setDrafts(rest);
+              if (rest.length === 0) setPhase("form");
+            }}
+          />
+        )}
+      </main>
+    );
+  }
 
   const actionsCount = d.scored.length;
   const stepNote = tried[step] && step < LAST_STEP && here.length > 0;
@@ -201,7 +267,27 @@ export default function Tokenize() {
 
       <div className="tk-cols">
         <div className="tk-side" ref={top} style={{ scrollMarginTop: "calc(var(--rb-appbar-h) + 16px)" }}>
-          <Stepper step={step} />
+          <Stepper step={step} saved={canSave && savedAt ? `Draft saved ${savedText(savedAt)} on this device` : undefined} />
+          {!canSave && (
+            <>
+              <Note title="This device does not let us save your draft">Finish in one go, or keep a copy of your text.</Note>
+              {f.description.trim() && (
+                <button
+                  type="button"
+                  className="textlink self-start"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(f.description).then(
+                      () => setCopied(true),
+                      () => setCopied(false),
+                    );
+                  }}
+                >
+                  <Icon name="copy" />
+                  {copied ? "Copied" : "Copy my text"}
+                </button>
+              )}
+            </>
+          )}
           {stepNote && (
             <div className="note note-bad" role="alert">
               <Icon name="alert" />
@@ -240,7 +326,7 @@ export default function Tokenize() {
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
             {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} sending={sending} sendError={sendError} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} sending={sending} sendError={sendError} draftSaved={canSave && savedAt !== null} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (

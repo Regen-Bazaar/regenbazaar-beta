@@ -144,6 +144,7 @@ export function ReviewStep({
   networkName,
   sending,
   sendError,
+  draftSaved,
 }: {
   f: TokenizeForm;
   d: Derived;
@@ -153,6 +154,7 @@ export function ReviewStep({
   networkName: string;
   sending: boolean;
   sendError: string | null;
+  draftSaved: boolean;
 }) {
   const fixes = fixList(problems);
   return (
@@ -161,8 +163,8 @@ export function ReviewStep({
         <div className="note note-bad" role="alert">
           <Icon name="alert" />
           <div>
-            <b>Not sent. Nothing is lost</b>
-            Everything you entered is still on this page. Try again in a moment.
+            <b>{draftSaved ? "Not sent. Your draft is safe" : "Not sent. Nothing is lost"}</b>
+            {draftSaved ? "Everything you entered is saved on this device. Try again in a moment." : "Everything you entered is still on this page. Try again in a moment."}
             <ErrorNote text={sendError} className="mt-1 text-label" />
           </div>
         </div>
