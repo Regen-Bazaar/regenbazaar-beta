@@ -62,6 +62,7 @@ test("links: https only, no credentials, no duplicates, at most 10; hostile inpu
 
 test("expected level: none, one link, two links", () => {
   assert.equal(expectedLevel(EMPTY_FORM), 0);
+  assert.equal(expectedLevel({ ...EMPTY_FORM, links: ["https://a.org/", "https://b.org/"] }, new Set(["https://b.org/"])), 1);
   assert.equal(expectedLevel({ ...EMPTY_FORM, links: ["https://a.org/"] }), 1);
   assert.equal(expectedLevel(exampleForm()), 2);
 });
@@ -83,4 +84,17 @@ test("the serial number is sent only with a carbon standard", () => {
   assert.deepEqual(registryOf({ registry: "none", serial: "X1" }), { standard: "none" });
   assert.equal(registryOf({ registry: "", serial: "" }), undefined);
   for (const r of ["verra", "other", "none"]) assert.equal(parseRegistry(registryOf({ registry: r, serial: "A-1" })).ok, true);
+});
+
+test("photos: the confirmation is required, they are named for the server by the draft's number, a dated and placed photo lifts the expected level", () => {
+  const photo = { id: "11111111-2222-4333-8444-555555555555", name: "IMG_1.jpg", takenAt: "2026-03-08T09:14:00.000Z", hasPlace: true };
+  const f = { ...exampleForm(WALLET), photos: [photo, { ...photo, id: "21111111-2222-4333-8444-555555555555", takenAt: undefined }] };
+  assert.deepEqual(fixList(checkForm(f)), [{ step: 3, fix: "Confirm that you may publish the photos" }]);
+  const ok = { ...f, consent: true };
+  assert.deepEqual(checkForm(ok), []);
+  assert.deepEqual((toSubmitBody(ok, "draft-number-0000001") as Record<string, unknown>).photos, { holding: "draft-number-0000001", ids: [photo.id, "21111111-2222-4333-8444-555555555555"], cover: photo.id, consent: true });
+  assert.equal((toSubmitBody(exampleForm(WALLET), "draft-number-0000001") as Record<string, unknown>).photos, undefined);
+  assert.equal(expectedLevel({ links: ["https://a.org/"], photos: [photo] }), 2);
+  assert.equal(expectedLevel({ links: ["https://a.org/"], photos: [{ ...photo, hasPlace: false }] }), 1);
+  assert.equal(expectedLevel({ links: [], photos: [photo] }), 0);
 });

@@ -8,6 +8,7 @@ import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "../../../lib/
 import { FrameworkTag } from "../../../components/FrameworkTag";
 import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../../components/ValidatorBar";
+import { CreatorPhotos } from "../../../components/CreatorPhotos";
 import { fmt, headline, impactView } from "../../../lib/impact-view";
 import { bpsToPercent } from "../../../lib/partner-share";
 import { historyText, usd, type CreatorHistorySummary, type Mark, type PriceAtLevel } from "../../../lib/review-marks";
@@ -307,6 +308,8 @@ export default function ImpactPage() {
               </div>
             )}
           </section>
+
+          <CreatorPhotos submissionId={s.id} />
 
           {/* 4. Review: scores, evidence, sensitivity, level, consequence */}
           <section className="card mt-4 p-6">

@@ -48,7 +48,7 @@ export async function readCameraData(buf: Buffer): Promise<CameraData> {
   const none: CameraData = { takenAt: null, lat: null, lon: null, device: null };
   try {
     const exifr = (await import("exifr")).default;
-    const t = (await exifr.parse(buf, { gps: true, pick: ["DateTimeOriginal", "CreateDate", "Make", "Model", "latitude", "longitude"] })) as Record<string, unknown> | undefined;
+    const t = (await exifr.parse(buf, { gps: true, pick: ["DateTimeOriginal", "CreateDate", "Make", "Model", "GPSLatitude", "GPSLatitudeRef", "GPSLongitude", "GPSLongitudeRef"] })) as Record<string, unknown> | undefined;
     if (!t) return none;
     const when = t.DateTimeOriginal ?? t.CreateDate;
     const takenAt = when instanceof Date && !Number.isNaN(when.getTime()) && when.getFullYear() > 1990 && when.getTime() < Date.now() + 86_400_000 ? when : null;
