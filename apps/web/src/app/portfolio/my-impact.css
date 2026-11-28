@@ -76,6 +76,8 @@
 }
 .mi-ring .ring {
   margin-bottom: 8px;
+  /* the class name "ring" is also a Tailwind utility (a box-shadow outline); the progress ring needs none */
+  box-shadow: none;
 }
 .mi-ring b {
   font-weight: 500;
@@ -161,6 +163,10 @@
   align-items: center;
   gap: 4px;
   color: var(--rb-accent) !important;
+}
+.mi-add .ic {
+  width: 32px;
+  height: 32px;
 }
 .mi-add {
   display: grid;

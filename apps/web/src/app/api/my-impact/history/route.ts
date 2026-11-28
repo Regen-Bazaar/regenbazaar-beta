@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "../../../../lib/db";
 import { clientIp, rateLimit } from "../../../../lib/rate-limit";
 import { purchaseHistory } from "../../../../lib/purchase-record/read";
+import { networkByChainId } from "../../../../lib/networks";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
   return NextResponse.json(
     {
       wallet: wallet.toLowerCase(),
-      history: rows.map((r) => ({ date: r.date, kind: r.kind, network: r.network, tokenId: r.tokenId, submissionId: r.submissionId, title: r.title, editions: r.editions, pricePaid: r.pricePaid, txUrl: r.txUrl })),
+      history: rows.map((r) => ({ date: r.date, kind: r.kind, network: networkByChainId(r.chainId)?.chain.name ?? null, domain: r.domain, tokenId: r.tokenId, submissionId: r.submissionId, title: r.title, editions: r.editions, pricePaid: r.pricePaid, txUrl: r.txUrl })),
     },
     { headers: { "cache-control": "no-store" } },
   );

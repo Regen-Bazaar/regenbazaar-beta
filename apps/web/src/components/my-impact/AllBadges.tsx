@@ -55,7 +55,7 @@ export function AllBadges() {
       )}
       <p className="mi-hint">
         <Icon name="lock" className="ic-sm" />
-        Only you see your buyer badges. Creator badges belong to the impacts you delivered, which are public.
+        Your buyer badges appear on no public page until you join a board. Creator badges belong to the impacts you delivered, which are public.
       </p>
     </div>
   );
