@@ -331,11 +331,12 @@
   color: var(--rb-muted);
 }
 .tk-kv .v {
-  max-width: 64%;
+  max-width: 26ch;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
-  overflow-wrap: anywhere;
+  /* A value wraps between words only: a number is never split. */
+  overflow-wrap: break-word;
 }
 .tk-kv .tk-label {
   display: block;
