@@ -3,13 +3,14 @@ import { notFound } from "next/navigation";
 import { formatUnits } from "viem";
 import { getDb } from "../../../lib/db";
 import { listingPriceUnit } from "../../../lib/networks";
-import { loadImpact } from "../../../lib/impact-page";
+import { loadImpact, shortTitle } from "../../../lib/impact-page";
 import { editionLimit, limitFactsFor, type LimitState } from "../../../lib/edition-limit";
 import { fmt, impactView } from "../../../lib/impact-view";
 import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, proofNumber, type Fact } from "../../../lib/impact-facts";
 import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
-import { BuyButton } from "../../../components/BuyButton";
+import { BuyButton, type BuySummary } from "../../../components/BuyButton";
+import { saleSplitBps } from "../../../lib/partner-share";
 import { TestTokens } from "../../../components/TestTokens";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
 import { Emblem } from "../../../components/ui/Emblem";
@@ -396,6 +397,20 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
     </section>
   );
 
+  const summary: BuySummary | undefined =
+    listing && unit
+      ? {
+          id: s.id,
+          name: shortTitle(s.title),
+          domain: s.domain,
+          sdgs: goals,
+          price: `${money(one)} ${unit.symbol}`,
+          symbol: unit.symbol,
+          creator: d.org.name,
+          creatorGets: `${((one * saleSplitBps(partner?.feeBps ?? 0).creator) / 10_000).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unit.symbol}`,
+          facts: facts.slice(0, 3).map((f) => ({ icon: f.icon, num: fmtQty(f.quantity / max), noun: f.noun })),
+        }
+      : undefined;
   const scaled = (f: Fact) => `${fmtQty(f.quantity / max)} ${f.short.slice(f.num.length + 1)}`;
 
   const buy = listing && unit && (
@@ -477,7 +492,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           </div>
           {canBuy ? (
             <div className="hidden lg:block">
-              <BuyButton listingId={listing.id} label="Buy 1 edition" className="" />
+              <BuyButton listingId={listing.id} label="Buy 1 edition" className="" summary={summary} />
             </div>
           ) : (
             <button type="button" className="btn btn-block hidden lg:inline-flex" disabled>
@@ -551,7 +566,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
               Sales paused
             </button>
           ) : canBuy ? (
-            <BuyButton listingId={listing.id} label="Buy 1 edition" className="shrink-0" />
+            <BuyButton listingId={listing.id} label="Buy 1 edition" className="shrink-0" summary={summary} />
           ) : (
             <button type="button" className="btn" disabled>
               None available now
