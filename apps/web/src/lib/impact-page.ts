@@ -1,0 +1,110 @@
+// Everything the impact page and the three pages behind its links read about one impact. Server only.
+import { cache } from "react";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { editionEvents, impactSubmissions, listings, organizations, partners, verifications, withdrawalRequests } from "@rb/db/schema";
+import { getDb } from "./db";
+import { currentNetwork } from "./network-server";
+import { networkByChainId } from "./networks";
+import { tokenGeneration } from "./purchase-record/contracts";
+
+export const PUBLIC_STATUSES = ["verified", "tokenized"];
+
+export interface TokenCounts {
+  bought: number;
+  retired: number;
+  firstBoughtAt: Date | null;
+}
+
+/** Bought and retired editions of one tRWI from our purchase record; null when the record cannot be read. */
+async function tokenCounts(chainId: number, generation: number, tokenId: string, maxEditions: number): Promise<TokenCounts | null> {
+  try {
+    const db = await getDb();
+    const rows = await db
+      .select({
+        tokenContract: editionEvents.tokenContract,
+        kind: editionEvents.kind,
+        n: sql<string>`sum(${editionEvents.amount})`,
+        first: sql<string | null>`min(${editionEvents.blockTime})`,
+      })
+      .from(editionEvents)
+      .where(and(eq(editionEvents.chainId, chainId), eq(editionEvents.tokenId, tokenId), inArray(editionEvents.kind, ["bought", "retired"])))
+      .groupBy(editionEvents.tokenContract, editionEvents.kind);
+    const out: TokenCounts = { bought: 0, retired: 0, firstBoughtAt: null };
+    for (const r of rows) {
+      if (tokenGeneration(chainId, r.tokenContract) !== generation) continue;
+      if (r.kind === "bought") {
+        out.bought += Number(r.n) || 0;
+        const t = r.first ? new Date(r.first) : null;
+        if (t && !Number.isNaN(t.getTime()) && (!out.firstBoughtAt || t < out.firstBoughtAt)) out.firstBoughtAt = t;
+      } else out.retired += Number(r.n) || 0;
+    }
+    out.bought = Math.min(maxEditions, out.bought);
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** Null when there is no such impact. Cached for the length of one request. */
+export const loadImpact = cache(async (id: string) => {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const NETWORK = await currentNetwork();
+  const db = await getDb();
+  const [row] = await db
+    .select({ s: impactSubmissions, orgId: organizations.id, orgName: organizations.name })
+    .from(impactSubmissions)
+    .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
+    .where(eq(impactSubmissions.id, id))
+    .limit(1);
+  if (!row) return null;
+  const s = row.s;
+
+  const [lastReview] = await db.select().from(verifications).where(eq(verifications.submissionId, id)).orderBy(desc(verifications.createdAt)).limit(1);
+  const [listing] = await db
+    .select()
+    .from(listings)
+    .where(and(eq(listings.submissionId, id), eq(listings.chainId, NETWORK.chain.id)))
+    .limit(1);
+  const [partner] = listing?.partnerId
+    ? await db.select({ name: partners.name, feeBps: partners.feeBps }).from(partners).where(eq(partners.id, listing.partnerId)).limit(1)
+    : [];
+  // One impact, one network: if it is listed elsewhere, point there.
+  const [elsewhere] = listing ? [] : await db.select({ chainId: listings.chainId }).from(listings).where(eq(listings.submissionId, id)).limit(1);
+  const otherNet = elsewhere ? networkByChainId(elsewhere.chainId) : undefined;
+
+  const counts = listing ? await tokenCounts(listing.chainId, listing.contractGeneration, String(listing.tokenId), listing.maxEditions) : null;
+  const [dispute] = listing
+    ? await db
+        .select({ id: withdrawalRequests.id })
+        .from(withdrawalRequests)
+        .where(and(eq(withdrawalRequests.listingId, listing.id), eq(withdrawalRequests.status, "open")))
+        .limit(1)
+    : [];
+  const [{ n: creatorVerified }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(impactSubmissions)
+    .where(and(eq(impactSubmissions.orgId, row.orgId), inArray(impactSubmissions.status, ["verified", "tokenized"])));
+
+  return {
+    NETWORK,
+    s,
+    isPublic: PUBLIC_STATUSES.includes(s.status),
+    org: { id: row.orgId, name: row.orgName, verifiedImpacts: creatorVerified },
+    lastReview: lastReview ?? null,
+    listing: listing ?? null,
+    partner: partner ?? null,
+    otherNet: otherNet ?? null,
+    counts,
+    underReview: !!dispute,
+  };
+});
+
+export type LoadedImpact = NonNullable<Awaited<ReturnType<typeof loadImpact>>>;
+
+/** A short name for back links: the part of the title after the last comma, when it is short enough. */
+export function shortTitle(title: string): string {
+  const clean = title.replace(/\s*\((test data|rehearsal)[^)]*\)\s*$/i, "").trim();
+  const tail = clean.split(",").pop()?.trim() ?? "";
+  if (clean.includes(",") && tail.length >= 4 && tail.length <= 28) return tail;
+  return clean.length > 28 ? `${clean.slice(0, 27).trimEnd()}…` : clean;
+}
