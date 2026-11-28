@@ -207,7 +207,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
             <div className="flex gap-2">
               <form method="get" action="/marketplace" className="searchbox" role="search">
                 <Icon name="search" />
-                <input name="q" type="search" defaultValue={filter.q ?? ""} placeholder="Search impact" aria-label="Search impact by title" enterKeyHint="search" />
+                <input name="q" type="search" defaultValue={filter.q ?? ""} placeholder="Search" aria-label="Search impact by title" enterKeyHint="search" />
                 {filter.area && <input type="hidden" name="domain" value={filter.area} />}
                 {filter.proof && <input type="hidden" name="proof" value={`P${filter.proof}`} />}
                 {filter.country && <input type="hidden" name="country" value={filter.country} />}

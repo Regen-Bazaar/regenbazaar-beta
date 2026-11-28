@@ -28,33 +28,38 @@ const STATE_TEXT: Record<Exclude<ListingCardData["state"], "sale">, string> = {
 
 /** Catalogue card. The whole card opens the impact page; buying happens there. */
 export function ListingCard({ item }: { item: ListingCardData }) {
+  const iv = (
+    <span className="ivchip" title={item.v02 ? "Impact Value, our index inside one area" : "Impact Value, scored with the earlier method"}>
+      IV {fmt(item.iv)}
+      {item.v02 ? "" : ", earlier method"}
+    </span>
+  );
   return (
     <Link href={`/submission/${item.id}`} className="card lrow">
       <Emblem seed={item.id} domain={item.domain} sdgs={item.sdg} muted={item.state === "withdrawn"} />
       <div>
         <h3>{item.title}</h3>
-        <div className="flex items-start justify-between gap-1.5">
-          {item.place ? (
+        {item.place && (
+          <div className="flex items-start justify-between gap-1.5">
             <span className="place">
               <Icon name="pin" />
               {item.place}
             </span>
-          ) : (
-            <span />
-          )}
-          <span className="ivchip" title={item.v02 ? "Impact Value, our index inside one area" : "Impact Value, scored with the earlier method"}>
-            IV {fmt(item.iv)}
-            {item.v02 ? "" : ", earlier method"}
-          </span>
-        </div>
-        {item.facts.length > 0 && (
-          <div className="facts">
-            {item.facts.slice(0, 2).map((f) => (
-              <span key={f.actionType} className="fact">
-                <Icon name={f.icon} />
-                {f.short}
-              </span>
-            ))}
+            {iv}
+          </div>
+        )}
+        {/* Without a place the IV chip shares the line of the facts. */}
+        {(item.facts.length > 0 || !item.place) && (
+          <div className="flex items-start justify-between gap-1.5">
+            <div className="facts">
+              {item.facts.slice(0, 2).map((f) => (
+                <span key={f.actionType} className="fact">
+                  <Icon name={f.icon} />
+                  {f.short}
+                </span>
+              ))}
+            </div>
+            {!item.place && iv}
           </div>
         )}
         <div className="lrow-foot">
