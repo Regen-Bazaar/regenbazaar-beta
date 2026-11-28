@@ -26,7 +26,7 @@ test("the example without a connected wallet asks for one and invents none", () 
 
 test("an empty form lists the text, title, creator, wallet and a link", () => {
   const fixes = fixList(checkForm(EMPTY_FORM)).map((x) => x.fix);
-  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Add a payout wallet", "Add a public link as proof"]);
+  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Add a payout wallet", "Place the pin on the map", "Add a public link as proof"]);
 });
 
 test("field checks: text without numbers, wallet, dates, coordinates, costs without currency", () => {
@@ -39,6 +39,12 @@ test("field checks: text without numbers, wallet, dates, coordinates, costs with
   assert.equal(checkForm({ ...exampleForm(WALLET), currency: "" })[0].fix, "Choose a currency");
   assert.equal(checkForm({ ...exampleForm(WALLET), hours: "-3" })[0].field, "hours");
   assert.equal(checkForm({ ...exampleForm(WALLET), registry: "verra", serial: "bad serial!" })[0].field, "serial");
+});
+
+test("the place is required and is sent as the pin gave it", () => {
+  const f = { ...exampleForm(WALLET), lat: "", lon: "" };
+  assert.deepEqual(fixList(checkForm(f)), [{ step: 2, fix: "Place the pin on the map" }]);
+  assert.deepEqual((toSubmitBody({ ...f, lat: "9.78700", lon: "100.05800" }) as { location: unknown }).location, { lat: 9.787, lon: 100.058, ecosystem: "mangrove" });
 });
 
 test("a changed text sends no stale action list", () => {

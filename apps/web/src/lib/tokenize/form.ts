@@ -184,6 +184,9 @@ export function checkForm(f: TokenizeForm): Problem[] {
 
   const la = num(f.lat);
   const lo = num(f.lon);
+  if (!f.lat.trim() && !f.lon.trim()) {
+    add(2, "pin", "Place the pin on the site. A validator needs the point; the public page shows it rounded to about 1 km.", "Place the pin on the map");
+  }
   if (f.lat.trim() || f.lon.trim()) {
     if (la === undefined || la < -90 || la > 90) add(2, "lat", "Latitude is a number from -90 to 90.", "Correct the latitude");
     if (lo === undefined || lo < -180 || lo > 180) add(2, "lon", "Longitude is a number from -180 to 180.", "Correct the longitude");
