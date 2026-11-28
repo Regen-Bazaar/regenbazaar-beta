@@ -193,8 +193,9 @@ export function Photos({
       {photos.length > 0 && !anyDatedAndPlaced && (
         <Hint icon="alert">None of the photos has both a date and a place inside it. A photo with both lifts the expected level to 2.</Hint>
       )}
-      <Hint>We read the date and place from each photo. Tap a photo to make it the cover, move or remove it.</Hint>
-      <Hint icon="image">{PHOTO_TEXT.rule}</Hint>
+      <Hint icon="image">
+        {PHOTO_TEXT.rule} We read the date and place from each photo{photos.length > 1 ? "; tap one to make it the cover, move or remove it" : ""}.
+      </Hint>
       {photos.length > 0 && (
         <>
           <button type="button" className="tk-consent" role="checkbox" aria-checked={consent} onClick={() => onConsent(!consent)}>

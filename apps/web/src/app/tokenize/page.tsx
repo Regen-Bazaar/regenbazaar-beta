@@ -14,6 +14,7 @@ import {
 } from "@rb/impact-engine";
 import { useNetwork } from "../../components/NetworkProvider";
 import { Icon } from "../../components/ui/Icon";
+import { Emblem } from "../../components/ui/Emblem";
 import { Sheet } from "../../components/ui/Sheet";
 import { Stepper } from "../../components/tokenize/parts";
 import { StepActions, StepCost, StepProof, StepWhat, StepWhere } from "../../components/tokenize/Steps";
@@ -388,14 +389,14 @@ export default function Tokenize() {
         <>
           <div className="tk-sofar-room" aria-hidden="true" />
           <button type="button" className="tk-sofar" onClick={() => setPreviewOpen(true)} aria-label="Preview your impact so far">
-            <Icon name="seal" />
+            <Emblem seed={draftId.current} domain={f.domain || d.iv.primaryDomain || null} sdgs={sdgNumbers(d.iv.frameworkTags.sdg)} className="tk-sofar-emblem" />
             <span>
               <b>
                 {actionsCount} {actionsCount === 1 ? "action" : "actions"}
                 {f.photos.length > 0 ? `, ${f.photos.length} ${f.photos.length === 1 ? "photo" : "photos"}` : ""}
                 {f.links.length > 0 ? `, ${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : ""}
               </b>
-              <span className="tk-label">Impact Value {fmt(d.iv.impactValue)}</span>
+              <span className="tk-label">IV {fmt(d.iv.impactValue)}</span>
             </span>
             <Icon name="eye" />
           </button>

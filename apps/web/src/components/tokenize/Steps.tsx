@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import {
   ACTION_WEIGHTS_V02,
   COST_CATEGORIES,
@@ -576,18 +576,18 @@ export function EvidenceLadder({ level }: { level: number }) {
         const n = k + 1;
         const state = n < level ? "done" : n === level ? "exp" : "";
         return (
-          <div key={name} className="contents">
+          <Fragment key={name}>
             {group && (
               <span className="tk-label" style={{ marginTop: k ? 10 : 0 }}>
                 {group}
               </span>
             )}
-            <div className={`tk-rung ${state}`}>
+            <div className={`tk-rung ${state} ${group ? "first" : ""}`}>
               <span>{n}</span>
               <b>{name}</b>
               <span className="tk-label">{n < level ? "you have it" : n === level ? "expected" : "not yet"}</span>
             </div>
-          </div>
+          </Fragment>
         );
       })}
     </div>
@@ -761,8 +761,7 @@ export function StepProof({
           </p>
         ) : (
           <Hint>
-            {f.links.length} of {MAX_LINKS} links. Photos and links to photo or video pages also go to the gallery. We save a dated copy and compare dates, numbers and place with your text. If a page needs a login, add a link to a
-            screenshot.
+            {f.links.length} of {MAX_LINKS} links. We save a dated copy and compare dates, numbers and place with your text.
           </Hint>
         )}
       </div>
@@ -772,9 +771,8 @@ export function StepProof({
         </h3>
         <EvidenceLadder level={level} />
         <Hint icon="shield">
-          Expected evidence level: {level} of 4. One working public link is the minimum to be listed.
+          Expected level: {level} of 4. One working public link is the minimum to be listed; a letter from a partner, school or local authority can lift it to level 3.
         </Hint>
-        <Hint icon="users">A letter from a partner, school or local authority can lift it to level 3 and raise the price.</Hint>
       </section>
       <div className="tk-fld">
         <span className="field-label" id="reg-label">

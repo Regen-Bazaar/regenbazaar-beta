@@ -9,7 +9,7 @@ export const DOMAIN_ICON: Record<ImpactDomain, IconName> = {
   environment: "sprout",
   animal_welfare: "paw",
   education: "cap",
-  poverty: "heart",
+  poverty: "wallet",
   social: "users",
   health: "heart",
 };
