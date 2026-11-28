@@ -138,7 +138,6 @@ export function HowCounted({ f, d }: { f: TokenizeForm; d: Derived }) {
         ))}
         {d.iv.domainScores.length > 1 &&
           d.iv.domainScores.map((s) => <Kv key={s.domain} icon={DOMAIN_ICON[s.domain]} label={`${DOMAIN_LABEL[s.domain]} in total`} value={fmt(s.score, 2)} />)}
-        <Kv icon="seal" label="Impact Value, our index" value={fmt(d.iv.impactValue)} />
       </div>
     </section>
   );
