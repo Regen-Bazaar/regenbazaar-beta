@@ -4,26 +4,44 @@ import { useCallback, useEffect, useState } from "react";
 import { isAddress } from "viem";
 import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../../components/ValidatorBar";
+import { Icon } from "../../../components/ui/Icon";
+import { Sheet } from "../../../components/ui/Sheet";
+import { EmptyCard, SkeletonRows, dateTime, shortWallet } from "../../../components/verify/parts";
 
 type Member = { id: string; wallet: string; name: string | null; role: "validator" | "admin"; active: boolean; removedAt: string | null; createdAt: string };
+type LastAction = Record<string, string>;
 
-const roleLabel = (r: string) => (r === "admin" ? "admin" : "reviewer");
+const roleLabel = (r: string) => (r === "admin" ? "Admin" : "Validator");
 
 export default function Team() {
   const me = useValidatorMe();
-  const [rows, setRows] = useState<Member[]>([]);
+  const [rows, setRows] = useState<Member[] | null>(null);
+  const [last, setLast] = useState<LastAction>({});
   const [status, setStatus] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [wallet, setWallet] = useState("");
   const [name, setName] = useState("");
   const [role, setRole] = useState<"validator" | "admin">("validator");
+  const [edit, setEdit] = useState<Member | null>(null);
+  const [editRole, setEditRole] = useState<"validator" | "admin">("validator");
+  const [confirmRemove, setConfirmRemove] = useState(false);
 
+  // Team data comes only from the admin-only address; a validator's request is refused by the server (403).
   const load = useCallback(async () => {
     try {
       const res = await fetch("/api/validators", { headers: sharedHeaders() });
       setStatus(res.status);
       setRows(res.ok ? await res.json() : []);
+      if (res.ok) {
+        const log = await fetch("/api/action-log?limit=200", { headers: sharedHeaders() }).catch(() => null);
+        if (log?.ok) {
+          const lines = (await log.json()) as { actorId: string | null; createdAt: string }[];
+          const m: LastAction = {};
+          for (const l of lines) if (l.actorId && !m[l.actorId]) m[l.actorId] = l.createdAt;
+          setLast(m);
+        }
+      }
     } catch {
       setError("Could not load the team. Check the connection and reload.");
     }
@@ -32,11 +50,13 @@ export default function Team() {
     void load();
   }, [load]);
 
-  async function call(key: string, url: string, method: string, body: unknown) {
+  async function call(key: string, url: string, method: string, body: unknown): Promise<boolean> {
     setBusy(key);
     setError("");
+    let ok = false;
     try {
       const res = await fetch(url, { method, headers: { "content-type": "application/json", ...sharedHeaders() }, body: JSON.stringify(body) });
+      ok = res.ok;
       if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "failed");
     } catch {
       setError("Request failed. Check the connection and try again.");
@@ -44,72 +64,192 @@ export default function Team() {
       setBusy("");
     }
     await load();
+    return ok;
   }
 
+  const denied = status === 401 || status === 403;
+  const active = (rows ?? []).filter((m) => m.active);
+  const removed = (rows ?? []).filter((m) => !m.active);
+  const openEdit = (m: Member) => {
+    setEdit(m);
+    setEditRole(m.role);
+    setConfirmRemove(false);
+  };
+
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Team</h1>
-      <p className="mt-3 max-w-[70ch] text-lg text-muted">
-        Admins add and remove validators. A reviewer can review reports and attach an existing partner; only an admin creates, pauses or detaches partners
-        and manages this list. Removing someone ends their access on their next click.
-      </p>
+    <main className="page-wrap py-8 md:py-12">
+      <div className="vf-head">
+        <h1>Team</h1>
+      </div>
       <ValidatorBar me={me} current="team" />
       {error && <ErrorNote text={error} className="mt-4 text-danger" />}
-      {status === 401 || status === 403 ? (
-        <p className="card mt-8 p-6 text-muted">Admins only.</p>
+      {denied ? (
+        me.user ? (
+          <EmptyCard icon="lock" title="Admins only">
+            An admin adds and removes validators. As a validator you see the queue, your own log lines and the partner list.
+          </EmptyCard>
+        ) : status === 403 ? (
+          <EmptyCard icon="lock" title="Admins only">
+            This list is for admins.
+          </EmptyCard>
+        ) : null
+      ) : rows === null ? (
+        <div className="mt-5">
+          <SkeletonRows n={2} />
+        </div>
       ) : (
         <>
-          <form
-            className="card mt-8 grid max-w-[760px] gap-3 p-5 sm:grid-cols-[1fr_1fr_auto_auto]"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!isAddress(wallet.trim())) return setError("Enter a full 0x wallet address.");
-              void call("add", "/api/validators", "POST", { wallet: wallet.trim(), name, role }).then(() => (setWallet(""), setName("")));
-            }}
-          >
-            <input className="field" placeholder="Wallet 0x…" value={wallet} onChange={(e) => setWallet(e.target.value)} />
-            <input className="field" placeholder="Name (team only)" value={name} onChange={(e) => setName(e.target.value)} />
-            <select className="field" value={role} onChange={(e) => setRole(e.target.value as "validator" | "admin")}>
-              <option value="validator">reviewer</option>
-              <option value="admin">admin</option>
-            </select>
-            <button className="btn btn-primary btn-sm" disabled={busy === "add"}>
-              Add
-            </button>
-          </form>
-          <div className="mt-8 grid gap-3">
-            {rows.map((m) => (
-              <div key={m.id} className={`card flex flex-wrap items-center justify-between gap-3 p-4 ${m.active ? "" : "opacity-60"}`}>
+          <p className="vf-lead">An admin also manages the partners and reads every log line. Removing someone ends their session at once; their decisions stay in the log.</p>
+          {active.length === 1 && (
+            <div className="mt-4 note">
+              <Icon name="users" />
+              <div>
+                <b>Only you are on the team</b>
+                Add a second admin, so the cabinet does not depend on one wallet.
+              </div>
+            </div>
+          )}
+          <div className="card vf-table">
+            <div className="vf-thead vf-t" aria-hidden="true">
+              <span />
+              <span>Name, team only</span>
+              <span>Wallet</span>
+              <span>Role</span>
+              <span>Last action</span>
+              <span />
+            </div>
+            {[...active, ...removed].map((m) => (
+              <div key={m.id} className={`vf-row vf-t ${m.active ? "" : "opacity-60"}`}>
+                <span className="avatar !border-0 !bg-[var(--rb-primary)] font-semibold text-[var(--rb-on-primary)]" aria-hidden="true">
+                  {(m.name ?? "?").slice(0, 1).toUpperCase()}
+                </span>
                 <div className="min-w-0">
-                  <div className="font-semibold">
-                    {m.name ?? "unnamed"} <span className="text-sm font-normal text-subtle">· {roleLabel(m.role)}{m.active ? "" : " · removed"}</span>
+                  <div className="vf-title">
+                    {m.name ?? "unnamed"}
+                    {m.id === me.user?.id ? <span className="vf-sub inline"> (you)</span> : null}
                   </div>
-                  <div className="break-all font-mono text-xs text-subtle">{m.wallet}</div>
+                  <div className="vf-sub vf-phone">
+                    {shortWallet(m.wallet)}, {roleLabel(m.role).toLowerCase()}
+                    {m.active ? "" : ", removed"}
+                  </div>
                 </div>
-                {m.active && (
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className="btn btn-secondary btn-sm"
-                      disabled={!!busy}
-                      onClick={() => call(`r${m.id}`, `/api/validators/${m.id}`, "PATCH", { role: m.role === "admin" ? "validator" : "admin" })}
-                    >
-                      Make {m.role === "admin" ? "reviewer" : "admin"}
-                    </button>
-                    <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => call(`s${m.id}`, `/api/validators/${m.id}`, "PATCH", { endSessions: true })}>
-                      End sessions
-                    </button>
-                    <button
-                      className="btn btn-sm border-danger/40 text-danger hover:border-danger"
-                      disabled={!!busy}
-                      onClick={() => confirm(`Remove ${m.name ?? m.wallet}?`) && call(`x${m.id}`, `/api/validators/${m.id}`, "PATCH", { remove: true })}
-                    >
-                      Remove
-                    </button>
-                  </div>
+                <div className="vf-cell-wide font-mono text-[0.9375rem]" title={m.wallet}>
+                  {shortWallet(m.wallet)}
+                </div>
+                <div className="vf-cell-wide">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Icon name={m.role === "admin" ? "shield" : "eye"} />
+                    {roleLabel(m.role)}
+                    {m.active ? "" : ", removed"}
+                  </span>
+                </div>
+                <div className="vf-cell-wide">{last[m.id] ? dateTime(last[m.id]) : "no action yet"}</div>
+                {m.active ? (
+                  <button className="textlink" onClick={() => openEdit(m)}>
+                    Edit
+                  </button>
+                ) : (
+                  <span />
                 )}
               </div>
             ))}
           </div>
+
+          <form
+            className="card vf-form vf-form-team"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (name.trim().length < 2) return setError("Write a name of 2 to 80 characters.");
+              if (!isAddress(wallet.trim())) return setError("Enter a full 0x wallet address.");
+              void call("add", "/api/validators", "POST", { wallet: wallet.trim(), name: name.trim(), role }).then((ok) => ok && (setWallet(""), setName("")));
+            }}
+          >
+            <label>
+              <span className="field-label">Name, team only</span>
+              <input className="field" placeholder="Name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
+            </label>
+            <label>
+              <span className="field-label">Wallet</span>
+              <input className="field font-mono" placeholder="0x…" value={wallet} onChange={(e) => setWallet(e.target.value)} aria-invalid={wallet !== "" && !isAddress(wallet.trim())} />
+            </label>
+            <label>
+              <span className="field-label">Role</span>
+              <select className="field" value={role} onChange={(e) => setRole(e.target.value as "validator" | "admin")}>
+                <option value="validator">Validator</option>
+                <option value="admin">Admin</option>
+              </select>
+            </label>
+            <button className="btn btn-primary" disabled={busy === "add"}>
+              <Icon name="plus" />
+              {busy === "add" ? "Adding…" : "Add validator"}
+            </button>
+          </form>
+
+          <Sheet open={!!edit} onClose={() => setEdit(null)} title={edit?.name ?? "Validator"}>
+            {edit && (
+              <div className="flex flex-col gap-4">
+                <div>
+                  <span className="field-label">Wallet, cannot be changed</span>
+                  <div className="field flex items-center gap-2 !bg-[var(--rb-raised)] font-mono">
+                    <Icon name="lock" />
+                    <span className="break-all">{edit.wallet}</span>
+                  </div>
+                </div>
+                <div>
+                  <span className="field-label">Role</span>
+                  <div className="seg" role="group" aria-label="Role">
+                    <button type="button" aria-pressed={editRole === "validator"} onClick={() => setEditRole("validator")}>
+                      Validator
+                    </button>
+                    <button type="button" aria-pressed={editRole === "admin"} onClick={() => setEditRole("admin")}>
+                      Admin
+                    </button>
+                  </div>
+                  <p className="hint">
+                    <Icon name="users" />
+                    <span>An admin also manages the team, the partners and the log.</span>
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  {confirmRemove ? (
+                    <button
+                      className="btn btn-danger"
+                      disabled={!!busy}
+                      onClick={async () => {
+                        if (await call(`x${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { remove: true })) setEdit(null);
+                      }}
+                    >
+                      <Icon name="trash" />
+                      Yes, remove {edit.name ?? "them"}
+                    </button>
+                  ) : (
+                    <button className="btn btn-danger" onClick={() => setConfirmRemove(true)}>
+                      <Icon name="trash" />
+                      Remove from the team
+                    </button>
+                  )}
+                  <button
+                    className="btn btn-primary"
+                    disabled={!!busy || editRole === edit.role}
+                    onClick={async () => {
+                      if (await call(`r${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { role: editRole })) setEdit(null);
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+                <p className="hint">
+                  <Icon name="alert" />
+                  <span>Removing ends their session at once. Their decisions stay in the log.</span>
+                </p>
+                <button className="textlink self-start" disabled={!!busy} onClick={() => void call(`s${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { endSessions: true })}>
+                  <Icon name="out" />
+                  End their sessions on every device
+                </button>
+                {error && <p className="errtxt">{error}</p>}
+              </div>
+            )}
+          </Sheet>
         </>
       )}
     </main>

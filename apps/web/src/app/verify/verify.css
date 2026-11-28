@@ -1,0 +1,250 @@
+/* Validator cabinet (redesign phase 5). Parts used only by the cabinet; shared parts live in globals.css. */
+
+.vf-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+}
+.vf-head h1 {
+  font-size: clamp(1.875rem, 4vw, 3.25rem);
+  line-height: 1.05;
+}
+.vf-who {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 1rem;
+  color: var(--rb-muted);
+}
+.vf-who .avatar {
+  background: var(--rb-primary);
+  border-color: var(--rb-primary);
+  color: var(--rb-on-primary);
+  font-weight: 600;
+}
+.vf-lead {
+  max-width: 70ch;
+  margin-top: 12px;
+  font-size: 1rem;
+  color: var(--rb-muted);
+}
+
+/* Table on desktop, cards on a phone. */
+.vf-table {
+  margin-top: 20px;
+  overflow: hidden;
+}
+.vf-thead {
+  display: none;
+}
+.vf-row {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) 24px;
+  gap: 12px;
+  align-items: start;
+  padding: 14px;
+  border-top: 1px solid var(--rb-line);
+}
+.vf-row:first-of-type {
+  border-top: 0;
+}
+a.vf-row:hover {
+  background: var(--rb-raised);
+}
+.vf-row > .emblem {
+  width: 56px;
+}
+.vf-title {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.vf-sub {
+  margin-top: 2px;
+  font-size: 0.875rem;
+  line-height: 1.35;
+  color: var(--rb-subtle);
+  overflow-wrap: anywhere;
+}
+.vf-marks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.vf-marks .mark {
+  white-space: normal;
+}
+.vf-cell-wide {
+  display: none;
+}
+.vf-chev {
+  align-self: center;
+  color: var(--rb-subtle);
+}
+@media (min-width: 1024px) {
+  .vf-thead {
+    display: grid;
+    padding: 12px 18px;
+    border-bottom: 1px solid var(--rb-line);
+    font-size: 0.875rem;
+    color: var(--rb-subtle);
+  }
+  .vf-row {
+    padding: 14px 18px;
+    align-items: center;
+  }
+  .vf-cell-wide {
+    display: block;
+    font-size: 0.9375rem;
+    line-height: 1.35;
+    color: var(--rb-muted);
+  }
+  .vf-phone {
+    display: none;
+  }
+  .vf-q {
+    grid-template-columns: 64px minmax(0, 2.2fr) minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 0.8fr) minmax(0, 0.9fr);
+  }
+  .vf-q > .emblem {
+    width: 64px;
+  }
+  .vf-d {
+    grid-template-columns: 64px minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 0.9fr) minmax(0, 1.2fr);
+  }
+  .vf-d > .emblem {
+    width: 64px;
+  }
+  .vf-q .vf-marks,
+  .vf-d .vf-marks {
+    margin-top: 0;
+  }
+  .vf-chev {
+    display: none;
+  }
+}
+
+.vf-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 32px 20px;
+  text-align: center;
+}
+.vf-empty h2 {
+  font-size: 1.625rem;
+}
+.vf-empty p {
+  max-width: 44ch;
+  color: var(--rb-muted);
+}
+.vf-empty-ic {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  border: 1px solid var(--color-gold);
+  border-radius: 50%;
+  background: var(--rb-accent-tint);
+  color: var(--rb-accent);
+}
+
+.vf-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+.vf-search {
+  position: relative;
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+.vf-search .ic {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  transform: translateY(-50%);
+  color: var(--rb-subtle);
+}
+.vf-search .field {
+  padding-left: 42px;
+}
+
+/* Team, log: simple rows */
+.vf-t {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+}
+@media (min-width: 1024px) {
+  .vf-t {
+    grid-template-columns: 44px minmax(0, 1.2fr) minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1fr) auto;
+  }
+  .vf-l {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 1.6fr);
+  }
+}
+.vf-l {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+
+.vf-form {
+  display: grid;
+  gap: 12px;
+  margin-top: 20px;
+  padding: 18px;
+}
+@media (min-width: 1024px) {
+  .vf-form-team {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) minmax(0, 0.7fr) auto;
+    align-items: end;
+  }
+}
+
+/* Partners */
+.vf-pgrid {
+  display: grid;
+  gap: 16px;
+  margin-top: 20px;
+}
+@media (min-width: 1024px) {
+  .vf-pgrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.vf-pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+}
+.vf-share {
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  line-height: 1;
+}
+.vf-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.vf-actions > .mark {
+  margin-right: auto;
+}
+
+/* Waiting / Decided: the open tab has a green edge, as drawn. */
+.chip.chip-tab-on {
+  border: 2px solid var(--rb-primary);
+  padding: 0 13px;
+  font-weight: 600;
+}

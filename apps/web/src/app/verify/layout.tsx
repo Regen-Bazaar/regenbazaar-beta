@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./verify.css";
 
 // Reviewer-only page: keep it out of search results.
 export const metadata = {

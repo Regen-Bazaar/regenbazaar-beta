@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "../../lib/networks";
 import { ErrorNote } from "../../components/ErrorNote";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../components/ValidatorBar";
-import { headline, impactView, fmt } from "../../lib/impact-view";
-import { historyText, usd, type CreatorHistorySummary, type Mark } from "../../lib/review-marks";
-import { actionTitle } from "../../lib/log-format";
+import { Emblem } from "../../components/ui/Emblem";
+import { Icon } from "../../components/ui/Icon";
+import { EmptyCard, Marks, SkeletonRows, ageText, areaName, dateTime, netName, shortDate } from "../../components/verify/parts";
+import { headline, impactView } from "../../lib/impact-view";
+import { historyText, type CreatorHistorySummary, type Mark } from "../../lib/review-marks";
+import { bpsToPercent } from "../../lib/partner-share";
 
 type Row = {
   id: string;
@@ -21,6 +23,7 @@ type Row = {
   ivValue: string | null;
   tablesVersion: string | null;
   proofLevel: string | null;
+  sdgs?: number[];
   org: { name: string; wallet: string; verified: boolean } | null;
   history: CreatorHistorySummary;
   marks: Mark[];
@@ -30,26 +33,60 @@ type Row = {
   openedAt: string | null;
   proofStatus: string;
   decision: { decision: string; at: string; by: string | null } | null;
+  listing?: { tokenId: string; partnerFeeBps: number | null; withdrawn: boolean } | null;
 };
 
+// Release 1 of the workspace has two tabs only; the later tabs arrive with workspace releases 3 and 5.
 type Tab = "waiting" | "decided";
 type Sort = "oldest" | "newest" | "value";
+type DecidedFilter = "all" | "verified" | "rejected";
 
-const netName = (chainId: number | null) => (chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(chainId))?.chain.name ?? `chain ${chainId}`;
-function ageText(iso: string, now = Date.now()): string {
-  const h = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 3_600_000));
-  if (h < 1) return "under an hour";
-  if (h < 48) return `${h} h`;
-  return `${Math.floor(h / 24)} days`;
+const creatorLine = (r: Row) => `${r.org?.name ?? "unknown creator"}${r.org && !r.org.verified ? " (not verified)" : ""}, ${historyText(r.history)}`;
+const ivText = (r: Row) => {
+  const h = headline(impactView(r));
+  return `${areaName(r.domain)}, ${h.label === "Impact Value" ? "IV" : h.label} ${h.value}`;
+};
+const levelNumber = (p: string | null) => (p && /^P[1-4]$/.test(p) ? p.slice(1) : null);
+
+function decisionMark(r: Row) {
+  const d = r.decision?.decision;
+  if (d === "approve" || r.status === "verified" || r.status === "tokenized") {
+    const n = levelNumber(r.proofLevel);
+    return (
+      <span className="mark">
+        <Icon name="check" />
+        {n ? `verified at level ${n}` : "verified"}
+      </span>
+    );
+  }
+  if (r.status === "rejected")
+    return (
+      <span className="mark mark-bad">
+        <Icon name="x" />
+        rejected
+      </span>
+    );
+  return <span className="mark mark-warn">{r.status.replace(/_/g, " ")}</span>;
 }
-const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+function statusNow(r: Row): string {
+  if (r.listing) {
+    if (r.listing.withdrawn) return `tRWI #${r.listing.tokenId}, withdrawn`;
+    return `tRWI #${r.listing.tokenId}${r.listing.partnerFeeBps ? `, partner ${bpsToPercent(r.listing.partnerFeeBps)}` : ""}`;
+  }
+  if (r.status === "verified") return "verified, not listed";
+  return "not listed";
+}
 
 export default function Verify() {
   const me = useValidatorMe();
   const [tab, setTab] = useState<Tab>("waiting");
   const [scope, setScope] = useState<"all" | "mine">("all");
+  const [filter, setFilter] = useState<DecidedFilter>("all");
+  const [search, setSearch] = useState("");
   const [sort, setSort] = useState<Sort>("oldest");
   const [rows, setRows] = useState<Row[]>([]);
+  const [waitingCount, setWaitingCount] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [status, setStatus] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -61,10 +98,16 @@ export default function Verify() {
     try {
       const res = await fetch(`/api/review/queue?tab=${tab}&scope=${scope}`, { headers: sharedHeaders() });
       setStatus(res.status);
-      if (res.ok) setRows(((await res.json()) as { rows: Row[] }).rows);
-      else setRows([]);
+      if (res.ok) {
+        const list = ((await res.json()) as { rows: Row[] }).rows;
+        setRows(list);
+        if (tab === "waiting") setWaitingCount(list.length);
+      } else {
+        setRows([]);
+        if (res.status !== 401) setError("Could not load the list.");
+      }
     } catch {
-      setError("Could not load the list.");
+      setError("Could not load the list. Check the connection.");
     }
     setLoading(false);
   }, [tab, scope, unlockTick]);
@@ -72,24 +115,27 @@ export default function Verify() {
     void load();
   }, [load]);
 
-  const sorted = useMemo(() => {
-    const r = [...rows];
-    if (tab === "decided") return r;
+  const shown = useMemo(() => {
+    let r = [...rows];
+    if (tab === "decided") {
+      if (filter === "verified") r = r.filter((x) => x.status === "verified" || x.status === "tokenized");
+      if (filter === "rejected") r = r.filter((x) => x.status === "rejected");
+      const q = search.trim().toLowerCase();
+      if (q) r = r.filter((x) => x.title.toLowerCase().includes(q) || (x.org?.name ?? "").toLowerCase().includes(q));
+      return r;
+    }
     if (sort === "newest") r.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
     else if (sort === "value") r.sort((a, b) => Number(b.ivValue ?? 0) - Number(a.ivValue ?? 0));
     else r.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
     return r;
-  }, [rows, sort, tab]);
+  }, [rows, sort, tab, filter, search]);
 
   const denied = status === 401;
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Verification queue</h1>
-      <p className="mt-3 max-w-[70ch] text-lg text-muted">
-        Validator review by the Regen Bazaar team. Open an impact to read the claim, the creator, the proof and what to look at. Approving attests the claim
-        on-chain and lists it in the Marketplace of the one network it was submitted on.
-      </p>
-
+    <main className="page-wrap py-8 md:py-12">
+      <div className="vf-head">
+        <h1>Verification</h1>
+      </div>
       <ValidatorBar me={me} current="queue" />
       {denied && me.ready && me.mode === "shared" && (
         <form
@@ -107,94 +153,177 @@ export default function Verify() {
           <button className="btn btn-secondary btn-sm">Unlock</button>
         </form>
       )}
-      {error && <ErrorNote text={error} className="mt-4 text-danger" />}
 
       {!denied && (
         <>
-          <div className="mt-8 flex flex-wrap items-center gap-2 text-sm">
-            <button className={`btn btn-sm ${tab === "waiting" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("waiting")}>
-              Waiting{tab === "waiting" && !loading ? ` (${rows.length})` : ""}
+          <div className="chips mt-6" role="tablist" aria-label="Which impacts">
+            <button role="tab" aria-selected={tab === "waiting"} className={`chip ${tab === "waiting" ? "chip-tab-on" : ""}`} onClick={() => setTab("waiting")}>
+              Waiting{waitingCount !== null ? <b className="ml-1">{waitingCount}</b> : null}
             </button>
-            <button className={`btn btn-sm ${tab === "decided" ? "btn-primary" : "btn-secondary"}`} onClick={() => setTab("decided")}>
-              Decided{tab === "decided" && !loading ? ` (${rows.length})` : ""}
+            <button role="tab" aria-selected={tab === "decided"} className={`chip ${tab === "decided" ? "chip-tab-on" : ""}`} onClick={() => setTab("decided")}>
+              Decided
             </button>
-            {tab === "decided" && (
-              <select className="field !w-auto" value={scope} onChange={(e) => setScope(e.target.value as "all" | "mine")} aria-label="Whose decisions">
-                <option value="all">All decisions</option>
-                <option value="mine">My decisions</option>
-              </select>
-            )}
-            {tab === "waiting" && (
-              <select className="field !w-auto" value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="Sort">
-                <option value="oldest">Oldest first</option>
-                <option value="newest">Newest first</option>
-                <option value="value">Largest first</option>
-              </select>
-            )}
           </div>
 
+          {tab === "decided" && (
+            <div className="vf-filters">
+              {(
+                [
+                  ["all", "All decisions", null],
+                  ["verified", "Verified", "check"],
+                  ["rejected", "Rejected", "x"],
+                ] as const
+              ).map(([k, label, icon]) => (
+                <button key={k} className="chip" aria-pressed={filter === k && scope === "all"} onClick={() => (setFilter(k), setScope("all"))}>
+                  {icon && <Icon name={icon} />}
+                  {label}
+                </button>
+              ))}
+              <button className="chip" aria-pressed={scope === "mine"} onClick={() => (setScope(scope === "mine" ? "all" : "mine"), setFilter("all"))}>
+                <Icon name="user" />
+                Mine
+              </button>
+              <label className="vf-search">
+                <Icon name="search" />
+                <span className="sr-only">Impact or creator</span>
+                <input className="field" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Impact or creator" maxLength={80} />
+              </label>
+            </div>
+          )}
+          {tab === "waiting" && rows.length > 1 && (
+            <div className="vf-filters" role="group" aria-label="Order">
+              {(
+                [
+                  ["oldest", "Oldest first"],
+                  ["newest", "Newest first"],
+                  ["value", "Largest first"],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} className="chip" aria-pressed={sort === k} onClick={() => setSort(k)}>
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {error && (
+            <div className="mt-6 flex flex-wrap items-center gap-3">
+              <ErrorNote text={error} className="text-danger" />
+              <button className="btn btn-secondary btn-sm" onClick={() => void load()}>
+                <Icon name="refresh" />
+                Try again
+              </button>
+            </div>
+          )}
+
           {loading ? (
-            <p className="mt-8 text-muted">Loading…</p>
-          ) : sorted.length === 0 ? (
-            <p className="card mt-8 p-8 text-muted">{tab === "waiting" ? "Nothing waiting. New impacts appear here when a creator submits them." : "No decisions in this list yet."}</p>
-          ) : (
-            <ul className="mt-6 grid gap-3">
-              {sorted.map((r) => {
-                const v = impactView(r);
-                const h = headline(v);
-                return (
-                  <li key={r.id}>
-                    <Link href={`/verify/${r.id}`} className="card block p-5 hover:border-line-strong">
-                      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2">
-                        <div className="min-w-0 flex-1 basis-[22rem]">
-                          <div className="text-lg font-semibold leading-snug">{r.title}</div>
-                          <div className="mt-1 text-sm text-muted">
-                            {r.org?.name ?? "unknown creator"}
-                            {r.org && !r.org.verified ? " (not verified)" : ""} · {historyText(r.history)}
-                          </div>
-                          <div className="mt-1 text-xs text-subtle">
-                            {netName(r.chainId)}
-                            {r.domain ? ` · ${r.domain.replace(/_/g, " ")}` : ""} · submitted {date(r.createdAt)}
-                            {tab === "waiting" ? ` (${ageText(r.createdAt)} ago)` : ""}
-                          </div>
-                        </div>
-                        <div className="text-right text-sm">
-                          <div className="label-mono">{h.label}</div>
-                          <div className="font-display text-2xl text-accent">{h.value}</div>
-                          {r.priceFromUsd !== null && r.priceToUsd !== null && (
-                            <div className="text-xs text-subtle">
-                              price {usd(r.priceFromUsd)} to {usd(r.priceToUsd)} (P1 to P4)
-                            </div>
-                          )}
-                          {v.version === "v0.1" && <div className="text-xs text-subtle">methodology v0.1</div>}
-                        </div>
+            <div className="mt-5">
+              <SkeletonRows />
+            </div>
+          ) : error ? null : shown.length === 0 ? (
+            tab === "waiting" ? (
+              <EmptyCard
+                icon="check"
+                title="Nothing is waiting"
+                action={
+                  <button className="btn btn-secondary" onClick={() => setTab("decided")}>
+                    <Icon name="clock" />
+                    See decided impacts
+                  </button>
+                }
+              >
+                Every impact sent so far has a decision. New ones appear here as creators send them.
+              </EmptyCard>
+            ) : (
+              <EmptyCard icon="search" title="No decisions in this list">
+                {search || filter !== "all" || scope === "mine" ? "Nothing fits these filters." : "Decisions appear here once an impact is verified or rejected."}
+              </EmptyCard>
+            )
+          ) : tab === "waiting" ? (
+            <div className="card vf-table">
+              <div className="vf-thead vf-q" aria-hidden="true">
+                <span />
+                <span>Impact and creator</span>
+                <span>Things to look at</span>
+                <span>Area, network</span>
+                <span>Sent</span>
+                <span>Review</span>
+              </div>
+              {shown.map((r) => (
+                <Link key={r.id} href={`/verify/${r.id}`} className="vf-row vf-q">
+                  <Emblem seed={r.id} domain={r.domain} sdgs={r.sdgs ?? []} />
+                  <div className="min-w-0">
+                    <div className="vf-title">{r.title}</div>
+                    <div className="vf-sub">{creatorLine(r)}</div>
+                    <div className="vf-phone">
+                      <Marks marks={r.marks} checking={r.proofStatus === "running"} />
+                      <div className="vf-sub mt-2">
+                        {ivText(r)}, {netName(r.chainId)}. {shortDate(r.createdAt)}, {ageText(r.createdAt)}
+                        {r.openedBy ? `, open by ${r.openedBy}` : ""}
                       </div>
-                      {tab === "waiting" ? (
-                        <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                          {r.marks.length === 0 ? <span className="text-subtle">Nothing flagged by the rules</span> : null}
-                          {r.marks.map((m) => (
-                            <span key={m.code} className="rounded-full border border-line bg-raised px-2.5 py-0.5 text-muted">
-                              {m.text}
-                            </span>
-                          ))}
-                          <span className="ml-auto text-subtle">
-                            {r.openedBy ? `Opened by ${r.openedBy}${r.openedAt ? `, ${ageText(r.openedAt)} ago` : ""}` : "Not opened yet"}
-                            {r.proofStatus === "running" ? " · checks running" : ""}
-                          </span>
-                        </div>
-                      ) : (
-                        <div className="mt-3 text-sm text-muted">
-                          <b>{r.decision ? actionTitle(r.decision.decision) : r.status.replace(/_/g, " ")}</b>
-                          {r.decision?.by ? ` by ${r.decision.by}` : " by the shared access code"}
-                          {r.decision ? ` · ${date(r.decision.at)}` : ""}
-                          {r.proofLevel ? ` · proof ${r.proofLevel}` : ""} · {fmt(Number(r.ivValue ?? 0))} IV · status {r.status.replace(/_/g, " ")}
-                        </div>
-                      )}
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
+                    </div>
+                  </div>
+                  <div className="vf-cell-wide">
+                    <Marks marks={r.marks} checking={r.proofStatus === "running"} />
+                  </div>
+                  <div className="vf-cell-wide">
+                    {ivText(r)}
+                    <br />
+                    {netName(r.chainId)}
+                  </div>
+                  <div className="vf-cell-wide">
+                    {shortDate(r.createdAt)}
+                    <br />
+                    {ageText(r.createdAt)}
+                  </div>
+                  <div className="vf-cell-wide">
+                    {r.openedBy ? (
+                      <span>
+                        open by {r.openedBy}
+                        {r.openedAt ? <span className="block text-sm text-subtle">{ageText(r.openedAt)}</span> : null}
+                      </span>
+                    ) : (
+                      <span className="btn btn-secondary btn-sm">Open</span>
+                    )}
+                  </div>
+                  <Icon name="chev" className="vf-chev" />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <div className="card vf-table">
+              <div className="vf-thead vf-d" aria-hidden="true">
+                <span />
+                <span>Impact and creator</span>
+                <span>Decision</span>
+                <span>By</span>
+                <span>When</span>
+                <span>Status now</span>
+              </div>
+              {shown.map((r) => (
+                <Link key={r.id} href={`/verify/${r.id}`} className="vf-row vf-d">
+                  <Emblem seed={r.id} domain={r.domain} sdgs={r.sdgs ?? []} muted={!!r.listing?.withdrawn} />
+                  <div className="min-w-0">
+                    <div className="vf-title">{r.title}</div>
+                    <div className="vf-sub">{r.org?.name ?? "unknown creator"}</div>
+                    <div className="vf-phone">
+                      <div className="vf-marks">{decisionMark(r)}</div>
+                      <div className="vf-sub mt-2">
+                        {r.decision?.by ?? "shared access code"}
+                        {r.decision ? `, ${dateTime(r.decision.at)}` : ""}. {statusNow(r)}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="vf-cell-wide">
+                    <div className="vf-marks">{decisionMark(r)}</div>
+                  </div>
+                  <div className="vf-cell-wide">{r.decision?.by ?? "shared access code"}</div>
+                  <div className="vf-cell-wide">{r.decision ? dateTime(r.decision.at) : ""}</div>
+                  <div className="vf-cell-wide">{statusNow(r)}</div>
+                  <Icon name="chev" className="vf-chev" />
+                </Link>
+              ))}
+            </div>
           )}
         </>
       )}

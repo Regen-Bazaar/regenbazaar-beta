@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { desc, eq, inArray } from "drizzle-orm";
 import type { CostDeclaration } from "@rb/impact-engine";
-import { impactSubmissions, organizations, reviewState, users, verifications } from "@rb/db/schema";
+import { impactSubmissions, listings, organizations, partners, reviewState, users, verifications } from "@rb/db/schema";
 import { getDb } from "../../../../lib/db";
 import { requireActor } from "../../../../lib/validator-auth";
 import { findDuplicates } from "../../../../lib/duplicates";
 import { attentionMarks, consequenceLine, median, summarizeHistory, type CreatorHistorySummary } from "../../../../lib/review-marks";
 import { linksOf } from "../../../../lib/review";
+import { sdgNumbers } from "../../../../lib/sdg";
 
 export const runtime = "nodejs";
 
@@ -66,6 +67,16 @@ export async function GET(req: Request) {
   const orgById = new Map(orgs.map((o) => [o.id, o]));
   const states = rowIds.length ? await db.select().from(reviewState).where(inArray(reviewState.submissionId, rowIds)) : [];
   const stateById = new Map(states.map((s) => [s.submissionId, s]));
+  // Decided tab: the tRWI number and partner share of listed impacts, for "Status now".
+  const listingOf = new Map<string, { tokenId: string; partnerFeeBps: number | null; withdrawn: boolean }>();
+  if (tab === "decided" && rowIds.length) {
+    const ls = await db
+      .select({ submissionId: listings.submissionId, tokenId: listings.tokenId, withdrawnAt: listings.withdrawnAt, feeBps: partners.feeBps })
+      .from(listings)
+      .leftJoin(partners, eq(listings.partnerId, partners.id))
+      .where(inArray(listings.submissionId, rowIds));
+    for (const l of ls) listingOf.set(l.submissionId, { tokenId: String(l.tokenId), partnerFeeBps: l.feeBps ?? null, withdrawn: !!l.withdrawnAt });
+  }
   const lastRequest = new Map<string, Date>();
   const requestRows = rowIds.length ? await db.select().from(verifications).where(inArray(verifications.submissionId, rowIds)).orderBy(desc(verifications.createdAt)) : [];
   for (const v of requestRows) if (v.decision === "request_info" && !lastRequest.has(v.submissionId)) lastRequest.set(v.submissionId, v.createdAt);
@@ -110,6 +121,8 @@ export async function GET(req: Request) {
       ivValue: r.ivValue,
       tablesVersion: r.tablesVersion,
       proofLevel: r.proofLevel,
+      sdgs: sdgNumbers((r.frameworkTags as { sdg?: unknown } | null)?.sdg),
+      country: ctx.country ?? null,
       org: orgById.get(r.orgId) ?? null,
       history,
       marks,
@@ -119,6 +132,7 @@ export async function GET(req: Request) {
       openedAt: st?.openedAt ?? null,
       proofStatus: st?.proofStatus ?? "none",
       decision: d ? { decision: d.decision, at: d.at, by: d.by } : null,
+      listing: listingOf.get(r.id) ?? null,
     };
   });
   return NextResponse.json({ tab, scope: mine ? "mine" : "all", rows: out });

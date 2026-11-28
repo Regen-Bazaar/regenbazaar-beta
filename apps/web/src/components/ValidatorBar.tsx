@@ -8,6 +8,7 @@ import { createSiweMessage } from "viem/siwe";
 import { NONCE_TTL_MS, SIGN_IN_STATEMENT } from "../lib/validator-constants";
 import { useConnectWallet } from "./useConnectWallet";
 import { ErrorNote } from "./ErrorNote";
+import { Icon, type IconName } from "./ui/Icon";
 
 /** Shared mode only: the access code the old /verify form keeps for this tab. */
 export function sharedHeaders(): Record<string, string> {
@@ -46,7 +47,7 @@ export function useValidatorMe(): Me {
   return me;
 }
 
-const roleLabel = (r: string) => (r === "admin" ? "admin" : "reviewer");
+const roleLabel = (r: string) => (r === "admin" ? "admin" : "validator");
 
 /** Personal mode only: sign-in with a wallet signature, or who is signed in with links to team and log. Nothing in shared mode. */
 export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "partners" | "team" | "log" }) {
@@ -108,43 +109,60 @@ export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "par
   if (!me.ready || me.mode !== "personal") return null;
 
   if (me.user) {
-    const tab = (key: string, href: string, label: string) => (
-      <Link href={href} className={`btn btn-sm ${current === key ? "btn-primary" : "btn-secondary"}`}>
+    const admin = me.user.role === "admin";
+    const tab = (key: string, href: string, label: string, icon: IconName) => (
+      <Link href={href} className="chip" aria-current={current === key ? "page" : undefined}>
+        <Icon name={icon} />
         {label}
       </Link>
     );
+    const name = me.user.name ?? me.user.wallet.slice(0, 8);
     return (
-      <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted">
-          Signed in as <b>{me.user.name ?? me.user.wallet.slice(0, 8)}</b> ({roleLabel(me.user.role)})
-        </span>
-        {tab("queue", "/verify", "Queue")}
-        {tab("partners", "/verify/partners", "Partners")}
-        {me.user.role === "admin" && tab("team", "/verify/team", "Team")}
-        {tab("log", "/verify/log", "Log")}
-        <button
-          className="btn btn-secondary btn-sm"
-          onClick={async () => {
-            const res = await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => null);
-            if (res?.ok) window.location.href = "/verify";
-            else setError("Could not sign out. Try again.");
-          }}
-        >
-          Sign out
-        </button>
-        {error && <span className="text-danger">{error}</span>}
+      <div className="mt-4 flex flex-col gap-3">
+        <nav className="chips" aria-label="Validator cabinet">
+          {tab("queue", "/verify", "Queue", "list")}
+          {admin && tab("team", "/verify/team", "Team", "users")}
+          {tab("log", "/verify/log", admin ? "Log" : "My log", "clock")}
+          {tab("partners", "/verify/partners", "Partners", "link")}
+        </nav>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <span className="vf-who">
+            <span className="avatar" aria-hidden="true">
+              {name.slice(0, 1).toUpperCase()}
+            </span>
+            <span>
+              {name}, {roleLabel(me.user.role)}
+            </span>
+          </span>
+          <button
+            className="textlink"
+            onClick={async () => {
+              const res = await fetch("/api/auth/sign-out", { method: "POST" }).catch(() => null);
+              if (res?.ok) window.location.href = "/verify";
+              else setError("Could not sign out. Try again.");
+            }}
+          >
+            <Icon name="out" />
+            Sign out
+          </button>
+          {error && <span className="errtxt">{error}</span>}
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mt-6 max-w-[560px]">
+    <div className="card mt-6 flex max-w-[560px] flex-col gap-3 p-5">
+      <span className="icbox" aria-hidden="true">
+        <Icon name="wallet" />
+      </span>
+      <h2 className="text-title">Sign in with your validator wallet</h2>
       <p className="text-muted">
-        Sign in with your validator wallet. You sign a short message; nothing goes on-chain and it costs nothing. Check that the message names{" "}
+        You sign a short message; nothing goes on-chain and it costs nothing. Check that the message names{" "}
         <b>{typeof window === "undefined" ? "this site" : window.location.host}</b>.
       </p>
       <button
-        className="btn btn-primary btn-sm mt-3"
+        className="btn btn-primary self-start"
         disabled={busy || isPending}
         onClick={() => {
           setError("");
@@ -155,7 +173,11 @@ export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "par
       >
         {busy ? "Confirm in your wallet…" : isConnected ? "Sign in" : "Connect wallet and sign in"}
       </button>
-      {error && <ErrorNote text={error} className="mt-3 text-danger" />}
+      {error && <ErrorNote text={error} className="text-danger" />}
+      <p className="hint">
+        <Icon name="lock" />
+        <span>Only wallets an admin added to the team can sign in.</span>
+      </p>
     </div>
   );
 }
