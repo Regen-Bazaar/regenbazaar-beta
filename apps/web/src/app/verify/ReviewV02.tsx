@@ -1,10 +1,11 @@
 "use client";
 
-import type { ReactNode } from "react";
 import type { IVResultV02, ProofFlag, ProofLevel } from "@rb/impact-engine";
-import { COST_CATEGORIES, PROOF_REQUIREMENTS, actionLabel, actionPhrase, costToUsd, labourCheck, type CostDeclaration } from "@rb/impact-engine";
-import { DomainScores } from "../../components/ImpactBadges";
+import { COST_CATEGORIES, actionLabel, actionPhrase, costToUsd, labourCheck, type CostDeclaration } from "@rb/impact-engine";
+import { Icon } from "../../components/ui/Icon";
+import { PlaceMap } from "../../components/ui/PlaceMap";
 import { fmt } from "../../lib/impact-view";
+import { impactFacts } from "../../lib/impact-facts";
 import { aiReadLabel } from "../../lib/review-marks";
 
 type Action = { actionType: string; quantity: number; unit: string; areaHa?: number; survivalRate?: number };
@@ -39,233 +40,252 @@ export interface ReviewChoice {
   esm: string;
 }
 
-const LEVELS: ProofLevel[] = ["P0", "P1", "P2", "P3", "P4"];
-const ESM_OPTIONS = ["1.0", "1.1", "1.2", "1.3"];
+export const ESM_OPTIONS = ["1.0", "1.1", "1.2", "1.3"] as const;
 const actionText = (a: Action) => actionPhrase(a, (n) => fmt(n, 2));
 
-export function ReviewV02({
-  s,
-  choice,
-  onChoice,
-  evidence,
-  consequence,
-}: {
-  s: SubmissionV02;
-  choice: ReviewChoice;
-  onChoice: (c: ReviewChoice) => void;
-  evidence: ReactNode; // stored proof pages, automatic checks, place names (Evidence.tsx)
-  consequence: ReactNode; // what each level would make the price, plain text under the level choice
-}) {
-  const iv = s.ivResult;
-  const c = s.context ?? {};
-  const environment = iv?.domainScores.some((d) => d.domain === "environment");
-
+/** Number tiles of the claim: "3,000 mangroves, 1.2 ha". */
+export function FactTiles({ s }: { s: SubmissionV02 }) {
+  const facts = impactFacts(s.ivResult);
+  if (!facts.length) return null;
   return (
-    <div className="mt-5 space-y-5 border-t border-line pt-5">
-      {iv && <DomainScores scores={iv.domainScores} />}
-
-      {iv && iv.breakdown.length > 0 && (
-        <div>
-          <div className="label-mono mb-2">What changes IV</div>
-          <div className="space-y-1.5">
-            {iv.breakdown.map((b) => (
-              <div key={b.actionType} className="rounded-lg bg-raised px-3 py-2 text-sm">
-                <div className="flex justify-between gap-3">
-                  <a href={`/methodology/cards/${b.actionType}`} target="_blank" rel="noopener noreferrer" className="hover:text-accent">
-                    {actionLabel(b.actionType)} ({b.lines} line{b.lines > 1 ? "s" : ""})
-                  </a>
-                  <b className="text-accent">{fmt(b.raw, 2)}</b>
-                </div>
-                <div className="font-mono text-xs text-subtle">
-                  {fmt(b.units, 2)} {b.scoredUnit} × AW {b.aw} ({b.awStatus}) · SM {b.sm} · ESM {b.esm} · S {b.s}
-                </div>
-              </div>
-            ))}
-          </div>
+    <div className="vf-tiles">
+      {facts.slice(0, 6).map((f) => (
+        <div key={f.actionType} className="vf-tile">
+          <Icon name={f.icon} />
+          <b className="num">{f.num}</b>
+          <span>{f.noun}</span>
         </div>
-      )}
-
-      {iv && iv.flags.length > 0 && (
-        <div>
-          <div className="label-mono mb-2">Engine flags</div>
-          <ul className="space-y-0.5 text-sm text-muted">
-            {iv.flags.map((f, i) => (
-              <li key={i}>
-                <span className="font-mono text-xs">{f.code}</span> {f.actionType ? `${actionLabel(f.actionType)}: ` : ""}
-                {f.detail}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {c.aiActions && (() => {
-        const label = aiReadLabel(c.aiRead);
-        const readerName = c.aiRead === "ai" ? "AI reading" : c.aiRead ? "Keyword parser reading" : "Automatic reading";
-        return (
-          <div className={`rounded-xl p-4 text-sm ${c.submitterEdited ? "border border-line-strong bg-accent-tint" : "bg-raised"}`}>
-            <b>{label.title}.</b> <b>{c.submitterEdited ? "The creator then changed the list." : "The creator confirmed the list."}</b>
-            <div className="mt-1 grid gap-2 sm:grid-cols-2">
-              <div>
-                <div className="label-mono">{readerName}</div>
-                {c.aiActions.map((a, i) => (
-                  <div key={i}>{actionText(a)}</div>
-                ))}
-              </div>
-              <div>
-                <div className="label-mono">Scored (the creator&apos;s final list)</div>
-                {(s.extractedActions ?? []).map((a, i) => (
-                  <div key={i}>{actionText(a)}</div>
-                ))}
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-
-      <dl className="grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="inline text-subtle">Country: </dt>
-          <dd className="inline">{c.country ?? "not given"}</dd>
-        </div>
-        <div>
-          <dt className="inline text-subtle">Ecosystem: </dt>
-          <dd className="inline">{(c.ecosystem ?? s.location?.ecosystem ?? "not given").replace(/_/g, " ")}</dd>
-        </div>
-        <div>
-          <dt className="inline text-subtle">Site: </dt>
-          <dd className="inline">
-            {s.location ? (
-              <a
-                href={`https://www.openstreetmap.org/?mlat=${s.location.lat}&mlon=${s.location.lon}#map=15/${s.location.lat}/${s.location.lon}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="link"
-              >
-                {s.location.lat.toFixed(4)}, {s.location.lon.toFixed(4)}
-              </a>
-            ) : (
-              "no coordinates"
-            )}
-            {c.adjacentToHabitat ? " · joins existing habitat" : ""}
-            {s.location && (
-              <span className="block text-xs">
-                Check on:{" "}
-                <a
-                  href={`https://www.google.com/maps/@?api=1&map_action=map&center=${s.location.lat},${s.location.lon}&zoom=16&basemap=satellite`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link"
-                >
-                  satellite
-                </a>
-                {" · "}
-                <a href="https://www.globalmangrovewatch.org/" target="_blank" rel="noopener noreferrer" className="link">
-                  Global Mangrove Watch
-                </a>
-                {" · "}
-                <a href="https://allencoralatlas.org/atlas/" target="_blank" rel="noopener noreferrer" className="link">
-                  Allen Coral Atlas
-                </a>{" "}
-                (paste the coordinates)
-              </span>
-            )}
-          </dd>
-        </div>
-        <div>
-          <dt className="inline text-subtle">Registered elsewhere: </dt>
-          <dd className="inline">
-            {s.registryDeclaration ? `${s.registryDeclaration.standard.replace(/_/g, " ")}${s.registryDeclaration.serial ? ` #${s.registryDeclaration.serial}` : ""}` : "not stated"}
-          </dd>
-        </div>
-      </dl>
-
-      <CostPanel cost={c.cost} country={c.country} />
-
-      {evidence}
-
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div>
-          <label className="mb-1 block text-sm font-semibold text-muted" htmlFor={`p-${s.id}`}>
-            Proof level (you decide)
-          </label>
-          <select
-            id={`p-${s.id}`}
-            className="field"
-            value={choice.proofLevel || s.proofLevel || ""}
-            onChange={(e) => onChoice({ ...choice, proofLevel: e.target.value as ProofLevel | "" })}
-          >
-            <option value="">Choose…</option>
-            {LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {l}: {PROOF_REQUIREMENTS[l]}
-              </option>
-            ))}
-          </select>
-        </div>
-        {environment && (
-          <div>
-            <label className="mb-1 block text-sm font-semibold text-muted" htmlFor={`e-${s.id}`}>
-              Environmental sensitivity (confirm)
-            </label>
-            <select
-              id={`e-${s.id}`}
-              className="field"
-              value={choice.esm || (c.esm ? c.esm.toFixed(1) : "")}
-              onChange={(e) => onChoice({ ...choice, esm: e.target.value })}
-            >
-              <option value="">1.0 (not confirmed)</option>
-              {ESM_OPTIONS.map((v) => (
-                <option key={v} value={v}>
-                  {v}
-                </option>
-              ))}
-            </select>
-            {s.esmSuggestion ? (
-              <p className="mt-1 text-xs text-subtle">
-                Suggested {s.esmSuggestion.esm.toFixed(1)}
-                {s.esmSuggestion.matches.length
-                  ? `: site inside ${s.esmSuggestion.matches.map((m) => `${m.name} (${m.attribution})`).join(", ")}`
-                  : ": no sensitive layer at this point"}
-                . Check the map before confirming.
-              </p>
-            ) : (
-              <p className="mt-1 text-xs text-subtle">
-                No map suggestion (no coordinates or no layer data). 1.3 when the site is inside mangrove, reef or intact forest.
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-      {consequence}
+      ))}
     </div>
   );
 }
 
-function CostPanel({ cost, country }: { cost?: CostDeclaration; country?: string }) {
-  if (!cost) return <p className="text-sm text-subtle">No cost declared: cost coefficient E = 1.0.</p>;
+/** The marks under the claim: how the text was read and whether the creator changed it, engine flags, registry. */
+export function ClaimMarks({ s }: { s: SubmissionV02 }) {
+  const c = s.context ?? {};
+  const flags = s.ivResult?.flags ?? [];
+  const label = aiReadLabel(c.aiRead);
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="vf-marks">
+        {c.aiActions && (
+          <span className={`mark ${c.submitterEdited ? "mark-warn" : ""} !whitespace-normal`}>
+            <Icon name={c.submitterEdited ? "edit" : "check"} />
+            {c.submitterEdited ? "The creator changed the reading of the text" : "The creator confirmed the reading of the text"}
+          </span>
+        )}
+        <span className={`mark ${flags.length ? "mark-warn" : ""}`}>
+          <Icon name={flags.length ? "alert" : "check"} />
+          {flags.length ? `${flags.length} scoring flag${flags.length > 1 ? "s" : ""}` : "no scoring flags"}
+        </span>
+        <span className="mark mark-warn">
+          <Icon name="doc" />
+          {s.registryDeclaration ? `registered: ${s.registryDeclaration.standard.replace(/_/g, " ")}${s.registryDeclaration.serial ? ` #${s.registryDeclaration.serial}` : ""}` : "not registered elsewhere"}
+        </span>
+      </div>
+      {flags.length > 0 && (
+        <ul className="vf-sub !mt-0 space-y-0.5">
+          {flags.map((f, i) => (
+            <li key={i}>
+              {f.actionType ? `${actionLabel(f.actionType)}: ` : ""}
+              {f.detail}
+            </li>
+          ))}
+        </ul>
+      )}
+      {c.aiActions && (
+        <details>
+          <summary className="textlink cursor-pointer !min-h-0 text-sm">
+            {label.title}: compare with the creator&apos;s final list
+          </summary>
+          <div className="mt-2 grid gap-3 rounded-xl bg-raised p-3 text-[0.9375rem] sm:grid-cols-2">
+            <div>
+              <div className="field-label !mb-1 text-sm">{c.aiRead === "ai" ? "AI reading" : c.aiRead ? "Keyword parser reading" : "Automatic reading"}</div>
+              {c.aiActions.map((a, i) => (
+                <div key={i}>{actionText(a)}</div>
+              ))}
+            </div>
+            <div>
+              <div className="field-label !mb-1 text-sm">Scored: the creator&apos;s final list</div>
+              {(s.extractedActions ?? []).map((a, i) => (
+                <div key={i}>{actionText(a)}</div>
+              ))}
+            </div>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/** Site: the exact pin (validators only), links to outside maps, environmental sensitivity. */
+export function SiteSection({ s, choice, onChoice, environment }: { s: SubmissionV02; choice: ReviewChoice; onChoice: (c: ReviewChoice) => void; environment: boolean }) {
+  const c = s.context ?? {};
+  const loc = s.location;
+  const esm = choice.esm || (c.esm ? c.esm.toFixed(1) : "");
+  return (
+    <section id="site" className="vf-sec" aria-labelledby="site-h">
+      <h2 id="site-h">Site</h2>
+      {loc ? (
+        <>
+          <PlaceMap
+            center={{ lat: loc.lat, lon: loc.lon }}
+            mode="pin"
+            zoom={14}
+            caption={`exact point: ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`}
+            label="Map: the exact point the creator set"
+            className="h-[220px] lg:h-[280px]"
+            fallback={
+              <p className="hint">
+                <Icon name="pin" />
+                <span>
+                  The map did not load. Exact point {loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}.
+                </span>
+              </p>
+            }
+          />
+          <div className="flex flex-wrap gap-x-4">
+            <a className="textlink" href={`https://www.google.com/maps/@?api=1&map_action=map&center=${loc.lat},${loc.lon}&zoom=16&basemap=satellite`} target="_blank" rel="noopener noreferrer">
+              <Icon name="globe" />
+              Satellite
+            </a>
+            <a className="textlink" href={`https://www.openstreetmap.org/?mlat=${loc.lat}&mlon=${loc.lon}#map=15/${loc.lat}/${loc.lon}`} target="_blank" rel="noopener noreferrer">
+              <Icon name="pin" />
+              OpenStreetMap
+            </a>
+            <a className="textlink" href="https://www.globalmangrovewatch.org/" target="_blank" rel="noopener noreferrer">
+              <Icon name="sprout" />
+              Global Mangrove Watch
+            </a>
+            <a className="textlink" href="https://allencoralatlas.org/atlas/" target="_blank" rel="noopener noreferrer">
+              <Icon name="wave" />
+              Allen Coral Atlas
+            </a>
+          </div>
+          <p className="vf-sub !mt-0">
+            {(c.ecosystem ?? loc.ecosystem ?? "No ecosystem given").replace(/_/g, " ")}
+            {c.adjacentToHabitat ? ", joins existing habitat" : ""}. For the two atlases paste the coordinates.
+          </p>
+        </>
+      ) : (
+        <div className="note">
+          <Icon name="pin" />
+          <div>
+            <b>No pin on the map</b>
+            The creator set no place. Country: {c.country ?? "not given"}.
+          </div>
+        </div>
+      )}
+      {environment && (
+        <div>
+          <span className="field-label">Environmental sensitivity</span>
+          <div className="chips" role="group" aria-label="Environmental sensitivity">
+            {ESM_OPTIONS.map((v) => (
+              <button key={v} type="button" className="chip" aria-pressed={esm === v} onClick={() => onChoice({ ...choice, esm: v })}>
+                {v}
+              </button>
+            ))}
+          </div>
+          <p className="hint">
+            <Icon name="spark" />
+            <span>
+              {s.esmSuggestion
+                ? `Suggested ${s.esmSuggestion.esm.toFixed(1)}${
+                    s.esmSuggestion.matches.length
+                      ? `: the site is inside ${s.esmSuggestion.matches.map((m) => `${m.name} (${m.attribution})`).join(", ")}`
+                      : ": no sensitive layer at this point"
+                  }. Check the map before confirming.`
+                : "No map suggestion (no pin or no layer data). 1.3 when the site is inside mangrove, reef or intact forest."}
+              {!esm ? " Not confirmed: 1.0 is used." : ""}
+            </span>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Score by action: the Impact Value lines, with the factors in small text. */
+export function ScoreSection({ s }: { s: SubmissionV02 & { ivValue: string | null } }) {
+  const iv = s.ivResult;
+  if (!iv) return null;
+  return (
+    <section id="score" className="vf-sec" aria-labelledby="score-h">
+      <div>
+        <h2 id="score-h">Score by action</h2>
+        <p className="vf-sub">Impact Value {fmt(Number(s.ivValue ?? 0))}, methodology v0.2</p>
+      </div>
+      <div className="card vf-table !mt-0">
+        {iv.breakdown.map((b) => (
+          <div key={b.actionType} className="vf-row vf-kv">
+            <div className="min-w-0">
+              <a href={`/methodology/cards/${b.actionType}`} target="_blank" rel="noopener noreferrer" className="hover:text-accent">
+                {actionLabel(b.actionType)}
+                {b.lines > 1 ? ` (${b.lines} lines)` : ""}
+              </a>
+              <div className="font-mono text-xs text-subtle">
+                {fmt(b.units, 2)} {b.scoredUnit} × AW {b.aw} ({b.awStatus}) · SM {b.sm} · ESM {b.esm} · S {b.s}
+              </div>
+            </div>
+            <b className="tabular-nums">{fmt(b.raw, 2)}</b>
+          </div>
+        ))}
+      </div>
+      {iv.domainScores.length > 1 && (
+        <p className="vf-sub !mt-0">
+          By area: {iv.domainScores.map((d) => `${d.domain.replace(/_/g, " ")} ${fmt(d.score)}`).join(", ")}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** What it took: declared time and money, the minimum wage reference, how much it raises the price. */
+export function CostSection({ cost, country }: { cost?: CostDeclaration; country?: string }) {
+  return (
+    <section id="cost" className="vf-sec" aria-labelledby="cost-h">
+      <h2 id="cost-h">What it took</h2>
+      {!cost ? (
+        <p className="vf-sub !mt-0">No cost declared: the cost coefficient stays 1.0.</p>
+      ) : (
+        <CostRows cost={cost} country={country} />
+      )}
+    </section>
+  );
+}
+
+function CostRows({ cost, country }: { cost: CostDeclaration; country?: string }) {
   const usd = costToUsd(cost);
   const check = labourCheck(cost, country);
   const warn = check.ratio !== null && (check.ratio > 3 || check.ratio < 1);
+  const money = COST_CATEGORIES.filter((k) => cost.spent[k]).map((k) => `${k} ${fmt(cost.spent[k]!, 2)}`).join(", ");
   return (
-    <div className="rounded-xl bg-raised p-4 text-sm">
-      <div className="label-mono mb-2">What it took (raises the price by up to 50%)</div>
-      <div>
-        {fmt(cost.volunteerHours, 1)} volunteer hours × {fmt(cost.hourlyValue, 2)} {cost.currency}
-        {usd ? ` = $${fmt(usd.labourUsd, 2)}` : ""}
+    <>
+      <div className="card vf-table !mt-0">
+        <div className="vf-row vf-kv">
+          <div className="min-w-0">
+            {fmt(cost.volunteerHours, 1)} volunteer hours at {fmt(cost.hourlyValue, 2)} {cost.currency}
+            <div className={`text-sm ${warn ? "text-accent" : "text-subtle"}`}>
+              {check.reference
+                ? `Minimum wage in ${country}: ${fmt(check.reference.hourly, 2)} ${check.reference.currency}/h${check.ratio !== null ? `; declared ${check.ratio} times (${check.note})` : ` (${check.note})`}`
+                : `No minimum wage reference (${check.note})`}
+            </div>
+          </div>
+          <b>{usd ? `$${fmt(usd.labourUsd, 2)}` : "?"}</b>
+        </div>
+        <div className="vf-row vf-kv">
+          <div className="min-w-0">{money ? `${money} ${cost.currency}` : "No money spent"}</div>
+          <b>{usd ? `$${fmt(usd.spentUsd, 2)}` : "?"}</b>
+        </div>
+        <div className="vf-row vf-kv">
+          <div className="min-w-0">In total</div>
+          <b>{usd ? `$${fmt(usd.totalUsd, 2)}` : `no rate for ${cost.currency}`}</b>
+        </div>
       </div>
-      <div className={`mt-1 ${warn ? "text-accent" : "text-subtle"}`}>
-        {check.reference
-          ? `Minimum wage in ${country}: ${fmt(check.reference.hourly, 2)} ${check.reference.currency}/h${check.ratio !== null ? `; declared ${check.ratio}× (${check.note})` : ` (${check.note})`}`
-          : `No minimum wage reference (${check.note})`}
-      </div>
-      <div className="mt-2">
-        {COST_CATEGORIES.filter((k) => cost.spent[k]).map((k) => `${k} ${fmt(cost.spent[k]!, 2)}`).join(" · ") || "no money spent"}{" "}
-        {cost.currency}
-        {usd ? ` = $${fmt(usd.spentUsd, 2)}` : ""}
-      </div>
-      <div className="mt-2 font-semibold">{usd ? `Total ≈ $${fmt(usd.totalUsd, 2)}; price = IV × rate × proof × E (E up to 1.5 from this cost)` : `No exchange rate for ${cost.currency}`}</div>
-      <p className="mt-1 text-xs text-subtle">The minimum wage is a reference, not a limit. Ask the group if something looks off.</p>
-    </div>
+      <p className="hint">
+        <Icon name="alert" />
+        <span>The cost can raise the price by up to 50%. The minimum wage is a reference, not a limit.</span>
+      </p>
+    </>
   );
 }

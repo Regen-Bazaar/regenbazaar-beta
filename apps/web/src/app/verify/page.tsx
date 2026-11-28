@@ -7,7 +7,7 @@ import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../components/Va
 import { Emblem } from "../../components/ui/Emblem";
 import { Icon } from "../../components/ui/Icon";
 import { EmptyCard, Marks, SkeletonRows, ageText, areaName, dateTime, netName, shortDate } from "../../components/verify/parts";
-import { headline, impactView } from "../../lib/impact-view";
+import { fmt } from "../../lib/impact-view";
 import { historyText, type CreatorHistorySummary, type Mark } from "../../lib/review-marks";
 import { bpsToPercent } from "../../lib/partner-share";
 
@@ -42,10 +42,7 @@ type Sort = "oldest" | "newest" | "value";
 type DecidedFilter = "all" | "verified" | "rejected";
 
 const creatorLine = (r: Row) => `${r.org?.name ?? "unknown creator"}${r.org && !r.org.verified ? " (not verified)" : ""}, ${historyText(r.history)}`;
-const ivText = (r: Row) => {
-  const h = headline(impactView(r));
-  return `${areaName(r.domain)}, ${h.label === "Impact Value" ? "IV" : h.label} ${h.value}`;
-};
+const ivText = (r: Row) => `${areaName(r.domain)}, IV ${fmt(Number(r.ivValue ?? 0))}${r.methodologyVersion === "v0.2" ? "" : " (earlier method)"}`;
 const levelNumber = (p: string | null) => (p && /^P[1-4]$/.test(p) ? p.slice(1) : null);
 
 function decisionMark(r: Row) {
