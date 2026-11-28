@@ -94,6 +94,11 @@ services:
       VALIDATOR_AUTH: ${VALIDATOR_AUTH:-shared}
       # Public origin; personal sign-in only accepts messages made for this site. Empty = https://app.regenbazaar.com.
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
+      # Creator photos: originals (private) and public copies. Uploads stop above the cap.
+      MEDIA_DIR: /data/media
+      MEDIA_TOTAL_CAP_GB: ${MEDIA_TOTAL_CAP_GB:-8}
+    volumes:
+      - regenbazaar_media:/data/media
     ports:
       # localhost-only bind; nginx on the host proxies the public subdomain to this.
       - "127.0.0.1:${WEB_PORT:-8010}:3000"
@@ -226,3 +231,5 @@ volumes:
     name: regenbazaar_pgdata
   regenbazaar_ipfs_data:
     name: regenbazaar_ipfs_data
+  regenbazaar_media:
+    name: regenbazaar_media

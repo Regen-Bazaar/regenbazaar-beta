@@ -41,6 +41,8 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY --from=build /app/apps/web/.next/standalone ./
 COPY --from=build /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build /app/apps/web/public ./apps/web/public
+# Creator photos live in a volume mounted here; the folder is made in the image so the volume starts owned by `node`.
+RUN mkdir -p /data/media && chown node:node /data/media
 EXPOSE 3000
 USER node
 CMD ["node", "apps/web/server.js"]

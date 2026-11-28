@@ -9,14 +9,17 @@ import { savedText, type Draft } from "../../lib/tokenize/draft";
 const NEEDS = [
   ["text", "What you did, in your words"],
   ["pin", "Place and dates"],
-  ["camera", "Links that show the work"],
+  ["camera", "Photos or links"],
   ["wallet", "A wallet to be paid"],
 ] as const;
 
 function facts(d: Draft): string {
   const n = d.form.actions.length;
   const l = d.form.links.length;
-  return [`step ${d.step + 1} of ${STEPS.length}`, n ? `${n} ${n === 1 ? "action" : "actions"}` : "", l ? `${l} ${l === 1 ? "link" : "links"}` : ""].filter(Boolean).join(", ");
+  const p = d.form.photos.length;
+  return [`step ${d.step + 1} of ${STEPS.length}`, n ? `${n} ${n === 1 ? "action" : "actions"}` : "", p ? `${p} ${p === 1 ? "photo" : "photos"}` : "", l ? `${l} ${l === 1 ? "link" : "links"}` : ""]
+    .filter(Boolean)
+    .join(", ");
 }
 
 /** The start screen when this device holds a draft: continue it, start a new impact, or remove it. */
@@ -74,7 +77,7 @@ export function DraftStart({
         <Icon name="lock" />
         <span>
           The text is kept on this device only; clearing the browser removes it. On another phone or browser you start from an empty form. Starting a new impact keeps
-          {drafts.length === 1 ? " this draft" : " these drafts"} here, up to 5.
+          {drafts.length === 1 ? " this draft" : " these drafts"} here, up to 5. Photos of a draft wait on our server for 7 days.
         </span>
       </p>
       <section className="tk-fld" style={{ gap: 12 }}>
@@ -105,7 +108,10 @@ export function DraftStart({
             </div>
             <p className="hint">
               <Icon name="alert" />
-              <span>The text is removed from this device. This cannot be undone.</span>
+              <span>
+                The text is removed from this device{asking.form.photos.length ? ` and the ${asking.form.photos.length === 1 ? "photo" : `${asking.form.photos.length} photos`} from our server` : ""}. This cannot be
+                undone.
+              </span>
             </p>
             <button type="button" className="btn btn-primary btn-block" onClick={() => setAsking(null)}>
               Keep the draft

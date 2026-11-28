@@ -37,6 +37,7 @@ import {
   type TokenizeForm,
 } from "../../lib/tokenize/form";
 import type { LinkState } from "../../lib/tokenize/links";
+import type { PhotoRef } from "../../lib/media-limits";
 import "./tokenize.css";
 
 // Only Community-layer actions are offered; parked ones (need capital or professionals) are not scored.
@@ -89,6 +90,7 @@ export default function Tokenize() {
     return () => clearTimeout(t);
   }, [f, step, phase, canSave]);
   const [copied, setCopied] = useState(false);
+  const changePhotos = useCallback((fn: (cur: PhotoRef[]) => PhotoRef[]) => setF((cur) => ({ ...cur, photos: fn(cur.photos) })), []);
 
   // Re-read the text when it changes, unless the creator has already edited the list for this text.
   useEffect(() => {
@@ -193,7 +195,7 @@ export default function Tokenize() {
     setSending(true);
     setSendError(null);
     try {
-      const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f)) });
+      const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f, draftId.current)) });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
       setSent({ id: data.id, title: f.title.trim(), area: (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "", sdgs: sdgNumbers(d.iv.frameworkTags.sdg) });
@@ -233,6 +235,10 @@ export default function Tokenize() {
             }}
             onNew={() => setPhase("form")}
             onRemove={(dr) => {
+              // The draft's photos leave our server with it; a lost request is covered by the 7 day clean-up.
+              for (const ph of dr.form.photos) {
+                void fetch(`/api/media/${ph.id}`, { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify({ holding: dr.id }) }).catch(() => undefined);
+              }
               removeDraft(window.localStorage, dr.id);
               const rest = drafts.filter((x) => x.id !== dr.id);
               setDrafts(rest);
@@ -325,7 +331,7 @@ export default function Tokenize() {
               />
             )}
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
-            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} />}
+            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
             {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={canSave && savedAt !== null} />}
           </div>
@@ -386,6 +392,7 @@ export default function Tokenize() {
             <span>
               <b>
                 {actionsCount} {actionsCount === 1 ? "action" : "actions"}
+                {f.photos.length > 0 ? `, ${f.photos.length} ${f.photos.length === 1 ? "photo" : "photos"}` : ""}
                 {f.links.length > 0 ? `, ${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : ""}
               </b>
               <span className="tk-label">Impact Value {fmt(d.iv.impactValue)}</span>

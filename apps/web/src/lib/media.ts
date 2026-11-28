@@ -15,6 +15,8 @@ export const MEDIA_DIR = process.env.MEDIA_DIR || "/data/media";
 export const MEDIA_TOTAL_CAP_BYTES = Number(process.env.MEDIA_TOTAL_CAP_GB || 8) * 1024 ** 3;
 const PUBLIC_MAX_SIDE = 1600;
 const MAX_PIXELS = 60_000_000;
+// A HEIC file is unpacked to raw pixels in memory (4 bytes each) before the image library sees it.
+const MAX_HEIC_PIXELS = 26_000_000;
 const EXT: Record<PhotoType, string> = { "image/jpeg": "jpg", "image/png": "png", "image/heic": "heic", "image/webp": "webp" };
 const FILE_NAME = /^[0-9a-f-]{36}\.(jpg|png|heic|webp)$/;
 export const HOLDING_ID = /^[A-Za-z0-9-]{16,64}$/;
@@ -69,7 +71,7 @@ export async function makePublicCopy(buf: Buffer, type: PhotoType): Promise<{ da
     // The image library's own build does not read phone HEIC files; a WebAssembly decoder turns them into pixels first.
     const decode = (await import("heic-decode")).default as (o: { buffer: Uint8Array }) => Promise<{ width: number; height: number; data: Uint8ClampedArray }>;
     const raw = await decode({ buffer: buf });
-    if (raw.width * raw.height > MAX_PIXELS) throw new Error("too many pixels");
+    if (raw.width * raw.height > MAX_HEIC_PIXELS) throw new Error("too many pixels");
     img = sharp(Buffer.from(raw.data.buffer, raw.data.byteOffset, raw.data.byteLength), { raw: { width: raw.width, height: raw.height, channels: 4 } });
   } else {
     img = sharp(buf, { failOn: "error", limitInputPixels: MAX_PIXELS }).rotate();
