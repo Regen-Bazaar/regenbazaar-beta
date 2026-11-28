@@ -16,6 +16,8 @@ import { Emblem } from "../../../components/ui/Emblem";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { Note } from "../../../components/ui/Note";
 import { ProofPips } from "../../../components/ui/ProofPips";
+import { PlaceMap } from "../../../components/ui/PlaceMap";
+import { publicPlace } from "../../../lib/place";
 
 export const dynamic = "force-dynamic";
 
@@ -232,6 +234,23 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         </div>
       )}
     </>
+  );
+
+  // Only the rounded place leaves the server; exact coordinates stay with validators.
+  const spot = publicPlace(s.location);
+  const map = spot && (
+    <PlaceMap
+      center={spot}
+      mode="area"
+      caption={`${place ?? "The place"}, shown within about 1 km`}
+      label={`Map: where the work was done${place ? `, ${place}` : ""}`}
+      fallback={
+        <p className="hint">
+          <Icon name="pin" />
+          <span>The map did not load. The work was done{place ? ` in ${place}` : ""} near {spot.lat.toFixed(2)}, {spot.lon.toFixed(2)}.</span>
+        </p>
+      }
+    />
   );
 
   const proof = (
@@ -510,6 +529,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         <div className="flex min-w-0 flex-col gap-5">
           {head}
           {what}
+          {map}
           {proof}
         </div>
         <aside className="flex min-w-0 flex-col gap-5 lg:sticky lg:top-24">{aside}</aside>

@@ -87,3 +87,11 @@ test("facts and labels come from the stored result", () => {
   assert.equal(sdgInk(4), "#ffffff");
   assert.equal(sdgInk(11), "#25150d");
 });
+
+test("a public place is rounded to about one kilometre", async () => {
+  const { publicLocation, publicPlace } = await import("../src/lib/place");
+  assert.deepEqual(publicPlace({ lat: 9.787431, lon: 100.058219 }), { lat: 9.79, lon: 100.06 });
+  assert.deepEqual(publicLocation({ lat: 9.787431, lon: 100.058219, ecosystem: "mangrove" }), { lat: 9.79, lon: 100.06, ecosystem: "mangrove" });
+  for (const bad of [null, {}, { lat: "9", lon: 1 }, { lat: 91, lon: 0 }, { lat: 0, lon: 181 }, { lat: NaN, lon: 0 }]) assert.equal(publicPlace(bad), null);
+  assert.equal(publicLocation(null), null);
+});

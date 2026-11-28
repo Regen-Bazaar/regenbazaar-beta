@@ -17,5 +17,12 @@
   },
   "devDependencies": {
     "tsx": "^4.22.4"
+  },
+  "pnpm": {
+    "overrides": {
+      "@maplibre/geojson-vt": "6.3.0",
+      "@maplibre/maplibre-gl-style-spec": "26.4.4",
+      "pbf": "5.1.2"
+    }
   }
 }
