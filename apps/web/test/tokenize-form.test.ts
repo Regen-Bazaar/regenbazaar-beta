@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parseCost, parseContextV02, parseLocation, parseProofLinks, parseRegistry } from "@rb/pipeline";
-import { EMPTY_FORM, checkForm, exampleForm, expectedLevel, fixList, normalizeLink, toSubmitBody } from "../src/lib/tokenize/form.ts";
+import { EMPTY_FORM, fullDescription, registryOf, checkForm, exampleForm, expectedLevel, fixList, normalizeLink, toSubmitBody } from "../src/lib/tokenize/form.ts";
 
 const WALLET = "0x00000000000000000000000000000000000000Aa";
 
@@ -64,4 +64,23 @@ test("expected level: none, one link, two links", () => {
   assert.equal(expectedLevel(EMPTY_FORM), 0);
   assert.equal(expectedLevel({ ...EMPTY_FORM, links: ["https://a.org/"] }), 1);
   assert.equal(expectedLevel(exampleForm()), 2);
+});
+
+test("an action in the creator's words travels inside the text and never as a scored action", () => {
+  const f = { ...exampleForm(WALLET), otherActions: "We repaired 2 fishing boats; it's \"new\" work \\ path" };
+  const body = toSubmitBody(f) as { description: string; actions: { actionType: string }[] };
+  assert.ok(body.description.startsWith(f.description));
+  assert.ok(body.description.endsWith(f.otherActions));
+  assert.equal(body.actions.length, 3);
+  assert.equal(fullDescription({ description: "x", otherActions: "  " }), "x");
+  const long = { ...f, description: "1".repeat(4990), actionsFromText: "1".repeat(4990) };
+  assert.equal(checkForm(long)[0].fix, "Shorten your text");
+});
+
+test("the serial number is sent only with a carbon standard", () => {
+  assert.deepEqual(registryOf({ registry: "verra", serial: " 8842-TH-BC-2026-0418 " }), { standard: "verra", serial: "8842-TH-BC-2026-0418" });
+  assert.deepEqual(registryOf({ registry: "other", serial: "X1" }), { standard: "other" });
+  assert.deepEqual(registryOf({ registry: "none", serial: "X1" }), { standard: "none" });
+  assert.equal(registryOf({ registry: "", serial: "" }), undefined);
+  for (const r of ["verra", "other", "none"]) assert.equal(parseRegistry(registryOf({ registry: r, serial: "A-1" })).ok, true);
 });

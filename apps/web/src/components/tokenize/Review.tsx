@@ -95,13 +95,17 @@ export function Summary({ f, d, full }: { f: TokenizeForm; d: Derived; full: boo
   );
 }
 
+const REGISTRY_NAME: Record<string, string> = { verra: "Verra", gold_standard: "Gold Standard", plan_vivo: "Plan Vivo" };
+
 /** Each action with the points it adds, and why a line adds nothing. */
-export function HowCounted({ d }: { d: Derived }) {
+export function HowCounted({ f, d }: { f: TokenizeForm; d: Derived }) {
   if (d.iv.breakdown.length === 0) return null;
   const zeroReason = (actionType: string): string | undefined => {
     const fl = d.iv.flags.find((x) => x.actionType === actionType && ["registry_required", "out_of_scope", "unit_mismatch", "needs_area"].includes(x.code));
     if (!fl) return undefined;
-    if (fl.code === "registry_required") return "kept as evidence: its carbon is counted in the registry you named";
+    if (fl.code === "registry_required") {
+      return `kept as evidence: its carbon is counted in the ${REGISTRY_NAME[f.registry] ?? "other"} registry, serial ${f.serial.trim()}`;
+    }
     if (fl.code === "out_of_scope") return "kept aside in this version";
     if (fl.code === "unit_mismatch") return "the unit cannot be counted";
     return "no planted area, so its carbon is not counted";
@@ -182,7 +186,12 @@ export function ReviewStep({
         </div>
       )}
       <Summary f={f} d={d} full />
-      <HowCounted d={d} />
+      <HowCounted f={f} d={d} />
+      {f.otherActions.trim() && (
+        <div className="card tk-links">
+          <Kv icon="text" label="In your words, for the validator" sub={f.otherActions.trim()} value="0" />
+        </div>
+      )}
       <div className="card tk-links">
         <Kv
           icon="users"

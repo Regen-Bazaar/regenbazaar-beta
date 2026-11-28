@@ -15,6 +15,16 @@ export const LAST_STEP = STEPS.length - 1;
 export const MAX_TITLE = 200;
 export const MAX_DESCRIPTION = 5000;
 export const MAX_LINKS = 10;
+export const MAX_OTHER_ACTIONS = 500;
+/** Registries that issue carbon units: only these take a serial number. */
+export const CARBON_STANDARDS: readonly string[] = ["verra", "gold_standard", "plan_vivo"];
+const OTHER_PREFIX = "Also, in the creator's words: ";
+
+/** The text as it is sent: the creator's description, then the actions they described in their own words. */
+export function fullDescription(f: Pick<TokenizeForm, "description" | "otherActions">): string {
+  const other = f.otherActions.trim();
+  return other ? `${f.description.trim()}\n\n${OTHER_PREFIX}${other}` : f.description;
+}
 
 export interface TokenizeForm {
   // 1. what
@@ -26,6 +36,7 @@ export interface TokenizeForm {
   actions: ExtractedActionV02[];
   actionsFromText: string; // the text the list was read from; a changed text is read again
   domain: string; // "" = detected from the actions
+  otherActions: string; // work that is not in our list, in the creator's words; read by a validator, never scored
   // 3. where and when
   country: string;
   ecosystem: string;
@@ -53,6 +64,7 @@ export const EMPTY_FORM: TokenizeForm = {
   actions: [],
   actionsFromText: "",
   domain: "",
+  otherActions: "",
   country: "",
   ecosystem: "",
   lat: "",
@@ -148,7 +160,7 @@ export function checkForm(f: TokenizeForm): Problem[] {
 
   const text = f.description.trim();
   if (!text) add(0, "description", "Describe what you did.", "Describe what you did");
-  else if (text.length > MAX_DESCRIPTION) add(0, "description", `Shorten the text to ${MAX_DESCRIPTION.toLocaleString("en-US")} characters.`, "Shorten your text");
+  else if (fullDescription(f).length > MAX_DESCRIPTION) add(0, "description", `Shorten the text to ${MAX_DESCRIPTION.toLocaleString("en-US")} characters.`, "Shorten your text");
   else if (!/\d/.test(text) && f.actions.length === 0) {
     add(0, "description", "Add numbers: how many, of what, when. We need at least one action we can count.", "Add numbers to your text");
   }
@@ -176,7 +188,7 @@ export function checkForm(f: TokenizeForm): Problem[] {
   if (f.links.length === 0) {
     add(3, "links", "Add at least one public link. One working public link is the minimum to be listed.", "Add a public link as proof");
   }
-  if (f.serial.trim() && !SERIAL.test(f.serial.trim())) {
+  if (CARBON_STANDARDS.includes(f.registry) && f.serial.trim() && !SERIAL.test(f.serial.trim())) {
     add(3, "serial", "Use letters, digits and . _ : / - only, up to 100 characters.", "Correct the registry serial number");
   }
 
@@ -223,10 +235,10 @@ export function buildCost(f: TokenizeForm): CostDeclaration | null {
   };
 }
 
-/** Registry context for scoring: only a named standard counts, and the serial number only with one. */
-export function registryOf(f: TokenizeForm): { standard: string; serial?: string } | undefined {
+/** Registry as sent and as scored: the serial number goes only with a carbon standard. */
+export function registryOf(f: Pick<TokenizeForm, "registry" | "serial">): { standard: string; serial?: string } | undefined {
   if (!f.registry) return undefined;
-  if (f.registry === "none") return { standard: "none" };
+  if (!CARBON_STANDARDS.includes(f.registry)) return { standard: f.registry };
   return { standard: f.registry, serial: f.serial.trim() || undefined };
 }
 
@@ -241,7 +253,7 @@ export function toSubmitBody(f: TokenizeForm): Record<string, unknown> {
   const lo = num(f.lon);
   return {
     title: f.title.trim(),
-    description: f.description,
+    description: fullDescription(f),
     domain: f.domain || undefined,
     mediaUris: [],
     proofLinks: f.links,
