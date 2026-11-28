@@ -145,7 +145,7 @@ export default function Log() {
               {filtered ? "Change or clear a filter." : "Sign-ins, decisions and partner changes appear here as they happen."}
             </EmptyCard>
           ) : rows.length > 0 ? (
-            <div className="card vf-table">
+            <div className="card vf-table vf-cards">
               <div className="vf-thead vf-l" aria-hidden="true">
                 <span>When</span>
                 <span>Who</span>

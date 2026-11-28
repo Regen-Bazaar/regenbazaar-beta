@@ -237,7 +237,7 @@ export default function Verify() {
               </EmptyCard>
             )
           ) : tab === "waiting" ? (
-            <div className="card vf-table">
+            <div className="card vf-table vf-cards">
               <div className="vf-thead vf-q" aria-hidden="true">
                 <span />
                 <span>Impact and creator</span>
@@ -288,7 +288,7 @@ export default function Verify() {
               ))}
             </div>
           ) : (
-            <div className="card vf-table">
+            <div className="card vf-table vf-cards">
               <div className="vf-thead vf-d" aria-hidden="true">
                 <span />
                 <span>Impact and creator</span>
