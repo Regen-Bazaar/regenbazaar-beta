@@ -28,6 +28,7 @@ import {
   exampleForm,
   expectedLevel,
   problemsOfStep,
+  registryOf,
   toSubmitBody,
   type TokenizeForm,
 } from "../../lib/tokenize/form";
@@ -84,7 +85,7 @@ export default function Tokenize() {
       country: f.country || undefined,
       ecosystem: (f.ecosystem || undefined) as Ecosystem | undefined,
       adjacentToHabitat: f.adjacent || undefined,
-      registry: f.registry && f.registry !== "none" ? { standard: f.registry, serial: f.serial.trim() || undefined } : undefined,
+      registry: f.registry && f.registry !== "none" ? registryOf(f) : undefined,
     });
     const cost = buildCost(f);
     const level = expectedLevel(f);
@@ -197,6 +198,10 @@ export default function Tokenize() {
                   edited.current = true;
                   setF((cur) => ({ ...cur, actions: cur.actions.filter((_, j) => j !== i) }));
                 }}
+                onAdd={(a) => {
+                  edited.current = true;
+                  setF((cur) => ({ ...cur, actions: [...cur.actions, a] }));
+                }}
                 onBackToText={() => goTo(0)}
               />
             )}
@@ -246,7 +251,7 @@ export default function Tokenize() {
             <>
               <span className="tk-label">Your impact so far</span>
               <Summary f={f} d={d} full={step >= 3} />
-              {step >= 1 && <HowCounted d={d} />}
+              {step >= 1 && <HowCounted f={f} d={d} />}
             </>
           ) : (
             <WhatNext />
@@ -271,7 +276,7 @@ export default function Tokenize() {
           <Sheet open={previewOpen} onClose={() => setPreviewOpen(false)} title="Your impact so far">
             <div className="tk-side">
               <Summary f={f} d={d} full={step >= 3} />
-              <HowCounted d={d} />
+              <HowCounted f={f} d={d} />
             </div>
           </Sheet>
         </>

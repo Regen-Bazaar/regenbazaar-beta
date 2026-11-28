@@ -17,8 +17,9 @@ import {
 } from "@rb/impact-engine";
 import { Icon, type IconName } from "../ui/Icon";
 import { Note } from "../ui/Note";
+import { Sheet } from "../ui/Sheet";
 import { DOMAIN_KEYS, DOMAIN_LABEL, fmt } from "../../lib/impact-view";
-import { MAX_LINKS, normalizeLink, num, type TokenizeForm } from "../../lib/tokenize/form";
+import { CARBON_STANDARDS, MAX_LINKS, MAX_OTHER_ACTIONS, normalizeLink, num, type TokenizeForm } from "../../lib/tokenize/form";
 import { DOMAIN_ICON, DecimalInput, Field, Hint, actionIcon, countryName, invalid } from "./parts";
 
 export interface StepProps {
@@ -127,6 +128,109 @@ function flagText(flag: ScoreFlag, a: ExtractedActionV02): { title: string; body
   }
 }
 
+const ALL_ACTIONS = Object.entries(ACTION_WEIGHTS_V02).map(([type, w]) => ({ type, label: actionLabel(type), domain: w.domain, unit: w.inputUnit, parked: !!w.parked }));
+
+/** Pick an action from our list, or describe one that is not in it. The words go to the validator and score nothing. */
+function AddAction({
+  open,
+  onClose,
+  startArea,
+  onAdd,
+  other,
+  onOther,
+}: {
+  open: boolean;
+  onClose: () => void;
+  startArea: ImpactDomain | "";
+  onAdd: (a: ExtractedActionV02) => void;
+  other: string;
+  onOther: (text: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  const [area, setArea] = useState<ImpactDomain | "">(startArea);
+  const [words, setWords] = useState<string | null>(null);
+  const needle = q.trim().toLowerCase();
+  const list = ALL_ACTIONS.filter((a) => (needle ? a.label.toLowerCase().includes(needle) || a.unit.toLowerCase().includes(needle) : !area || a.domain === area));
+  const close = () => {
+    setQ("");
+    setWords(null);
+    onClose();
+  };
+  return (
+    <Sheet open={open} onClose={close} title="Add an action">
+      {words === null ? (
+        <div className="tk-side" style={{ gap: 12 }}>
+          <div className="tk-inp">
+            <Icon name="search" />
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search actions" aria-label="Search actions" className="field" />
+          </div>
+          <div className="chips flex-wrap" role="group" aria-label="Area">
+            {DOMAIN_KEYS.map((d) => (
+              <button key={d} type="button" className="chip" aria-pressed={!needle && area === d} onClick={() => { setQ(""); setArea(area === d ? "" : d); }}>
+                <Icon name={DOMAIN_ICON[d]} />
+                {DOMAIN_LABEL[d]}
+              </button>
+            ))}
+          </div>
+          <div>
+            {list.map((a) => (
+              <button
+                key={a.type}
+                type="button"
+                className="opt opt-flat"
+                style={{ gridTemplateColumns: "44px minmax(0, 1fr) 24px", minHeight: 60 }}
+                onClick={() => {
+                  onAdd({ actionType: a.type, quantity: 0, unit: a.unit });
+                  close();
+                }}
+              >
+                <span className="icbox">
+                  <Icon name={actionIcon(a.type)} />
+                </span>
+                <span>
+                  <b>{a.label}</b>
+                  <span className="label">{a.parked ? `${a.unit}; kept aside in this version, adds 0 to the score` : a.unit}</span>
+                </span>
+                <Icon name="plus" />
+              </button>
+            ))}
+            {list.length === 0 && <p className="tk-label py-3">No action with these words in our list.</p>}
+          </div>
+          <button type="button" className="textlink self-center" onClick={() => setWords(other)}>
+            <Icon name="text" />
+            Not in the list? Describe it in your words
+          </button>
+        </div>
+      ) : (
+        <div className="tk-side" style={{ gap: 12 }}>
+          <Field
+            id="other-actions"
+            label="Describe the action in your words"
+            hintIcon="eye"
+            hint={`A validator reads it with your proof. It adds nothing to the score until the action is in our list. ${words.length} of ${MAX_OTHER_ACTIONS} characters.`}
+          >
+            <textarea id="other-actions" rows={4} value={words} onChange={(e) => setWords(e.target.value.slice(0, MAX_OTHER_ACTIONS))} placeholder="For example: we repaired 2 fishing boats for the village." className="field" />
+          </Field>
+          <button
+            type="button"
+            className="btn btn-primary btn-block"
+            onClick={() => {
+              onOther(words.trim());
+              close();
+            }}
+          >
+            Save
+          </button>
+          <button type="button" className="btn btn-secondary btn-block" onClick={() => setWords(null)}>
+            <Icon name="back" />
+            Back to the list
+          </button>
+        </div>
+      )}
+    </Sheet>
+  );
+}
+
 export function StepActions({
   f,
   set,
@@ -136,6 +240,7 @@ export function StepActions({
   detected,
   onUpdate,
   onRemove,
+  onAdd,
   onBackToText,
 }: StepProps & {
   reader: "pending" | "ai" | "keywords";
@@ -143,8 +248,27 @@ export function StepActions({
   detected: ImpactDomain | null;
   onUpdate: (i: number, patch: Partial<ExtractedActionV02>) => void;
   onRemove: (i: number) => void;
+  onAdd: (a: ExtractedActionV02) => void;
   onBackToText: () => void;
 }) {
+  const [adding, setAdding] = useState(false);
+  const area = (f.domain || detected || "") as ImpactDomain | "";
+  const sheet = <AddAction open={adding} onClose={() => setAdding(false)} startArea={area} onAdd={onAdd} other={f.otherActions} onOther={(t) => set({ otherActions: t })} />;
+  const inWords = f.otherActions.trim() && (
+    <div className="card tk-act">
+      <div className="tk-act-head">
+        <span className="icbox">
+          <Icon name="text" />
+        </span>
+        <b>In your words</b>
+        <button type="button" className="tk-x" onClick={() => set({ otherActions: "" })} aria-label="Remove the action described in your words">
+          <Icon name="x" />
+        </button>
+      </div>
+      <p className="text-meta" style={{ overflowWrap: "anywhere" }}>{f.otherActions}</p>
+      <Hint icon="eye">A validator reads it with your proof. It adds nothing to the score until the action is in our list.</Hint>
+    </div>
+  );
   if (reader === "pending") {
     return (
       <>
@@ -179,12 +303,17 @@ export function StepActions({
           <Icon name="text" />
           Back to my text
         </button>
+        <button type="button" className="textlink" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          Add an action by hand
+        </button>
+        {inWords}
+        {sheet}
       </div>
     );
   }
   const shown = flags.filter((x) => ACTION_FLAGS.includes(x.code));
   const needLook = new Set(shown.map((x) => x.actionType).filter(Boolean)).size;
-  const area = (f.domain || detected || "") as ImpactDomain | "";
   return (
     <>
       <Hint icon="spark">
@@ -261,12 +390,24 @@ export function StepActions({
               return (
                 <Note key={k} title={t.title}>
                   {t.body}
+                  {x.code === "out_of_scope" && (
+                    <a href="/methodology" className="textlink">
+                      <Icon name="ruler" />
+                      Why some actions are kept aside
+                    </a>
+                  )}
                 </Note>
               );
             })}
           </div>
         );
       })}
+      {inWords}
+      <button type="button" className="textlink self-start" onClick={() => setAdding(true)}>
+        <Icon name="plus" />
+        Add an action
+      </button>
+      {sheet}
       <div className="tk-fld">
         <span className="field-label" id="area-label">
           Main area{f.domain ? "" : ", detected from the actions"}
@@ -360,7 +501,7 @@ export function StepWhere({ f, set, err }: StepProps) {
 // ---------- 4. Proof ----------
 
 const REGISTRIES = [
-  ["none", "Not registered anywhere else"],
+  ["none", "Not registered"],
   ["verra", "Verra"],
   ["gold_standard", "Gold Standard"],
   ["plan_vivo", "Plan Vivo"],
@@ -498,19 +639,28 @@ export function StepProof({ f, set, err, level }: StepProps & { level: number })
         <EvidenceLadder level={level} />
         <Hint icon="users">A letter from a partner, school or local authority can lift it to level 3 and raise the price.</Hint>
       </section>
-      <Field id="registry" label="Registered anywhere else?" icon="doc">
-        <select id="registry" value={f.registry} onChange={(e) => set({ registry: e.target.value, serial: e.target.value === "none" || !e.target.value ? "" : f.serial })} className="field">
-          <option value="">Choose…</option>
+      <div className="tk-fld">
+        <span className="field-label" id="reg-label">
+          Registered anywhere else?
+        </span>
+        <div className="chips flex-wrap" role="group" aria-labelledby="reg-label">
           {REGISTRIES.map(([v, l]) => (
-            <option key={v} value={v}>
+            <button key={v} type="button" className="chip" aria-pressed={f.registry === v} onClick={() => set({ registry: f.registry === v ? "" : v })}>
               {l}
-            </option>
+            </button>
           ))}
-        </select>
-      </Field>
-      {f.registry && f.registry !== "none" && (
-        <Field id="serial" label="Registry serial number" icon="doc" error={err("serial")}>
-          <input id="serial" value={f.serial} onChange={(e) => set({ serial: e.target.value.slice(0, 100) })} className="field" {...invalid("serial", err("serial"))} />
+        </div>
+      </div>
+      {CARBON_STANDARDS.includes(f.registry) && (
+        <Field
+          id="serial"
+          label="Registry serial number"
+          icon="doc"
+          error={err("serial")}
+          hintIcon="alert"
+          hint="With a serial number, the trees and restored hectares of this impact stay as evidence and add nothing to Impact Value: their carbon is already counted in that registry."
+        >
+          <input id="serial" value={f.serial} onChange={(e) => set({ serial: e.target.value.slice(0, 100) })} autoComplete="off" spellCheck={false} className="field" {...invalid("serial", err("serial"))} />
         </Field>
       )}
     </>
