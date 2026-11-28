@@ -248,3 +248,216 @@ a.vf-row:hover {
   padding: 0 13px;
   font-weight: 600;
 }
+
+/* Review page: two columns from 1024 px, the decision column sticks. */
+.vf-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  margin-top: 16px;
+}
+.vf-main,
+.vf-side {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 28px;
+}
+@media (min-width: 1024px) {
+  .vf-cols {
+    grid-template-columns: minmax(0, 1.45fr) minmax(340px, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+  .vf-side {
+    position: sticky;
+    top: calc(var(--rb-appbar-h, 72px) + 16px);
+    max-height: calc(100vh - var(--rb-appbar-h, 72px) - 32px);
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+}
+.vf-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  scroll-margin-top: calc(var(--rb-appbar-h, 72px) + 64px);
+}
+.vf-sec h2 {
+  font-size: 1.625rem;
+  line-height: 1.1;
+}
+.vf-sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+/* Phone and tablet: chips that jump to each part of the review. */
+.vf-jump {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  gap: 8px;
+  margin: 12px -16px 0;
+  padding: 8px 16px;
+  overflow-x: auto;
+  background: var(--rb-bg);
+  scrollbar-width: none;
+}
+.vf-jump::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 1024px) {
+  .vf-jump {
+    display: none;
+  }
+}
+.vf-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px;
+}
+.vf-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 12px 8px;
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-r-ctl);
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--rb-muted);
+}
+.vf-tile .ic {
+  color: var(--rb-primary);
+}
+.vf-tile .num {
+  font-size: 1.625rem;
+  color: var(--rb-fg);
+}
+.vf-quote {
+  padding-left: 12px;
+  border-left: 3px solid var(--rb-line-strong);
+  font-size: 1.0625rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.vf-ev {
+  grid-template-columns: 44px minmax(0, 1fr);
+}
+.vf-kv {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+@media (min-width: 1024px) {
+  .vf-ev {
+    grid-template-columns: 44px minmax(0, 1fr);
+    align-items: start;
+  }
+}
+/* Decision column */
+.vf-decision {
+  gap: 16px;
+}
+.vf-fact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1rem;
+}
+.vf-box {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--rb-line-strong);
+  border-radius: 6px;
+  color: var(--rb-subtle);
+}
+.vf-box .ic {
+  width: 16px;
+  height: 16px;
+}
+.vf-box-on {
+  border-color: var(--rb-primary);
+  background: var(--rb-primary);
+  color: var(--rb-on-primary);
+}
+.vf-box-warn {
+  border-color: var(--rb-accent);
+  background: var(--rb-accent-tint);
+  color: var(--rb-accent);
+}
+.vf-tick {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.vf-tick input {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  accent-color: var(--rb-primary);
+}
+.vf-level {
+  display: flex;
+  width: 100%;
+  min-height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--rb-line-strong);
+  border-radius: var(--rb-r-card);
+  background: var(--rb-surface);
+}
+.vf-level:hover {
+  border-color: var(--rb-fg);
+}
+.vf-level-on {
+  border: 2px solid var(--rb-primary);
+  padding: 9px 13px;
+}
+.vf-level-n {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  border: 1.5px solid var(--rb-line-strong);
+  border-radius: 50%;
+  font-weight: 600;
+}
+.vf-level-on .vf-level-n {
+  border-color: var(--rb-primary);
+  background: var(--rb-primary);
+  color: var(--rb-on-primary);
+}
+.vf-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-left: 16px;
+  font-size: 0.9375rem;
+}
+.vf-timeline > li {
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.vf-timeline > li::before {
+  content: "";
+  position: absolute;
+  top: 0.5em;
+  left: -14px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--rb-line-strong);
+}

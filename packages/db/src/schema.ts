@@ -336,6 +336,25 @@ export const reviewNotes = pgTable(
   (t) => [index("review_notes_submission_idx").on(t.submissionId)],
 );
 
+// A validator's unfinished review of one impact (next version, 2.1): ticks, chosen level, public reason, team note.
+// One per validator and impact; private (the author and admins). Removed when a decision is made on the impact,
+// or after 90 days. Never public, never on the chain. Migration 0011 only adds this table.
+export const reviewDrafts = pgTable(
+  "review_drafts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => impactSubmissions.id),
+    validatorId: uuid("validator_id")
+      .notNull()
+      .references(() => users.id),
+    content: jsonb("content").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("review_drafts_submission_validator_idx").on(t.submissionId, t.validatorId)],
+);
+
 // Photos from creators (next version, 2.2). One row per photo. A photo starts in a holding area, tied to the
 // number of a draft that only the creator's browser knows; on submit it is attached to the impact. The original
 // file is private (validators only); the public copy is smaller and carries no camera data, and is served only

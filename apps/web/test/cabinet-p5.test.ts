@@ -29,6 +29,9 @@ const workspaceRoute = await import("../src/app/api/review/[id]/route");
 const partnersRoute = await import("../src/app/api/partners/route");
 const validatorsRoute = await import("../src/app/api/validators/route");
 const logRoute = await import("../src/app/api/action-log/route");
+const draftRoute = await import("../src/app/api/review/[id]/draft/route");
+const { parseDraft } = await import("../src/lib/review-draft");
+const { inPeriod, distanceM } = await import("../src/lib/photo-checks");
 const { proofDeps } = await import("../src/lib/review");
 
 const db = await getDb();
@@ -56,7 +59,7 @@ async function addUser(role: "validator" | "admin", name: string = role) {
 }
 
 async function wipe() {
-  for (const t of ["action_log", "ai_runs", "proof_pages", "review_notes", "review_state", "verifications", "validator_sessions", "auth_nonces", "listings", "impact_submissions", "organizations", "users"]) {
+  for (const t of ["action_log", "ai_runs", "proof_pages", "review_notes", "review_state", "verifications", "validator_sessions", "auth_nonces", "review_drafts", "listings", "impact_submissions", "organizations", "users"]) {
     await db.execute(sql.raw(`delete from ${t}`));
   }
   proofDeps.fetcher = async () => {
@@ -145,4 +148,112 @@ test("screens: two queue tabs only; Team and partner actions only for an admin; 
   assert.match(partners, /!denied && isAdmin && \(/);
   const team = src("app/verify/team/page.tsx");
   assert.match(team, /fetch\("\/api\/validators", \{ headers: sharedHeaders\(\) \}\)/);
+});
+
+// ---- review drafts (next version 2.1) ----------------------------------------------------------------------------
+
+const DRAFT = { ticks: ["photos_date_place"], level: "P2", esm: "1.3", partnerId: "", reason: "Two dated posts", note: "Call the school" };
+const putDraft = (id: string, cookie: string | undefined, body: unknown) => draftRoute.PUT(req(`/api/review/${id}/draft`, { method: "PUT", cookie, body }), params(id));
+const getDraft = (id: string, cookie?: string) => draftRoute.GET(req(`/api/review/${id}/draft`, { cookie }), params(id));
+
+test("draft: no session is refused; the author reads it back; another validator does not; an admin sees who has one", async () => {
+  const o = await org("d1");
+  const s = await impact(o.id);
+  assert.equal((await putDraft(s.id, undefined, DRAFT)).status, 401);
+  assert.equal((await getDraft(s.id)).status, 401);
+  const a = await addUser("validator", "Ann");
+  const b = await addUser("validator", "Bob");
+  const admin = await addUser("admin", "Ada");
+  const put = await putDraft(s.id, a.cookie, DRAFT);
+  assert.equal(put.status, 200);
+  assert.ok((await json(put)).savedAt);
+  const mine = await json(await getDraft(s.id, a.cookie));
+  assert.deepEqual(mine.draft, DRAFT);
+  assert.deepEqual(mine.others, []);
+  const theirs = await json(await getDraft(s.id, b.cookie));
+  assert.equal(theirs.draft, null);
+  assert.deepEqual(theirs.others, [], "a validator never sees other people's drafts");
+  const adm = await json(await getDraft(s.id, admin.cookie));
+  assert.equal(adm.others.length, 1);
+  assert.equal(adm.others[0].by, "Ann");
+});
+
+test("draft: saving changes nothing else (impact, decisions, log); limits and shape are checked", async () => {
+  const o = await org("d2");
+  const s = await impact(o.id);
+  const a = await addUser("validator", "Ann");
+  const count = async () => [
+    (await db.select().from(schema.actionLog)).length,
+    (await db.select().from(schema.verifications)).length,
+    JSON.stringify(await db.select().from(schema.impactSubmissions).where(eq(schema.impactSubmissions.id, s.id))),
+  ];
+  const before = await count();
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 200);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, level: "P3" })).status, 200);
+  assert.deepEqual(await count(), before);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, note: "x".repeat(4001) })).status, 422);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, reason: "x".repeat(2001) })).status, 422);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, level: "P9" })).status, 422);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, ticks: ["approve_now"] })).status, 422);
+  assert.equal((await putDraft(s.id, a.cookie, { ...DRAFT, partnerId: "'; drop table users; --" })).status, 422);
+  assert.equal((await db.select().from(schema.reviewDrafts)).length, 1, "one draft per validator and impact");
+  assert.equal(parseDraft(null).ok, false);
+});
+
+test("draft: gone once the impact is decided, and cannot be saved after", async () => {
+  const o = await org("d3");
+  const s = await impact(o.id);
+  const a = await addUser("validator", "Ann");
+  const r = await addUser("admin", "Ada");
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 200);
+  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: r.cookie, body: { submissionId: s.id, decision: "reject", note: "Not real work" } }));
+  assert.equal(res.status, 200);
+  assert.equal((await json(await getDraft(s.id, a.cookie))).draft, null);
+  assert.equal((await db.select().from(schema.reviewDrafts)).length, 0);
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 409);
+});
+
+test("draft: a request for more proof makes older drafts stale; an empty draft removes it", async () => {
+  const o = await org("d4");
+  const s = await impact(o.id);
+  const a = await addUser("validator", "Ann");
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 200);
+  await db.update(schema.reviewDrafts).set({ updatedAt: new Date(Date.now() - 60_000) });
+  await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: a.cookie, body: { submissionId: s.id, decision: "request_info", note: "Add a dated photo" } }));
+  assert.equal((await json(await getDraft(s.id, a.cookie))).draft, null);
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 200);
+  assert.equal((await putDraft(s.id, a.cookie, { ticks: [], level: "", esm: "", partnerId: "", reason: "", note: "" })).status, 200);
+  assert.equal((await db.select().from(schema.reviewDrafts)).length, 0);
+});
+
+test("photo marks: date in the period and distance from the pin", () => {
+  assert.equal(inPeriod("2026-03-08T09:14:00Z", { start: "2026-03-01", end: "2026-03-31" }), true);
+  assert.equal(inPeriod("2026-05-08T09:14:00Z", { start: "2026-03-01", end: "2026-03-31" }), false);
+  assert.equal(inPeriod("2026-03-08T09:14:00Z", {}), null);
+  const d = distanceM({ lat: 9.787, lon: 100.058 }, { lat: 9.7873, lon: 100.058 });
+  assert.ok(d > 25 && d < 40, String(d));
+});
+
+test("review page: the edition line, the decision fields unchanged, no AI reading block", () => {
+  const page = src("app/verify/[id]/page.tsx") + src("app/verify/[id]/Decision.tsx");
+  assert.ok(page.includes("Level 1: 25 editions on sale. Level 2 or higher: all 100."));
+  for (const f of ["submissionId: id", "decision,", "note: draft.reason", "proofLevel: draft.level", "esm: draft.esm", "partnerId: decision === \"approve\"", "internalNote"]) assert.ok(page.includes(f), f);
+  assert.match(page, /fetch\("\/api\/verifications"/);
+  assert.doesNotMatch(page, /AI reading|recommends level|"Right"|"Wrong"|>\s*Right\s*<|>\s*Wrong\s*</);
+});
+
+test("draft: an approval that failed to list keeps the draft for the next try", async () => {
+  const o = await org("d5");
+  const s = await impact(o.id, { proofLevel: "P1" });
+  const a = await addUser("validator", "Ann");
+  assert.equal((await putDraft(s.id, a.cookie, DRAFT)).status, 200);
+  await db.update(schema.reviewDrafts).set({ updatedAt: new Date(Date.now() - 60_000) });
+  process.env.OPERATOR_PRIVATE_KEY = "0x" + "11".repeat(32); // on-chain path on; IPFS is unreachable, so listing fails
+  try {
+    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: a.cookie, body: { submissionId: s.id, decision: "approve", proofLevel: "P1" } }));
+    assert.equal(res.status, 502);
+  } finally {
+    delete process.env.OPERATOR_PRIVATE_KEY;
+  }
+  assert.deepEqual((await json(await getDraft(s.id, a.cookie))).draft, DRAFT);
 });

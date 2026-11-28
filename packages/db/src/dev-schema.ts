@@ -310,4 +310,12 @@ CREATE TABLE IF NOT EXISTS "media" (
 );
 CREATE INDEX IF NOT EXISTS "media_submission_idx" ON "media" USING btree ("submission_id");
 CREATE INDEX IF NOT EXISTS "media_holding_idx" ON "media" USING btree ("holding_id");
+CREATE TABLE IF NOT EXISTS "review_drafts" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "submission_id" uuid NOT NULL REFERENCES "impact_submissions"("id"),
+  "validator_id" uuid NOT NULL REFERENCES "users"("id"),
+  "content" jsonb NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "review_drafts_submission_validator_idx" ON "review_drafts" USING btree ("submission_id","validator_id");
 `;
