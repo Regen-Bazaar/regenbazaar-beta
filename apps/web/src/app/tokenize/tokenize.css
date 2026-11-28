@@ -279,7 +279,7 @@
   border-top: 1px solid var(--rb-line);
   color: var(--rb-muted);
 }
-.tk-lad .tk-rung:first-of-type {
+.tk-rung.first {
   border-top: 0;
 }
 .tk-rung > span:first-child {
@@ -331,7 +331,7 @@
   color: var(--rb-muted);
 }
 .tk-kv .v {
-  max-width: 22ch;
+  max-width: 64%;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: right;
@@ -463,9 +463,16 @@
   white-space: nowrap;
 }
 .tk-sofar b {
-  overflow: hidden;
+  flex: none;
   font-weight: 600;
+}
+.tk-sofar .tk-label {
+  overflow: hidden;
   text-overflow: ellipsis;
+}
+.tk-sofar-emblem {
+  width: 28px;
+  border-radius: 8px;
 }
 .tk-sofar-room {
   height: 44px;
@@ -812,8 +819,7 @@ button.tk-photo {
 
 /* Headings inside the flow are labels: the text face, not the display face. */
 .tk-cap h2,
-.tk-side h3.field-label,
-.tk-side h2.text-title {
+.tk-side h3.field-label {
   font-family: var(--font-serif);
   letter-spacing: 0;
 }

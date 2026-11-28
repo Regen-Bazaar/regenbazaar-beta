@@ -26,7 +26,7 @@ function proofText(f: TokenizeForm, level: number): string {
     f.links.length ? `${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : "",
   ].filter(Boolean);
   if (parts.length === 0) return "no links yet";
-  return `${parts.join(", ")}, expected level ${level}`;
+  return `${parts.join(", ")}, level ${level} expected`;
 }
 
 /** "Your impact so far": the card a buyer will roughly see, built from what is typed so far. `full` adds place, proof and price. */
@@ -75,10 +75,10 @@ export function Summary({ f, d, full, seed }: { f: TokenizeForm; d: Derived; ful
           {(d.iv.frameworkTags.sdg.length > 0 || d.iv.frameworkTags.ebf.length > 0) && (
             <div className="tk-tags">
               {d.iv.frameworkTags.sdg.map((s) => (
-                <FrameworkTag key={s} kind="sdg" value={s} />
+                <FrameworkTag key={s} kind="sdg" value={s} link={false} />
               ))}
               {d.iv.frameworkTags.ebf.map((e) => (
-                <FrameworkTag key={e} kind="ebf" value={e} />
+                <FrameworkTag key={e} kind="ebf" value={e} link={false} />
               ))}
             </div>
           )}
