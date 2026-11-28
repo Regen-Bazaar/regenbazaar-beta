@@ -336,6 +336,37 @@ export const reviewNotes = pgTable(
   (t) => [index("review_notes_submission_idx").on(t.submissionId)],
 );
 
+// Photos from creators (next version, 2.2). One row per photo. A photo starts in a holding area, tied to the
+// number of a draft that only the creator's browser knows; on submit it is attached to the impact. The original
+// file is private (validators only); the public copy is smaller and carries no camera data, and is served only
+// after a validator approved the impact and while the photo is not hidden. Migration 0010 only adds this table.
+export const media = pgTable(
+  "media",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id").references(() => impactSubmissions.id), // null while in the holding area
+    holdingId: varchar("holding_id", { length: 64 }), // the draft's number; null once attached
+    originalFile: text("original_file").notNull(), // names we choose, never the uploaded name
+    publicFile: text("public_file").notNull(),
+    mime: varchar("mime", { length: 40 }).notNull(),
+    bytes: integer("bytes").notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    // Read from the file by code, kept privately as evidence.
+    takenAt: timestamp("taken_at", { withTimezone: true }),
+    lat: numeric("lat", { precision: 9, scale: 6 }),
+    lon: numeric("lon", { precision: 9, scale: 6 }),
+    device: text("device"),
+    isCover: boolean("is_cover").notNull().default(false),
+    position: integer("position").notNull().default(0),
+    consent: boolean("consent").notNull().default(false), // the creator confirmed they may publish the photos
+    hidden: boolean("hidden").notNull().default(false),
+    hiddenBy: text("hidden_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("media_submission_idx").on(t.submissionId), index("media_holding_idx").on(t.holdingId)],
+);
+
 // ---- Purchase record (gamification v1). Filled by the purchase record job from the chain; nothing here is
 // user input, and all three tables can be emptied and rebuilt from the chain. Migration 0009 only adds them.
 

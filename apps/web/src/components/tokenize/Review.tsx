@@ -21,8 +21,12 @@ export interface Derived {
 const short = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
 function proofText(f: TokenizeForm, level: number): string {
-  if (f.links.length === 0) return "no links yet";
-  return `${f.links.length} ${f.links.length === 1 ? "link" : "links"}, expected level ${level}`;
+  const parts = [
+    f.photos.length ? `${f.photos.length} ${f.photos.length === 1 ? "photo" : "photos"}` : "",
+    f.links.length ? `${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : "",
+  ].filter(Boolean);
+  if (parts.length === 0) return "no links yet";
+  return `${parts.join(", ")}, expected level ${level}`;
 }
 
 /** "Your impact so far": the card a buyer will roughly see, built from what is typed so far. `full` adds place, proof and price. */

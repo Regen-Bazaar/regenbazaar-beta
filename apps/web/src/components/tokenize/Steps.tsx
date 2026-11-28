@@ -21,6 +21,8 @@ import { Sheet } from "../ui/Sheet";
 import { DOMAIN_KEYS, DOMAIN_LABEL, fmt } from "../../lib/impact-view";
 import { CARBON_STANDARDS, MAX_LINKS, MAX_OTHER_ACTIONS, normalizeLink, num, type TokenizeForm } from "../../lib/tokenize/form";
 import { isGalleryLink, type LinkState } from "../../lib/tokenize/links";
+import { Photos } from "./Photos";
+import type { PhotoRef } from "../../lib/media-limits";
 import { DOMAIN_ICON, DecimalInput, Field, Hint, actionIcon, countryName, invalid } from "./parts";
 
 export interface StepProps {
@@ -630,7 +632,15 @@ export function StepProof({
   level,
   linkStates,
   onCheck,
-}: StepProps & { level: number; linkStates: (url: string) => LinkState | undefined; onCheck: (url: string) => void }) {
+  holding,
+  changePhotos,
+}: StepProps & {
+  level: number;
+  linkStates: (url: string) => LinkState | undefined;
+  onCheck: (url: string) => void;
+  holding: string;
+  changePhotos: (fn: (cur: PhotoRef[]) => PhotoRef[]) => void;
+}) {
   const [draft, setDraft] = useState("");
   const [addErr, setAddErr] = useState<string | undefined>();
   const add = () => {
@@ -643,8 +653,12 @@ export function StepProof({
   const linkErr = addErr ?? (f.links.length === 0 ? err("links") : undefined);
   return (
     <>
+      <h3 className="field-label" style={{ marginBottom: -8 }}>
+        Links and photos that show the work
+      </h3>
+      <Photos holding={holding} photos={f.photos} consent={f.consent} consentError={err("consent")} change={changePhotos} onConsent={(v) => set({ consent: v })} />
       <div className="tk-fld">
-        <span className="field-label">Links that show the work</span>
+        <span className="field-label">Links</span>
         {f.links.length > 0 && (
           <ul className="card tk-links">
             {f.links.map((url) => {
@@ -707,7 +721,7 @@ export function StepProof({
           </p>
         ) : (
           <Hint>
-            {f.links.length} of {MAX_LINKS} links. We save a dated copy and compare dates, numbers and place with your text. If a page needs a login, add a link to a
+            {f.links.length} of {MAX_LINKS} links. Photos and links to photo or video pages also go to the gallery. We save a dated copy and compare dates, numbers and place with your text. If a page needs a login, add a link to a
             screenshot.
           </Hint>
         )}

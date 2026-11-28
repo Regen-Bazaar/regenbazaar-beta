@@ -2,6 +2,7 @@
 // account yet, so the server has no way to know whose draft it is. Nothing here talks to the network.
 
 import { COST_CATEGORIES, type ExtractedActionV02 } from "@rb/impact-engine";
+import { PHOTO_LIMITS, type PhotoRef } from "../media-limits";
 import { EMPTY_FORM, LAST_STEP, MAX_DESCRIPTION, MAX_LINKS, MAX_OTHER_ACTIONS, MAX_TITLE, type TokenizeForm } from "./form";
 
 export const DRAFTS_KEY = "rb.tokenize.drafts.v1";
@@ -47,6 +48,14 @@ function action(raw: unknown): ExtractedActionV02 | null {
   return out;
 }
 
+function photo(raw: unknown): PhotoRef | null {
+  if (!raw || typeof raw !== "object") return null;
+  const p = raw as Record<string, unknown>;
+  if (typeof p.id !== "string" || !/^[0-9a-f-]{36}$/i.test(p.id)) return null;
+  const takenAt = typeof p.takenAt === "string" && !Number.isNaN(Date.parse(p.takenAt)) ? p.takenAt.slice(0, 30) : undefined;
+  return { id: p.id, name: str(p.name, 120), takenAt, hasPlace: p.hasPlace === true };
+}
+
 /** A stored form is data from disk, not trusted state: keep only the known fields, in their types and sizes. */
 export function sanitizeForm(raw: unknown): TokenizeForm | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -73,6 +82,8 @@ export function sanitizeForm(raw: unknown): TokenizeForm | null {
     periodStart: /^\d{4}-\d{2}-\d{2}$/.test(str(r.periodStart, 10)) ? str(r.periodStart, 10) : "",
     periodEnd: /^\d{4}-\d{2}-\d{2}$/.test(str(r.periodEnd, 10)) ? str(r.periodEnd, 10) : "",
     links,
+    photos: Array.isArray(r.photos) ? r.photos.map(photo).filter((p): p is PhotoRef => p !== null).slice(0, PHOTO_LIMITS.maxPhotos) : [],
+    consent: r.consent === true,
     registry: str(r.registry, 30),
     serial: str(r.serial, 100),
     currency: /^[A-Z]{3}$/.test(str(r.currency, 3)) ? str(r.currency, 3) : "",

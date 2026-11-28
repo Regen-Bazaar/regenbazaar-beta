@@ -8,6 +8,7 @@ import {
   type CostDeclaration,
   type ExtractedActionV02,
 } from "@rb/impact-engine";
+import { PHOTO_LIMITS, type PhotoRef } from "../media-limits";
 
 export const STEPS = ["What you did", "Check actions", "Where and when", "Proof", "What it took", "Review"] as const;
 export const LAST_STEP = STEPS.length - 1;
@@ -47,6 +48,8 @@ export interface TokenizeForm {
   periodEnd: string;
   // 4. proof
   links: string[];
+  photos: PhotoRef[]; // uploaded to the holding area of this draft; the first one is the cover
+  consent: boolean; // "I may publish these photos, and the people shown agreed."
   registry: string;
   serial: string;
   // 5. what it took
@@ -73,6 +76,8 @@ export const EMPTY_FORM: TokenizeForm = {
   periodStart: "",
   periodEnd: "",
   links: [],
+  photos: [],
+  consent: false,
   registry: "",
   serial: "",
   currency: "",
@@ -188,6 +193,9 @@ export function checkForm(f: TokenizeForm): Problem[] {
   if (f.links.length === 0) {
     add(3, "links", "Add at least one public link. One working public link is the minimum to be listed.", "Add a public link as proof");
   }
+  if (f.photos.length > 0 && !f.consent) {
+    add(3, "consent", "Tick this line to send the photos, or remove them.", "Confirm that you may publish the photos");
+  }
   if (CARBON_STANDARDS.includes(f.registry) && f.serial.trim() && !SERIAL.test(f.serial.trim())) {
     add(3, "serial", "Use letters, digits and . _ : / - only, up to 100 characters.", "Correct the registry serial number");
   }
@@ -243,16 +251,21 @@ export function registryOf(f: Pick<TokenizeForm, "registry" | "serial">): { stan
 }
 
 /**
- * Expected evidence level before a validator looks: one link that opens gives 1, two or more give 2. Links our
- * server could not open (`closed`) are not counted. The validator decides.
+ * Expected evidence level before a validator looks: one link that opens gives 1; two or more, or one link and a
+ * photo that carries both a date and a place, give 2. Links our server could not open (`closed`) are not counted.
+ * The validator decides.
  */
-export function expectedLevel(f: Pick<TokenizeForm, "links">, closed: ReadonlySet<string> = new Set()): 0 | 1 | 2 {
+export function expectedLevel(f: Pick<TokenizeForm, "links" | "photos">, closed: ReadonlySet<string> = new Set()): 0 | 1 | 2 {
   const n = f.links.filter((l) => !closed.has(l)).length;
-  return n >= 2 ? 2 : n === 1 ? 1 : 0;
+  const datedAndPlaced = f.photos.some((p) => p.takenAt && p.hasPlace);
+  return n >= 2 || (n === 1 && datedAndPlaced) ? 2 : n === 1 ? 1 : 0;
 }
 
-/** The body of POST /api/submissions. The endpoint and its fields are unchanged. */
-export function toSubmitBody(f: TokenizeForm): Record<string, unknown> {
+/**
+ * The body of POST /api/submissions. `holding` is the draft's own number: it names the photos waiting in the
+ * holding area, in the creator's order, the first one as the cover.
+ */
+export function toSubmitBody(f: TokenizeForm, holding?: string): Record<string, unknown> {
   const la = num(f.lat);
   const lo = num(f.lon);
   return {
@@ -273,5 +286,9 @@ export function toSubmitBody(f: TokenizeForm): Record<string, unknown> {
       periodEnd: f.periodEnd || undefined,
     },
     cost: buildCost(f) ?? undefined,
+    photos:
+      holding && f.photos.length > 0
+        ? { holding, ids: f.photos.slice(0, PHOTO_LIMITS.maxPhotos).map((p) => p.id), cover: f.photos[0].id, consent: f.consent }
+        : undefined,
   };
 }
