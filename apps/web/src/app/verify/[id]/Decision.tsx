@@ -26,6 +26,7 @@ const TICK_TEXT: Record<DraftTick, string> = {
 export const EDITION_LINE = "Level 1: 25 editions on sale. Level 2 or higher: all 100.";
 
 export function Decision({
+  loaded,
   v02,
   draft,
   onDraft,
@@ -41,6 +42,7 @@ export function Decision({
   notes,
   others,
 }: {
+  loaded: boolean;
   v02: boolean;
   draft: DraftContent;
   onDraft: (d: DraftContent) => void;
@@ -68,7 +70,7 @@ export function Decision({
     </li>
   );
   return (
-    <section id="decision" className="vf-sec vf-decision" aria-labelledby="decision-h">
+    <section id="decision" className="vf-sec vf-decision" aria-labelledby="decision-h" aria-busy={!loaded}>
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="decision-h">Your decision</h2>
         <span className={`text-sm ${saveError ? "text-danger" : "text-subtle"}`} role="status">
@@ -90,6 +92,7 @@ export function Decision({
         </p>
       )}
 
+      <fieldset disabled={!loaded} className="contents">
       {v02 && (
         <div className="card flex flex-col gap-2 p-4">
           <div className="text-sm text-subtle">Counted for you</div>
@@ -218,6 +221,7 @@ export function Decision({
           {busy === "reject" ? "Sending…" : "Reject"}
         </button>
       </div>
+      </fieldset>
       <p className="hint !mt-0">
         <Icon name="alert" />
         <span>Asking for proof and rejecting need a reason for the creator. The creator is not notified by itself: the reason shows on the public page.</span>

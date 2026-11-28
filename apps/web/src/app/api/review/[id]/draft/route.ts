@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, lt, ne } from "drizzle-orm";
+import { and, desc, eq, lt, ne, sql } from "drizzle-orm";
 import { impactSubmissions, reviewDrafts, users, verifications } from "@rb/db/schema";
 import { getDb } from "../../../../../lib/db";
 import { requireActor, type Actor } from "../../../../../lib/validator-auth";
@@ -86,11 +86,11 @@ export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }
     await db.delete(reviewDrafts).where(mineWhere);
     return json({ ok: true, savedAt: null });
   }
-  const now = new Date();
+  // The database clock, the same one that stamps decisions, so "older than the last request" compares like with like.
   const [row] = await db
     .insert(reviewDrafts)
-    .values({ submissionId: g.id, validatorId: g.actor.userId, content: p.draft, updatedAt: now })
-    .onConflictDoUpdate({ target: [reviewDrafts.submissionId, reviewDrafts.validatorId], set: { content: p.draft, updatedAt: now } })
+    .values({ submissionId: g.id, validatorId: g.actor.userId, content: p.draft, updatedAt: sql`now()` })
+    .onConflictDoUpdate({ target: [reviewDrafts.submissionId, reviewDrafts.validatorId], set: { content: p.draft, updatedAt: sql`now()` } })
     .returning({ updatedAt: reviewDrafts.updatedAt });
   return json({ ok: true, savedAt: row.updatedAt });
 }

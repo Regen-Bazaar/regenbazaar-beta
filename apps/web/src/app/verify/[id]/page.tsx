@@ -89,6 +89,9 @@ export default function ImpactPage() {
   const [photoCount, setPhotoCount] = useState<number | null>(null);
   const opened = useRef(false);
   const draftReady = useRef(false);
+  const deciding = useRef(false);
+  const draftRef = useRef<DraftContent>(EMPTY_DRAFT);
+  const [draftLoaded, setDraftLoaded] = useState(false);
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const load = useCallback(async (): Promise<Workspace | null> => {
@@ -117,11 +120,20 @@ export default function ImpactPage() {
       if (d?.ok) {
         const b = (await d.json()) as { draft: unknown; savedAt: string | null; others: { by: string; savedAt: string }[] };
         const p = b.draft ? parseDraft(b.draft) : null;
-        if (p?.ok) setDraft(p.draft);
+        if (p?.ok) {
+          draftRef.current = p.draft;
+          setDraft(p.draft);
+        }
         setSavedAt(b.savedAt);
         setOthers(b.others ?? []);
+        draftReady.current = true;
+      } else if (d?.status === 409) {
+        setSaveError("Drafts need a personal sign-in: nothing is kept if you leave");
+      } else {
+        // Saving now could overwrite a draft that could not be read; the page works without it.
+        setSaveError("The draft could not be read; changes are not saved until you reload");
       }
-      draftReady.current = true;
+      setDraftLoaded(true);
       const pr = await fetch("/api/partners", { headers: sharedHeaders() }).catch(() => null);
       if (pr?.ok) setPartners(((await pr.json()) as PartnerOption[]).filter((p) => p.active));
     })();
@@ -147,17 +159,19 @@ export default function ImpactPage() {
   // The draft is saved on our server a moment after each change ("Draft saved 14:02").
   const saveDraft = useCallback(
     async (d: DraftContent) => {
+      if (deciding.current || !draftReady.current) return;
       const res = await fetch(`/api/review/${id}/draft`, { method: "PUT", headers: { "content-type": "application/json", ...sharedHeaders() }, body: JSON.stringify(d) }).catch(() => null);
       if (!res) return setSaveError("Draft not saved: no connection");
       const b = (await res.json().catch(() => ({}))) as { savedAt?: string | null; error?: string };
       if (res.ok) {
         setSaveError("");
         setSavedAt(b.savedAt ?? null);
-      } else if (res.status !== 409) setSaveError(`Draft not saved: ${b.error ?? "error"}`);
+      } else setSaveError(`Draft not saved: ${b.error ?? "error"}`);
     },
     [id],
   );
   const onDraft = (d: DraftContent) => {
+    draftRef.current = d;
     setDraft(d);
     setError("");
     if (!draftReady.current) return;
@@ -168,25 +182,28 @@ export default function ImpactPage() {
   const onChoice = (c: ReviewChoice) => onDraft({ ...draft, level: c.proofLevel as DraftContent["level"], esm: c.esm as DraftContent["esm"] });
 
   async function decide(decision: "approve" | "reject" | "request_info") {
-    if ((decision === "reject" || decision === "request_info") && draft.reason.trim().length < MIN_REASON) {
+    if ((decision === "reject" || decision === "request_info") && draftRef.current.reason.trim().length < MIN_REASON) {
       setError("Write the public reason first: the creator and buyers will read it.");
       return;
     }
-    if (decision === "approve" && v02 && !draft.level && !s?.proofLevel) {
+    if (decision === "approve" && v02 && !draftRef.current.level && !s?.proofLevel) {
       setError("Choose a level first. Level 1 is the lowest that can be listed.");
       return;
     }
     if (saveTimer.current) clearTimeout(saveTimer.current);
     setBusy(decision);
     setError("");
-    // The draft is saved first, so a decision that fails to list keeps exactly what was chosen.
-    if (draftReady.current) await saveDraft(draft);
+    // The draft is saved first, so a decision that fails to list keeps exactly what was chosen; then no more saves
+    // until the decision is answered.
+    await saveDraft(draftRef.current);
+    deciding.current = true;
     // Someone may have decided while this page was open: read again before sending.
     const fresh = await load();
     if (fresh && fresh.submission.status !== "pending_verification") {
       const last = fresh.decisions.at(-1);
       setResult({ kind: "taken", by: last?.by ?? null, decision: last?.decision ?? fresh.submission.status, at: last?.at ?? new Date().toISOString() });
       setBusy("");
+      deciding.current = false;
       return;
     }
     const res = await fetch("/api/verifications", {
@@ -195,11 +212,11 @@ export default function ImpactPage() {
       body: JSON.stringify({
         submissionId: id,
         decision,
-        note: draft.reason.trim() || undefined,
-        proofLevel: draft.level || undefined,
-        esm: draft.esm ? Number(draft.esm) : undefined,
-        partnerId: decision === "approve" && draft.partnerId ? draft.partnerId : undefined,
-        internalNote: draft.note.trim() || undefined,
+        note: draftRef.current.reason.trim() || undefined,
+        proofLevel: draftRef.current.level || undefined,
+        esm: draftRef.current.esm ? Number(draftRef.current.esm) : undefined,
+        partnerId: decision === "approve" && draftRef.current.partnerId ? draftRef.current.partnerId : undefined,
+        internalNote: draftRef.current.note.trim() || undefined,
       }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
@@ -211,24 +228,27 @@ export default function ImpactPage() {
         const l = body.listings?.[0] ?? {};
         setResult({ kind: "approve", tokenId: l.tokenId, attestTx: l.attestTx, existing: l.existing });
       } else setResult({ kind: decision });
+      if (saveTimer.current) clearTimeout(saveTimer.current);
       await fetch(`/api/review/${id}/draft`, { method: "DELETE", headers: sharedHeaders() }).catch(() => {});
-      draftReady.current = false;
+      draftRef.current = EMPTY_DRAFT;
       setDraft(EMPTY_DRAFT);
       setSavedAt(null);
-      if (decision === "request_info") draftReady.current = true;
     }
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    deciding.current = false;
     setBusy("");
     await load();
   }
 
   async function addNote() {
-    if (!draft.note.trim()) return;
+    const text = draftRef.current.note.trim();
+    if (!text) return;
     setBusy("note");
     setError("");
-    const res = await fetch(`/api/review/${id}/notes`, { method: "POST", headers: { "content-type": "application/json", ...sharedHeaders() }, body: JSON.stringify({ body: draft.note.trim() }) }).catch(() => null);
+    const res = await fetch(`/api/review/${id}/notes`, { method: "POST", headers: { "content-type": "application/json", ...sharedHeaders() }, body: JSON.stringify({ body: text }) }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok) setError(body.error ?? "The note was not saved.");
-    else onDraft({ ...draft, note: "" });
+    else if (draftRef.current.note.trim() === text) onDraft({ ...draftRef.current, note: "" });
     setBusy("");
     await load();
   }
@@ -495,7 +515,7 @@ export default function ImpactPage() {
                   <div className="note note-bad">
                     <Icon name="alert" />
                     <div>
-                      <b>Not listed. Your decision is saved as a draft</b>
+                      <b>{draftReady.current ? "Not listed. Your decision is saved as a draft" : "Not listed"}</b>
                       The network did not accept the record. The creator sees no change yet. If it fails again, send the details below to an admin.
                     </div>
                   </div>
@@ -515,6 +535,7 @@ export default function ImpactPage() {
 
               {waiting && result?.kind !== "taken" && result?.kind !== "approve" && result?.kind !== "reject" && (
                 <Decision
+                  loaded={draftLoaded}
                   v02={v02}
                   draft={draft}
                   onDraft={onDraft}

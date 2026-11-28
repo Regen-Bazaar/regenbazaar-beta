@@ -237,7 +237,7 @@ test("photo marks: date in the period and distance from the pin", () => {
 test("review page: the edition line, the decision fields unchanged, no AI reading block", () => {
   const page = src("app/verify/[id]/page.tsx") + src("app/verify/[id]/Decision.tsx");
   assert.ok(page.includes("Level 1: 25 editions on sale. Level 2 or higher: all 100."));
-  for (const f of ["submissionId: id", "decision,", "note: draft.reason", "proofLevel: draft.level", "esm: draft.esm", "partnerId: decision === \"approve\"", "internalNote"]) assert.ok(page.includes(f), f);
+  for (const f of ["submissionId: id", "decision,", "note: draftRef.current.reason", "proofLevel: draftRef.current.level", "esm: draftRef.current.esm", "partnerId: decision === \"approve\"", "internalNote"]) assert.ok(page.includes(f), f);
   assert.match(page, /fetch\("\/api\/verifications"/);
   assert.doesNotMatch(page, /AI reading|recommends level|"Right"|"Wrong"|>\s*Right\s*<|>\s*Wrong\s*</);
 });
