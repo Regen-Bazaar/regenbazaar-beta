@@ -198,7 +198,7 @@ const B = (id: string, family: BadgeFamily, name: string, rule: string, icon: st
 
 export const BUYER_BADGES = [
   B("first_impact", "buyer", "First impact", "Your first purchase", "store"),
-  B("first_retire", "buyer", "First retire", "Your first edition retired in your name", "retire"),
+  B("first_retire", "buyer", "First retire", "Your first edition retired in your name", "seal"),
   B("collector_5", "buyer", "Collector 5", "Editions of 5 different tRWI", "grid"),
   B("collector_25", "buyer", "Collector 25", "Editions of 25 different tRWI", "grid"),
   B("three_areas", "buyer", "Three areas", "Level 1 or higher in 3 impact areas", "globe"),
