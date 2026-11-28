@@ -1,0 +1,286 @@
+"use client";
+
+import { actionLabel, type CostInUsd, type ExtractedActionV02, type IVResultV02, type ImpactDomain, type PriceResultV02 } from "@rb/impact-engine";
+import { Icon } from "../ui/Icon";
+import { FrameworkTag } from "../FrameworkTag";
+import { ErrorNote } from "../ErrorNote";
+import { DOMAIN_LABEL, fmt } from "../../lib/impact-view";
+import { STEPS, fixList, type Problem, type TokenizeForm } from "../../lib/tokenize/form";
+import { DOMAIN_ICON, Kv, actionIcon, actionNoun, countryName, periodText } from "./parts";
+
+export interface Derived {
+  scored: ExtractedActionV02[];
+  iv: IVResultV02;
+  costUsd: CostInUsd | null;
+  price: PriceResultV02 | null;
+  level: number;
+}
+
+const short = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
+
+function proofText(f: TokenizeForm, level: number): string {
+  if (f.links.length === 0) return "no links yet";
+  return `${f.links.length} ${f.links.length === 1 ? "link" : "links"}, expected level ${level}`;
+}
+
+/** "Your impact so far": the card a buyer will roughly see, built from what is typed so far. `full` adds place, proof and price. */
+export function Summary({ f, d, full }: { f: TokenizeForm; d: Derived; full: boolean }) {
+  const area = (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "";
+  const has = d.scored.length > 0;
+  const tiles = [...d.scored].sort((a, b) => b.quantity - a.quantity).slice(0, 3);
+  const place = countryName(f.country);
+  const period = periodText(f.periodStart, f.periodEnd);
+  return (
+    <div className="card tk-prev">
+      <div className="tk-prev-top">
+        <span className={`tk-area ${has ? "" : "off"}`}>
+          <Icon name={area ? DOMAIN_ICON[area] : "sprout"} title={area ? DOMAIN_LABEL[area] : undefined} />
+        </span>
+        <div>
+          <h3>{f.title.trim() || "Your impact"}</h3>
+          {!has ? (
+            <span className="tk-label">no actions yet, so no Impact Value and no price estimate</span>
+          ) : full && place ? (
+            <span className="tk-place">
+              <Icon name="pin" />
+              {place}
+            </span>
+          ) : (
+            <span className="tk-label">{full ? "no country chosen" : "place and proof come in the next steps"}</span>
+          )}
+        </div>
+      </div>
+      {has && (
+        <>
+          <div className="tk-tiles">
+            {tiles.map((a, i) => (
+              <div key={`${a.actionType}-${i}`} className="tk-tile">
+                <Icon name={actionIcon(a.actionType)} />
+                <span className="num">{fmt(a.quantity)}</span>
+                <span className="tk-label">{actionNoun(a.actionType, a.unit)}</span>
+              </div>
+            ))}
+          </div>
+          {(d.iv.frameworkTags.sdg.length > 0 || d.iv.frameworkTags.ebf.length > 0) && (
+            <div className="tk-tags">
+              {d.iv.frameworkTags.sdg.map((s) => (
+                <FrameworkTag key={s} kind="sdg" value={s} />
+              ))}
+              {d.iv.frameworkTags.ebf.map((e) => (
+                <FrameworkTag key={e} kind="ebf" value={e} />
+              ))}
+            </div>
+          )}
+          <div>
+            {full && period && <Kv icon="calendar" label="Period" value={period} />}
+            {full && <Kv icon="camera" label="Proof" value={proofText(f, d.level)} />}
+            {full && d.costUsd && <Kv icon="clock" label="What it took" value={`≈ $${fmt(d.costUsd.totalUsd, 0)}`} />}
+            <Kv icon="seal" label="Impact Value, our index" value={fmt(d.iv.impactValue)} />
+            {full && (
+              <Kv
+                icon="wallet"
+                label="Price estimate, all 100 editions"
+                sub="final after a validator sets the level"
+                value={d.price ? `≈ $${fmt(d.price.totalUsd, 2)}` : "after the first link"}
+              />
+            )}
+          </div>
+        </>
+      )}
+      <a href="/methodology" className="textlink self-start">
+        <Icon name="ruler" />
+        How impact is scored
+      </a>
+    </div>
+  );
+}
+
+/** Each action with the points it adds, and why a line adds nothing. */
+export function HowCounted({ d }: { d: Derived }) {
+  if (d.iv.breakdown.length === 0) return null;
+  const zeroReason = (actionType: string): string | undefined => {
+    const fl = d.iv.flags.find((x) => x.actionType === actionType && ["registry_required", "out_of_scope", "unit_mismatch", "needs_area"].includes(x.code));
+    if (!fl) return undefined;
+    if (fl.code === "registry_required") return "kept as evidence: its carbon is counted in the registry you named";
+    if (fl.code === "out_of_scope") return "kept aside in this version";
+    if (fl.code === "unit_mismatch") return "the unit cannot be counted";
+    return "no planted area, so its carbon is not counted";
+  };
+  return (
+    <section className="tk-fld" aria-labelledby="counted-h">
+      <h3 id="counted-h" className="field-label">
+        How your actions are counted
+      </h3>
+      <div className="card tk-links">
+        {d.iv.breakdown.map((b) => (
+          <Kv
+            key={b.actionType}
+            icon={actionIcon(b.actionType)}
+            label={`${actionLabel(b.actionType)}, ${fmt(b.quantity, 2)} ${b.inputUnit}`}
+            sub={(b.raw === 0 && zeroReason(b.actionType)) || `${fmt(b.units, 2)} ${b.scoredUnit} × ${fmt(b.aw, 3)}${b.sm !== 1 ? ` × ${fmt(b.sm, 2)}` : ""}${b.esm !== 1 ? ` × ${fmt(b.esm, 2)}` : ""}${b.s !== 1 ? ` × ${fmt(b.s, 2)}` : ""}`}
+            value={fmt(b.raw, 2)}
+          />
+        ))}
+        {d.iv.domainScores.length > 1 &&
+          d.iv.domainScores.map((s) => <Kv key={s.domain} icon={DOMAIN_ICON[s.domain]} label={`${DOMAIN_LABEL[s.domain]} in total`} value={fmt(s.score, 2)} />)}
+        <Kv icon="seal" label="Impact Value, our index" value={fmt(d.iv.impactValue)} />
+      </div>
+    </section>
+  );
+}
+
+const STEP_ICONS = ["text", "list", "pin", "camera", "wallet"] as const;
+
+export function ReviewStep({
+  f,
+  d,
+  problems,
+  goTo,
+  networkName,
+  sending,
+  sendError,
+}: {
+  f: TokenizeForm;
+  d: Derived;
+  problems: Problem[];
+  goTo: (step: number) => void;
+  networkName: string;
+  sending: boolean;
+  sendError: string | null;
+}) {
+  const fixes = fixList(problems);
+  return (
+    <>
+      {sendError && (
+        <div className="note note-bad" role="alert">
+          <Icon name="alert" />
+          <div>
+            <b>Not sent. Nothing is lost</b>
+            Everything you entered is still on this page. Try again in a moment.
+            <ErrorNote text={sendError} className="mt-1 text-label" />
+          </div>
+        </div>
+      )}
+      {fixes.length > 0 && (
+        <div className="note note-bad" style={{ gridTemplateColumns: "minmax(0, 1fr)" }} role="alert">
+          <div>
+            <b>
+              {fixes.length} {fixes.length === 1 ? "thing" : "things"} to fix before sending
+            </b>
+            <div className="mt-1.5">
+              {fixes.map((x) => (
+                <button key={`${x.step}-${x.fix}`} type="button" className="tk-fixrow" onClick={() => goTo(x.step)}>
+                  <Icon name="alert" />
+                  <span>
+                    {x.fix}, step {x.step + 1}
+                  </span>
+                  <Icon name="chev" />
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+      <Summary f={f} d={d} full />
+      <HowCounted d={d} />
+      <div className="card tk-links">
+        <Kv
+          icon="users"
+          label="Who gets paid"
+          value={f.orgName.trim() || f.payoutWallet ? `${f.orgName.trim() || "no name"}, ${f.payoutWallet ? short(f.payoutWallet) : "no wallet"}` : "not given"}
+        />
+      </div>
+      <div className="tk-fld">
+        <span className="tk-label mb-2" id="change-label">
+          Change a step
+        </span>
+        <div className="chips flex-wrap" role="group" aria-labelledby="change-label">
+          {STEP_ICONS.map((icon, i) => (
+            <button key={icon} type="button" className="chip" onClick={() => goTo(i)} disabled={sending}>
+              <Icon name={icon} />
+              {STEPS[i]}
+              <Icon name="edit" />
+            </button>
+          ))}
+        </div>
+      </div>
+      <p className="hint">
+        <Icon name="globe" />
+        <span>Listed on {networkName} only. One impact is never listed on two networks. To choose another network, use the network button at the top before sending.</span>
+      </p>
+      {sending && (
+        <p className="tk-wait" role="status">
+          <Icon name="spin" />
+          Sending to the validators. Keep this page open for a few seconds.
+        </p>
+      )}
+    </>
+  );
+}
+
+export function WhatNext() {
+  return (
+    <div className="card tk-box">
+      <span className="tk-label">What happens next</span>
+      <div className="tk-tline">
+        <span>Automatic checks of dates, numbers and place</span>
+        <span>A validator checks the proof and sets its level</span>
+        <span>Listed for sale: 100 editions</span>
+        <span>Each sale pays your wallet at once</span>
+      </div>
+    </div>
+  );
+}
+
+const STAGES = ["Sent", "Checked", "Verified", "On sale", "Sold out"];
+
+export function Sent({ id, title, area, onAnother }: { id: string; title: string; area: ImpactDomain | ""; onAnother: () => void }) {
+  const today = new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return (
+    <main className="page-wrap py-8 md:py-12">
+      <h1 className="text-[clamp(1.625rem,4vw,3rem)]" tabIndex={-1} id="sent-h">
+        Sent for verification
+      </h1>
+      <div className="tk-cols">
+        <div className="tk-side">
+          <div className="card tk-prev" role="status">
+            <div className="tk-prev-top">
+              <span className="tk-area">
+                <Icon name={area ? DOMAIN_ICON[area] : "sprout"} />
+              </span>
+              <div>
+                <h3>{title}</h3>
+                <span className="tk-place">
+                  <Icon name="calendar" />
+                  sent {today}
+                </span>
+              </div>
+            </div>
+            <div className="tk-track" role="img" aria-label="Stage 1 of 5: sent">
+              {STAGES.map((s, i) => (
+                <div key={s} className={i === 0 ? "now" : ""}>
+                  <i />
+                  {s}
+                </div>
+              ))}
+            </div>
+            <p className="text-meta text-muted">A validator checks your proof next. The impact is not listed for sale until then. Keep the link to the impact page to see the result.</p>
+          </div>
+          <div className="tk-rowbtns">
+            <a href={`/submission/${id}`} className="btn btn-primary">
+              <Icon name="doc" />
+              Open the impact page
+            </a>
+            <button type="button" className="btn btn-secondary" onClick={onAnother}>
+              <Icon name="plus" />
+              Tokenize another impact
+            </button>
+          </div>
+        </div>
+        <aside className="tk-side tk-aside">
+          <WhatNext />
+        </aside>
+      </div>
+    </main>
+  );
+}

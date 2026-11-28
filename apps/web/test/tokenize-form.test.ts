@@ -1,0 +1,67 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { parseCost, parseContextV02, parseLocation, parseProofLinks, parseRegistry } from "@rb/pipeline";
+import { EMPTY_FORM, checkForm, exampleForm, expectedLevel, fixList, normalizeLink, toSubmitBody } from "../src/lib/tokenize/form.ts";
+
+const WALLET = "0x00000000000000000000000000000000000000Aa";
+
+test("the example with a wallet has nothing to fix, and its body passes the server's own parsers", () => {
+  const f = exampleForm(WALLET);
+  assert.deepEqual(checkForm(f), []);
+  const body = toSubmitBody(f) as Record<string, unknown>;
+  assert.equal(parseProofLinks(body.proofLinks).ok, true);
+  assert.equal(parseLocation(body.location).ok, true);
+  assert.equal(parseRegistry(body.registry).ok, true);
+  assert.equal(parseContextV02(body.context).ok, true);
+  assert.equal(parseCost(body.cost).ok, true);
+  assert.equal(Array.isArray(body.actions) && (body.actions as unknown[]).length, 3);
+  assert.equal(body.payoutWallet, WALLET);
+});
+
+test("the example without a connected wallet asks for one and invents none", () => {
+  const f = exampleForm();
+  assert.equal(f.payoutWallet, "");
+  assert.deepEqual(fixList(checkForm(f)), [{ step: 0, fix: "Add a payout wallet" }]);
+});
+
+test("an empty form lists the text, title, creator, wallet and a link", () => {
+  const fixes = fixList(checkForm(EMPTY_FORM)).map((x) => x.fix);
+  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Add a payout wallet", "Add a public link as proof"]);
+});
+
+test("field checks: text without numbers, wallet, dates, coordinates, costs without currency", () => {
+  const f = { ...exampleForm(WALLET), description: "We cleaned the beach.", actions: [], actionsFromText: "" };
+  assert.match(checkForm(f)[0].text, /Add numbers/);
+  assert.match(checkForm({ ...exampleForm("0x7a3f c21e") })[0].text, /not a wallet address/);
+  assert.equal(checkForm({ ...exampleForm(WALLET), periodEnd: "2026-02-01" })[0].text, "The end is before the start.");
+  assert.equal(checkForm({ ...exampleForm(WALLET), lat: "95" })[0].field, "lat");
+  assert.equal(checkForm({ ...exampleForm(WALLET), lon: "" })[0].field, "lon");
+  assert.equal(checkForm({ ...exampleForm(WALLET), currency: "" })[0].fix, "Choose a currency");
+  assert.equal(checkForm({ ...exampleForm(WALLET), hours: "-3" })[0].field, "hours");
+  assert.equal(checkForm({ ...exampleForm(WALLET), registry: "verra", serial: "bad serial!" })[0].field, "serial");
+});
+
+test("a changed text sends no stale action list", () => {
+  const f = { ...exampleForm(WALLET), description: "We planted 10 trees." };
+  assert.equal((toSubmitBody(f) as Record<string, unknown>).actions, undefined);
+});
+
+test("links: https only, no credentials, no duplicates, at most 10; hostile input is refused", () => {
+  assert.deepEqual(normalizeLink(" facebook.com/greencoast "), { ok: true, url: "https://facebook.com/greencoast" });
+  assert.equal(normalizeLink("haadyao cleanup post").ok, false);
+  assert.equal(normalizeLink("http://example.org/a").ok, false);
+  assert.equal(normalizeLink("javascript:alert(1)").ok, false);
+  assert.equal(normalizeLink("https://user:pw@example.org/").ok, false);
+  assert.equal(normalizeLink("https://localhost/").ok, false);
+  assert.equal(normalizeLink("https://example.org/it's?q=\"x\"\\y").ok, true);
+  assert.equal(normalizeLink("https://example.org/a", ["https://example.org/a"]).ok, false);
+  const ten = Array.from({ length: 10 }, (_, i) => `https://example.org/${i}`);
+  assert.equal(normalizeLink("https://example.org/new", ten).ok, false);
+  for (const l of ["https://facebook.com/greencoast", "https://example.org/it's?q=%22x%22"]) assert.equal(parseProofLinks([l]).ok, true);
+});
+
+test("expected level: none, one link, two links", () => {
+  assert.equal(expectedLevel(EMPTY_FORM), 0);
+  assert.equal(expectedLevel({ ...EMPTY_FORM, links: ["https://a.org/"] }), 1);
+  assert.equal(expectedLevel(exampleForm()), 2);
+});
