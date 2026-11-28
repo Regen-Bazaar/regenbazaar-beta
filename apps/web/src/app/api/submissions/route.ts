@@ -22,6 +22,7 @@ import { findDuplicates } from "../../../lib/duplicates";
 import { currentNetwork } from "../../../lib/network-server";
 import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
+import { publicLocation } from "../../../lib/place";
 
 export const runtime = "nodejs";
 
@@ -70,7 +71,8 @@ export async function GET(req: Request) {
     )
     .orderBy(desc(impactSubmissions.createdAt))
     .limit(100);
-  if (!admin) return NextResponse.json(rows);
+  // Public callers get the place rounded to about one kilometre; exact coordinates stay with validators.
+  if (!admin) return NextResponse.json(rows.map((r) => ({ ...r, location: publicLocation(r.location) })));
   // Validators also get double-counting hints against everything already submitted, and who gets paid.
   const all = await db.select().from(impactSubmissions).orderBy(desc(impactSubmissions.createdAt)).limit(2000);
   const orgIds = [...new Set(rows.map((r) => r.orgId))];

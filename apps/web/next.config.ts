@@ -23,7 +23,10 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.reown.com",
-  `connect-src 'self' ${rpcOrigins.join(" ")} ${walletConnect}`,
+  // tiles.openfreemap.org: map style, tiles, fonts and icons of the place map (no key, no account).
+  `connect-src 'self' ${rpcOrigins.join(" ")} ${walletConnect} https://tiles.openfreemap.org`,
+  // The map draws in a worker served by this site (public/vendor).
+  "worker-src 'self'",
   // WalletConnect domain verification runs in an iframe
   "frame-src https://verify.walletconnect.org https://verify.walletconnect.com",
   "frame-ancestors 'self'",
