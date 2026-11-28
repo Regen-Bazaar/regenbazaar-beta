@@ -408,9 +408,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           symbol: unit.symbol,
           creator: d.org.name,
           creatorGets: `${((one * saleSplitBps(partner?.feeBps ?? 0).creator) / 10_000).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${unit.symbol}`,
-          facts: facts.slice(0, 3).map((f) => ({ icon: f.icon, num: fmtQty(f.quantity / max), noun: f.noun })),
+          facts: facts.filter((f) => f.quantity / max >= 1).slice(0, 3).map((f) => ({ icon: f.icon, num: fmtQty(f.quantity / max), noun: f.noun })),
         }
       : undefined;
+  // A share is shown in whole things only: "0.1 teachers" says nothing.
+  const shareFacts = max > 0 ? facts.filter((f) => f.quantity / max >= 1).slice(0, 2) : [];
   const scaled = (f: Fact) => `${fmtQty(f.quantity / max)} ${f.short.slice(f.num.length + 1)}`;
 
   const buy = listing && unit && (
@@ -470,11 +472,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           {leftNow === 1 && (
             <Note title="This is the last edition">After it the impact is sold out and stays on this page.</Note>
           )}
-          {facts.length > 0 && (
+          {shareFacts.length > 0 && (
             <div className="border-y border-line py-3">
               <span className="text-label text-subtle">One edition is {share.toLocaleString("en-US", { maximumFractionDigits: 2 })}% of this impact</span>
               <div className="facts mt-1.5">
-                {facts.slice(0, 2).map((f) => (
+                {shareFacts.map((f) => (
                   <span key={f.actionType} className="fact">
                     <Icon name={f.icon} />
                     {scaled(f)}

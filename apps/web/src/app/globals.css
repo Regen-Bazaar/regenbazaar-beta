@@ -1137,6 +1137,7 @@
   .sdgs > span,
   .sdgs > a {
     display: inline-flex;
+    min-height: 44px;
     align-items: center;
     gap: 6px;
     font-size: 0.875rem;
@@ -1398,8 +1399,9 @@
     color: var(--rb-subtle);
   }
   @media (max-width: 1023.98px) {
+    /* !important: the tab bar's own display comes from a utility class, which outranks this layer. */
     body:has(.buybar) .tabbar {
-      display: none;
+      display: none !important;
     }
     body:has(.buybar) main {
       padding-bottom: 28px;
@@ -1421,10 +1423,11 @@
     border-radius: var(--rb-r-ctl);
     background: #e7ecd7;
   }
+  /* Top left: the bottom edge belongs to the map data credit. */
   .placemap-cap {
     position: absolute;
     left: 8px;
-    bottom: 8px;
+    top: 8px;
     z-index: 2;
     display: inline-flex;
     max-width: calc(100% - 64px);
@@ -1441,24 +1444,6 @@
     width: 15px;
     height: 15px;
     color: var(--rb-primary);
-  }
-  /* The library's own controls, in our shape: 44px targets, our surface and text face. */
-  .placemap .maplibregl-map {
-    font-family: var(--font-serif);
-  }
-  .placemap .maplibregl-ctrl-group {
-    overflow: hidden;
-    border: 1px solid var(--rb-line-strong);
-    border-radius: 10px;
-    background: var(--rb-surface);
-    box-shadow: none;
-  }
-  .placemap .maplibregl-ctrl-group button {
-    width: 44px;
-    height: 44px;
-  }
-  .placemap .maplibregl-ctrl-attrib {
-    font-size: 0.75rem;
   }
 }
 
@@ -1498,4 +1483,37 @@
     width: 16px;
     height: 16px;
   }
+}
+
+/* The map library's own controls, in our shape: 44px targets, our surface and text face. Outside a layer on
+   purpose: the library's stylesheet is not layered, so a layered rule would lose to it. */
+.placemap .maplibregl-map {
+  font-family: var(--font-serif);
+}
+.placemap .maplibregl-ctrl-group {
+  overflow: hidden;
+  border: 1px solid var(--rb-line-strong);
+  border-radius: 10px;
+  background: var(--rb-surface);
+  box-shadow: none;
+}
+.placemap .maplibregl-ctrl-group button {
+  width: 44px;
+  height: 44px;
+}
+.placemap .maplibregl-ctrl-attrib {
+  font-size: 0.75rem;
+}
+.placemap .maplibregl-ctrl-attrib.maplibregl-compact {
+  min-height: 44px;
+  padding-right: 44px;
+  border-radius: 22px;
+}
+.placemap .maplibregl-ctrl-attrib-button {
+  width: 44px;
+  height: 44px;
+  background-position: center;
+}
+.placemap .maplibregl-ctrl-attrib-inner {
+  line-height: 40px;
 }
