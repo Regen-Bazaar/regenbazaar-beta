@@ -5,7 +5,7 @@ import { zeroAddress } from "viem";
 import { getDb } from "../../../../../lib/db";
 import { mintedOnChain, onchainEnabled, signVoucher, type ImpactVoucher } from "../../../../../lib/onchain";
 import { contractGenerationOf } from "../../../../../lib/revision4";
-import { editionLimit, editionLimitError, limitFactsFor } from "../../../../../lib/edition-limit";
+import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
 import {
   PLATFORM_FEE_BPS,
@@ -22,6 +22,7 @@ const DEADLINE_SECS = 3600;
 // GET /api/listings/<id>/voucher — return a freshly platform-signed EIP-712 voucher for a primary listing.
 // The buyer submits {voucher, signature} to RegenPrimarySale.redeem() to pay + lazily mint editions.
 // Revision 4: ?currency=<address> picks one of the network's stablecoins; the USD price is converted to it.
+// ?amount=<editions> (default 1) is what the buyer is about to redeem; it is checked against the edition limit.
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   if (!onchainEnabled()) return NextResponse.json({ error: "onchain not configured" }, { status: 503 });
   const { id } = await ctx.params;
@@ -36,6 +37,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: "this listing belongs to the previous contracts and is closed" }, { status: 409 });
   }
   if (l.withdrawnAt) return NextResponse.json({ error: "this impact was withdrawn" }, { status: 409 });
+
+  // How many editions the buyer is about to redeem (?amount=N, default 1). The voucher does not carry the
+  // amount (the contract takes it with the redeem call and bounds it by maxEditions and mintCap); the site
+  // refuses to sign for an amount that cannot be sold now.
+  const amount = purchaseAmount(new URL(req.url).searchParams.get("amount"), l.maxEditions);
+  if (amount === null) return NextResponse.json({ error: `choose from 1 to ${l.maxEditions} editions` }, { status: 422 });
 
   // Revision 4: the buyer's coin must be on this network's list (the contract allowlist holds the same coins).
   let coin: SaleCurrency | undefined;
@@ -61,7 +68,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       l.firstSaleAt = now;
     }
     const limit = editionLimit(await limitFactsFor(db, l.id, now));
-    const bad = editionLimitError(limit, minted, 1);
+    const bad = editionLimitError(limit, minted, amount);
     if (bad) return NextResponse.json({ error: bad, limit }, { status: 409 });
     mintCap = BigInt(limit.cap);
   }

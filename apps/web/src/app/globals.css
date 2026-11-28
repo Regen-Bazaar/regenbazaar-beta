@@ -1517,3 +1517,31 @@
 .placemap .maplibregl-ctrl-attrib-inner {
   line-height: 40px;
 }
+
+/* --- redesign phase 2: quantity of editions --- */
+@layer components {
+  .qty {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid var(--rb-line-strong);
+    border-radius: 999px;
+  }
+  .qty button {
+    display: grid;
+    width: 48px;
+    height: 48px;
+    place-items: center;
+    border-radius: 999px;
+    color: var(--rb-fg);
+  }
+  .qty button:disabled {
+    color: var(--rb-line-strong);
+    cursor: not-allowed;
+  }
+  .qty span {
+    min-width: 36px;
+    text-align: center;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+}

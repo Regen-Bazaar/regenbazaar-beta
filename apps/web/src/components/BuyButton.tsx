@@ -47,7 +47,8 @@ export interface BuySummary {
   symbol: string;
   creator: string;
   creatorGets: string; // "0.4419 tUSDG"
-  facts: { icon: IconName; num: string; noun: string }[]; // the share of one edition
+  facts: { icon: IconName; num: string; noun: string }[]; // the share of the editions being bought
+  editions?: number; // how many the texts speak of (default 1); price, creatorGets and facts are for all of them
 }
 
 type Step = "start" | "allow" | "buy" | "sent";
@@ -57,8 +58,11 @@ export function BuyButton({
   label = "Buy this impact",
   className = "mt-4",
   summary,
+  editions = 1,
 }: {
   listingId: string;
+  /** Editions bought in one purchase: a whole number from 1; the server and the contract bound it. */
+  editions?: number;
   label?: string;
   className?: string;
   summary?: BuySummary;
@@ -100,7 +104,11 @@ export function BuyButton({
     setOpen(true);
     try {
       if (chainId !== chain.id) await switchChainAsync({ chainId: chain.id });
-      const res = await fetch(`/api/listings/${listingId}/voucher${coin ? `?currency=${encodeURIComponent(coin)}` : ""}`);
+      // Whole editions only; anything else buys one.
+      const count = Number.isInteger(editions) && editions >= 1 ? editions : 1;
+      const query = new URLSearchParams({ amount: String(count) });
+      if (coin) query.set("currency", coin);
+      const res = await fetch(`/api/listings/${listingId}/voucher?${query}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "voucher unavailable");
       const { voucher, signature, version } = (await res.json()) as {
         voucher: VoucherJson;
@@ -124,7 +132,7 @@ export function BuyButton({
         deadline: BigInt(voucher.deadline),
       };
       const partner = { partner: voucher.partner, partnerFeeBps: BigInt(voucher.partnerFeeBps) };
-      const amount = 1n;
+      const amount = BigInt(count);
       const total = v.pricePerEdition * amount;
       if (v.currency !== NATIVE) {
         if (!address || !publicClient) throw new Error("wallet not ready");
@@ -244,11 +252,15 @@ export function BuyButton({
     );
   }
 
+  const n = summary.editions ?? 1;
+  const eds = `${n} ${n === 1 ? "edition" : "editions"}`;
   const what = (
     <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
       <Emblem seed={summary.id} domain={summary.domain} sdgs={summary.sdgs} />
       <div>
-        <b className="block font-semibold leading-tight">1 edition of {summary.name}</b>
+        <b className="block font-semibold leading-tight">
+          {eds} of {summary.name}
+        </b>
         <span className="text-label text-subtle">{summary.price}</span>
       </div>
     </div>
@@ -256,7 +268,7 @@ export function BuyButton({
   const sent = step === "sent";
   const title =
     state === "done"
-      ? "You own 1 edition"
+      ? `You own ${eds}`
       : state === "error"
         ? failedAfterSend
           ? "The purchase did not go through"
