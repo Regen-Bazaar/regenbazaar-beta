@@ -8,6 +8,7 @@ import { DEFAULT_NETWORK_KEY, enabledNetworks, getNetwork, listingPriceUnit } fr
 import { impactView } from "../../lib/impact-view";
 import { AREA_CHIP, AREA_ICON, countryCode, countryName, impactFacts, isArea, proofNumber } from "../../lib/impact-facts";
 import { SORTS, catalogueHref, effectiveSort, filterItems, sortItems, type CatFilter, type CatItem } from "../../lib/catalogue";
+import { IMPACT_AREAS, fmtPoints, pointsPerEdition } from "@rb/impact-engine";
 import { SDG_COLORS, SDG_SHORT, sdgInk, sdgNumber, sdgNumbers } from "../../lib/sdg";
 import { soldEditions, soldOf } from "../../lib/editions-sold";
 import { ListingCard, type ListingCardData } from "../../components/ListingCard";
@@ -88,6 +89,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
           iv: view.iv,
           v02: view.version === "v0.2",
           facts: impactFacts(r.ivResult),
+          gives: l && state === "sale" ? givesLine(r, l.maxEditions) : null,
           proof: proofNumber(view.proofLevel),
           price: price !== null && unit ? { amount: price.toLocaleString("en-US", { maximumFractionDigits: 4 }), symbol: unit.symbol } : null,
           state,
@@ -349,4 +351,11 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
       )}
     </main>
   );
+}
+
+/** "+0.24 Environment": points one edition gives in the impact's strongest area (areas are never added). */
+function givesLine(r: typeof impactSubmissions.$inferSelect, maxEditions: number): string | null {
+  const p = pointsPerEdition({ methodologyVersion: r.methodologyVersion, domain: r.domain, ivValue: Number(r.ivValue ?? 0) || 0, domainScores: r.domainScores, proofLevel: r.proofLevel, maxEditions, withdrawn: false, creatorWallets: [] });
+  const best = IMPACT_AREAS.filter((a) => p[a] > 0).sort((a, b) => p[b] - p[a])[0];
+  return best ? `+${fmtPoints(p[best])} ${AREA_CHIP[best]}` : null;
 }

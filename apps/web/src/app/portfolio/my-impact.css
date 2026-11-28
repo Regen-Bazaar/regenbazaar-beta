@@ -1,0 +1,422 @@
+/* "My impact" and "My impacts" (redesign phase 3). Parts used only by these screens; shared parts live in globals.css. */
+
+.mi-h1 {
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+}
+.mi-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  margin-top: 20px;
+}
+.mi-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 32px;
+  align-items: start;
+}
+.mi-left,
+.mi-right {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+}
+.mi-left {
+  max-width: 640px;
+}
+@media (min-width: 1024px) {
+  .mi-cols {
+    grid-template-columns: 400px minmax(0, 1fr);
+    gap: 48px;
+  }
+}
+.sec > h2 small {
+  margin-left: 8px;
+  font-family: var(--font-serif);
+  font-size: 1rem;
+  color: var(--rb-muted);
+}
+.mi-lead {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 16px;
+}
+.mi-lead .medal {
+  width: 72px;
+  height: 72px;
+}
+.mi-lead b,
+.mi-next-up b {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.mi-lead span,
+.mi-next-up span {
+  display: block;
+  color: var(--rb-muted);
+}
+.mi-rings {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.mi-ring {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 6px;
+  text-align: center;
+}
+.mi-ring .ring {
+  margin-bottom: 8px;
+}
+.mi-ring b {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.mi-ring span {
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  color: var(--rb-muted);
+}
+.mi-ring.off b {
+  color: var(--rb-muted);
+}
+.mi-hint {
+  display: grid;
+  grid-template-columns: 20px 1fr;
+  gap: 8px;
+  font-size: 0.9375rem;
+  color: var(--rb-muted);
+}
+.mi-hint .ic {
+  margin-top: 3px;
+}
+.mi-next-up {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+}
+.mi-next-up .medal {
+  width: 56px;
+  height: 56px;
+}
+.mi-next-up .bar {
+  margin-top: 8px;
+}
+.mi-coll {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+@media (min-width: 1024px) {
+  .mi-coll {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}
+.mi-piece {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  text-align: left;
+}
+.mi-piece .emblem {
+  width: 100%;
+  margin-bottom: 6px;
+}
+.mi-piece[aria-pressed="true"] .emblem {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.mi-piece b {
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mi-piece > span:not(.emblem):not(.badge) {
+  font-size: 0.9375rem;
+  color: var(--rb-muted);
+}
+.mi-piece .badge {
+  margin-top: 4px;
+}
+.mi-retired {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--rb-accent) !important;
+}
+.mi-add {
+  display: grid;
+  place-items: center;
+  border: 1.5px dashed var(--rb-line-strong);
+  background: none;
+  color: var(--rb-muted);
+}
+.mi-two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+@media (min-width: 1280px) {
+  .mi-two {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 40px;
+  }
+}
+.mi-open {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.mi-open-head {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  gap: 14px;
+  align-items: start;
+}
+.mi-open-title {
+  display: block;
+  font-size: 1.25rem;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mi-badges {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px 6px;
+}
+.mi-badge {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mi-badge .medal {
+  width: 56px;
+  height: 56px;
+}
+.mi-streak {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+}
+.mi-streak > span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.9375rem;
+  color: var(--rb-muted);
+}
+.mi-streak i {
+  display: block;
+  width: 100%;
+  height: 28px;
+  border-radius: 6px;
+  background: var(--rb-raised);
+}
+.mi-streak .on i {
+  background: var(--rb-primary);
+}
+.mi-streak .later i {
+  background: none;
+  border: 1px dashed var(--rb-line);
+}
+.mi-links .opt {
+  min-height: 64px;
+  align-items: center;
+  padding: 10px 12px;
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-r-card);
+  background: var(--rb-surface);
+}
+/* Lists: history and badges pages */
+.mi-list {
+  overflow: hidden;
+  border: 1px solid var(--rb-line);
+  border-radius: var(--rb-r-card);
+  background: var(--rb-surface);
+}
+.mi-list > li + li {
+  border-top: 1px solid var(--rb-line);
+}
+.mi-row {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  min-height: 72px;
+  padding: 12px 14px;
+}
+.mi-row b {
+  display: block;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mi-row .emblem {
+  width: 52px;
+}
+.mi-row .amt {
+  text-align: right;
+  white-space: nowrap;
+}
+.mi-row .amt b {
+  font-variant-numeric: tabular-nums;
+}
+.mi-badges-all {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px 6px;
+}
+@media (min-width: 768px) {
+  .mi-badges-all {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+.mi-badges-all .medal {
+  width: 64px;
+  height: 64px;
+}
+.mi-badges-all .mi-badge:target .medal,
+.mi-badges-all li:target .medal {
+  outline: 2px solid var(--rb-primary);
+  outline-offset: 3px;
+}
+/* Creator: impact cards with the status track */
+.mi-imp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.mi-imp .num {
+  font-size: 1.875rem;
+}
+.mi-track {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  text-align: center;
+  font-size: 0.875rem;
+  color: var(--rb-subtle);
+}
+.mi-track > li {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.mi-track > li + li::before {
+  content: "";
+  position: absolute;
+  top: 15px;
+  right: 50%;
+  width: 100%;
+  height: 3px;
+  background: var(--rb-raised);
+  z-index: 0;
+}
+.mi-track > li.done + li::before,
+.mi-track > li.done + li.now::before,
+.mi-track > li.done + li.warn::before,
+.mi-track > li.done + li.bad::before {
+  background: var(--rb-primary);
+}
+.mi-track .dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 2px solid var(--rb-line-strong);
+  border-radius: 50%;
+  background: var(--rb-surface);
+}
+.mi-track .done .dot {
+  border-color: var(--rb-primary);
+  background: var(--rb-primary);
+  color: var(--rb-on-primary, #fff);
+}
+.mi-track .now .dot {
+  border-color: var(--rb-accent);
+  background: var(--rb-accent-tint);
+}
+.mi-track .now .dot i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--rb-fg);
+}
+.mi-track .warn .dot {
+  border-color: var(--rb-accent);
+  background: var(--rb-accent);
+  color: #fff;
+}
+.mi-track .bad .dot {
+  border-color: var(--rb-danger);
+  background: var(--rb-danger);
+  color: #fff;
+}
+.mi-track .done,
+.mi-track .now,
+.mi-track .warn,
+.mi-track .bad {
+  color: var(--rb-fg);
+}
+.mi-draft {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 14px;
+}
+.mi-draft b {
+  display: block;
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.mi-facts {
+  padding: 4px 14px;
+}
+.mi-facts > li {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+}
+.mi-facts > li + li {
+  border-top: 1px solid var(--rb-line);
+}
+.mi-facts .ic {
+  margin-top: 2px;
+  color: var(--rb-muted);
+}
