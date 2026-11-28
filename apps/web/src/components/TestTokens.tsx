@@ -8,9 +8,11 @@ import { NO_WALLET_HINT } from "../lib/wallet";
 import { useNetwork } from "./NetworkProvider";
 import { useConnectWallet } from "./useConnectWallet";
 import { ErrorNote } from "./ErrorNote";
+import { Icon } from "./ui/Icon";
 
 /** Testnet stand-in token only: one banner that lets a demo buyer mint themselves enough to try a purchase. */
-export function TestTokens() {
+/** `link`: one text link under the buy button instead of the banner. */
+export function TestTokens({ link = false }: { link?: boolean } = {}) {
   const net = useNetwork();
   const chain = net.chain;
   const SALE_CURRENCY = net.saleCurrency;
@@ -51,6 +53,17 @@ export function TestTokens() {
     }
   }
 
+  if (link) {
+    return (
+      <div className="flex flex-col items-center">
+        <button type="button" onClick={getTestTokens} disabled={busy} className="textlink">
+          <Icon name="drop" />
+          {busy ? "Confirm in wallet…" : `Get 100 test ${SALE_CURRENCY.symbol}`}
+        </button>
+        {msg && <ErrorNote text={msg} className="w-full text-center text-sm text-muted" />}
+      </div>
+    );
+  }
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-2xl border border-line-strong bg-accent-tint px-5 py-4">
       <p className="text-muted">

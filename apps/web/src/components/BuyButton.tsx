@@ -33,7 +33,7 @@ type VoucherJson = {
 };
 
 /** Connect → fetch a platform-signed voucher → (approve ERC-20 if needed) → redeem (pay + lazily mint 1 edition). */
-export function BuyButton({ listingId }: { listingId: string }) {
+export function BuyButton({ listingId, label = "Buy this impact", className = "mt-4" }: { listingId: string; label?: string; className?: string }) {
   const net = useNetwork();
   const chain = net.chain;
   const PRIMARY_SALE = net.primarySale;
@@ -150,14 +150,14 @@ export function BuyButton({ listingId }: { listingId: string }) {
         href={`${chain.blockExplorers?.default.url}/tx/${tx}`}
         target="_blank"
         rel="noopener noreferrer"
-        className="btn btn-sm mt-4 w-full border-ok/40 bg-ok-tint text-ok"
+        className={`btn btn-sm w-full border-ok/40 bg-ok-tint text-ok ${className}`}
       >
         Bought ✓ · view tx
       </a>
     );
   }
   return (
-    <div className="mt-4">
+    <div className={className}>
       {coins.length > 1 && (
         <label className="mb-2 flex items-center justify-between gap-3 text-sm text-muted">
           Pay with
@@ -175,7 +175,7 @@ export function BuyButton({ listingId }: { listingId: string }) {
         disabled={state === "busy"}
         className="btn btn-primary w-full"
       >
-        {state === "busy" ? "Confirm in wallet…" : isConnected ? "Buy this impact" : "Connect to buy"}
+        {state === "busy" ? "Confirm in wallet…" : isConnected ? label : "Connect to buy"}
       </button>
       {msg && <ErrorNote text={msg} className={`mt-2 text-xs ${state === "error" ? "text-danger" : "text-subtle"}`} />}
     </div>
