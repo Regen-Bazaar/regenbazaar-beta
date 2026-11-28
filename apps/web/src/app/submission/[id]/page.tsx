@@ -17,6 +17,7 @@ import { Note } from "../../../components/ui/Note";
 import { ProofPips } from "../../../components/ui/ProofPips";
 import { PlaceMap } from "../../../components/ui/PlaceMap";
 import { publicPlace } from "../../../lib/place";
+import { pointsPerEdition } from "@rb/impact-engine";
 
 export const dynamic = "force-dynamic";
 
@@ -462,6 +463,18 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           limited={!!limit?.limited}
           partner={partner}
           facts={facts.map((f) => ({ actionType: f.actionType, icon: f.icon, noun: f.noun, unit: f.short.slice(f.num.length + 1), quantity: f.quantity }))}
+          points={pointsPerEdition({
+            methodologyVersion: s.methodologyVersion,
+            domain: s.domain,
+            ivValue: Number(s.ivValue ?? 0) || 0,
+            domainScores: s.domainScores,
+            proofLevel: s.proofLevel,
+            maxEditions: max,
+            withdrawn: !!listing.withdrawnAt,
+            creatorWallets: [listing.beneficiary],
+          })}
+          proofLevel={s.proofLevel}
+          creatorWallet={listing.beneficiary}
           testMint={!!NETWORK.saleCurrency.testMint}
         />
       ) : (

@@ -17,6 +17,7 @@ export interface ListingCardData {
   proof: number; // 0 = scored before proof levels
   price: { amount: string; symbol: string } | null; // one edition
   state: "sale" | "soldout" | "paused" | "withdrawn" | "unlisted";
+  gives?: string | null; // "+0.24 Environment": points one edition gives
 }
 
 const STATE_TEXT: Record<Exclude<ListingCardData["state"], "sale">, string> = {
@@ -72,6 +73,12 @@ export function ListingCard({ item }: { item: ListingCardData }) {
             <span className={`mark ${item.state === "withdrawn" ? "mark-bad" : "mark-warn"}`}>{STATE_TEXT[item.state as keyof typeof STATE_TEXT] ?? "Not on sale yet"}</span>
           )}
         </div>
+        {item.gives && (
+          <span className="mt-1 flex items-center gap-1.5 text-label text-subtle">
+            <Icon name="trophy" className="ic-sm" />
+            gives you {item.gives} points per edition
+          </span>
+        )}
       </div>
     </Link>
   );

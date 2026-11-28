@@ -10,7 +10,7 @@ import { Icon, type IconName } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
 
 const MENU: { href: string; label: string; note?: string; icon: IconName }[] = [
-  { href: "/portfolio", label: "My impact", note: "The tRWI you hold", icon: "grid" },
+  { href: "/portfolio", label: "My impact", note: "Levels, badges and what you hold", icon: "grid" },
   { href: "/dashboard", label: "Dashboard", note: "All tokenized impact", icon: "list" },
   { href: "/guide", label: "Guide", icon: "book" },
 ];

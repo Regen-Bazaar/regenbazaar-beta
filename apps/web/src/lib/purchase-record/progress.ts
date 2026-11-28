@@ -63,6 +63,8 @@ export interface BuyerProgress {
   units: UnitTotal[]; // physical units of the wallet's share, per kind of action
   streak: Streak;
   holdings: HoldingRow[];
+  unitsByToken: Record<string, UnitTotal[]>; // units of the wallet's share of each tRWI (key chainId:contract:tokenId)
+  lastBought: Record<string, Date>; // last purchase of each tRWI by this wallet
   updatedAt: Date | null;
 }
 
@@ -102,7 +104,17 @@ export async function buyerProgress(db: DB, wallet: string, now = new Date()): P
     levels,
     now,
   });
-  const units = sumUnits(counted.filter((h) => !h.withdrawn && h.maxEditions).map((h) => shareUnits(h.actions, (h.editionsHeld + h.editionsRetired) / h.maxEditions!)));
+  const unitsByToken: Record<string, UnitTotal[]> = {};
+  const parts: Map<string, number>[] = [];
+  for (const h of counted) {
+    if (h.withdrawn || !h.maxEditions) continue;
+    const part = shareUnits(h.actions, (h.editionsHeld + h.editionsRetired) / h.maxEditions);
+    parts.push(part);
+    unitsByToken[tokenKey(h.chainId, h.tokenContract, h.tokenId)] = sumUnits([part]);
+  }
+  const units = sumUnits(parts);
+  const lastBought: Record<string, Date> = {};
+  for (const e of events) if (e.kind === "bought" && !(e.token in lastBought)) lastBought[e.token] = e.time; // history is newest first
   const iBadges = impactBadges(units);
   const live = counted.filter((h) => !h.withdrawn);
   return {
@@ -120,6 +132,8 @@ export async function buyerProgress(db: DB, wallet: string, now = new Date()): P
     units,
     streak: streak(events.filter((e) => !holdings.find((h) => h.ownImpact && tokenKey(h.chainId, h.tokenContract, h.tokenId) === e.token)).map((e) => e.time), now),
     holdings,
+    unitsByToken,
+    lastBought,
     updatedAt: (await recordStatus(db)).updatedAt,
   };
 }

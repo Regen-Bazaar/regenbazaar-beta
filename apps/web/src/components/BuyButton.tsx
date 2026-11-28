@@ -12,6 +12,8 @@ import Link from "next/link";
 import { Emblem } from "./ui/Emblem";
 import { Icon, type IconName } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
+import type { AreaPoints } from "@rb/impact-engine";
+import { PurchaseMoment, usePointsSnapshot } from "./my-impact/PurchaseMoment";
 
 type VoucherJson = {
   tokenId: string;
@@ -49,6 +51,7 @@ export interface BuySummary {
   creatorGets: string; // "0.4419 tUSDG"
   facts: { icon: IconName; num: string; noun: string }[]; // the share of the editions being bought
   editions?: number; // how many the texts speak of (default 1); price, creatorGets and facts are for all of them
+  points?: { perEdition: AreaPoints; proofLevel: string | null; left: number | null; creatorWallet: string | null }; // for the done sheet
 }
 
 type Step = "start" | "allow" | "buy" | "sent";
@@ -71,6 +74,8 @@ export function BuyButton({
   const chain = net.chain;
   const PRIMARY_SALE = net.primarySale;
   const { address, isConnected, chainId } = useAccount();
+  // Display only: the wallet's points before this purchase, for the done sheet. The purchase reads nothing from it.
+  const before = usePointsSnapshot(summary?.points ? address : undefined);
   const publicClient = usePublicClient({ chainId: chain.id });
   const { connectAny } = useConnectWallet();
   const { switchChainAsync } = useSwitchChain();
@@ -311,6 +316,7 @@ export function BuyButton({
             <p className="text-center text-meta text-muted">
               {shown.creator} received {shown.creatorGets}.
             </p>
+            {shown.points && <PurchaseMoment before={before} wallet={address} points={shown.points} editions={n} summaryId={shown.id} />}
             {shown.facts.length > 0 && (
               <div className="tiles">
                 {shown.facts.map((f) => (

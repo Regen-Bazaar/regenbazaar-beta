@@ -8,6 +8,8 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Note } from "../ui/Note";
 import { saleSplitBps } from "../../lib/partner-share";
 import { fmtQty } from "../../lib/impact-facts";
+import { fmtPoints, IMPACT_AREAS, type AreaPoints } from "@rb/impact-engine";
+import { areaName } from "../my-impact/data";
 
 export interface BuyBlockProps {
   listingId: string;
@@ -21,13 +23,16 @@ export interface BuyBlockProps {
   partner: { name: string; feeBps: number } | null;
   facts: { actionType: string; icon: IconName; noun: string; unit: string; quantity: number }[]; // of the whole impact
   testMint: boolean;
+  points?: AreaPoints; // points one edition gives per area
+  proofLevel?: string | null;
+  creatorWallet?: string;
 }
 
 /**
  * The part of the impact page that depends on how many editions the buyer chose: the editions grid with the
  * chosen ones marked, the buy card, and the phone buy bar. The purchase itself is `BuyButton`.
  */
-export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, limited, partner, facts, testMint }: BuyBlockProps) {
+export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, limited, partner, facts, testMint, points, proofLevel, creatorWallet }: BuyBlockProps) {
   const leftNow = bought === null ? null : Math.max(0, cap - bought);
   const later = max - cap;
   // Without the record the stepper is bounded by the impact's editions; the server and the contract refuse more than is left.
@@ -53,7 +58,9 @@ export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, lim
     creatorGets: `${((total * saleSplitBps(partner?.feeBps ?? 0).creator) / 10_000).toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 4 })} ${symbol}`,
     facts: mine.slice(0, 3).map((f) => ({ icon: f.icon, num: fmtQty(f.part), noun: f.noun })),
     editions: qty,
+    points: points ? { perEdition: points, proofLevel: proofLevel ?? null, left: leftNow, creatorWallet: creatorWallet ?? null } : undefined,
   };
+  const gains = points ? IMPACT_AREAS.filter((a) => points[a] > 0).map((a) => `+${fmtPoints(points[a] * qty)} ${areaName(a)}`) : [];
   const start = bought ?? 0;
 
   return (
@@ -157,6 +164,15 @@ export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, lim
             </div>
           )}
         </div>
+        {gains.length > 0 && (
+          <p className="flex items-start gap-2 text-meta">
+            <Icon name="trophy" className="mt-1 text-accent" />
+            <span>
+              Gives you <b className="font-semibold">{gains.join(", ")}</b> points
+              <span className="block text-label text-subtle">Each area has its own level; areas are never added together.</span>
+            </span>
+          </p>
+        )}
         <SplitBar partner={partner} amount={{ value: total, digits: 4 }} />
         <div className="flex flex-wrap justify-between gap-x-4 text-label text-subtle">
           <span>
