@@ -47,6 +47,7 @@ export function MyImpact() {
   const [hint, setHint] = useState("");
   const { data, error, reload } = useMyImpact(isConnected ? address : undefined);
   const [open, setOpen] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
 
   if (!isConnected) {
     return (
@@ -70,7 +71,12 @@ export function MyImpact() {
             <Icon name="store" />
             See the marketplace
           </Link>
-          <Levels levels={null} />
+          <section className="sec">
+            <h2>
+              Levels <small>six areas to open</small>
+            </h2>
+            <Levels levels={null} />
+          </section>
         </div>
       </div>
     );
@@ -94,7 +100,8 @@ export function MyImpact() {
   if (!data) return <MyImpactSkeleton />;
 
   const items = data.collection;
-  const counted = items.filter((i) => !i.own);
+  // Pieces still held first, then retired ones, then withdrawn.
+  const counted = items.filter((i) => !i.own).sort((a, b) => Number(a.withdrawn) - Number(b.withdrawn) || Number(b.editionsHeld > 0) - Number(a.editionsHeld > 0));
   const withdrawn = counted.filter((i) => i.withdrawn);
   const opened = counted.find((i) => key(i) === open) ?? counted.find((i) => !i.withdrawn && i.editionsHeld > 0) ?? null;
   const ago = updatedAgo(data.updatedAt);
@@ -117,7 +124,12 @@ export function MyImpact() {
             See the marketplace
           </Link>
           {ago && <p className="text-label text-subtle">Purchases appear here within 2 minutes; {ago}.</p>}
-          <Levels levels={data.levels} />
+          <section className="sec">
+            <h2>
+              Levels <small>six areas to open</small>
+            </h2>
+            <Levels levels={data.levels} />
+          </section>
         </div>
       </div>
     );
@@ -160,7 +172,7 @@ export function MyImpact() {
               Collection <small>{collectionLine(counted)}</small>
             </h2>
             <ul className="mi-coll">
-              {counted.map((i) => (
+              {(all ? counted : counted.slice(0, COLLECTION_FIRST)).map((i) => (
                 <li key={key(i)}>
                   <button type="button" className="mi-piece" aria-pressed={opened ? key(opened) === key(i) : false} onClick={() => setOpen(key(i))}>
                     <Emblem seed={i.submissionId ?? key(i)} domain={i.domain} sdgs={i.sdgs} muted={i.withdrawn} />
@@ -190,6 +202,11 @@ export function MyImpact() {
                 </Link>
               </li>
             </ul>
+            {!all && counted.length > COLLECTION_FIRST && (
+              <button className="btn btn-secondary btn-sm self-start" onClick={() => setAll(true)}>
+                Show all {counted.length}
+              </button>
+            )}
           </section>
 
           <div className="mi-two">
@@ -224,6 +241,7 @@ export function MyImpact() {
   );
 }
 
+const COLLECTION_FIRST = 7;
 const key = (i: Pick<CollectionItem, "chainId" | "tokenId">) => `${i.chainId}:${i.tokenId}`;
 const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
 
@@ -277,8 +295,11 @@ export function NextUp({ l }: { l: AreaLevel }) {
   );
 }
 
-export function badgeIcon(b: Pick<Badge, "icon" | "family">): IconName {
-  if (b.family === "impact") return areaIcon(b.icon);
+export function badgeIcon(b: Pick<Badge, "icon" | "family" | "id">): IconName {
+  if (b.family === "impact") {
+    const actionType = b.id.replace(/^impact_/, "").replace(/_\d+$/, "");
+    return unitIcon({ actionType, domain: b.icon as never });
+  }
   return b.icon as IconName;
 }
 

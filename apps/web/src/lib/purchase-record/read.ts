@@ -184,6 +184,7 @@ export interface HistoryRow {
   tokenId: string;
   submissionId: string | null;
   title: string | null;
+  domain: string | null;
   editions: number;
   /** Bought rows only. `amount` is the whole payment in the coin's smallest unit; `formatted` is null for an unknown coin. */
   pricePaid: { amount: string; currency: string; symbol: string | null; formatted: string | null } | null;
@@ -220,6 +221,7 @@ export async function purchaseHistory(db: DB, wallet: string, opts: { limit?: nu
       tokenId,
       submissionId: l?.submissionId ?? null,
       title: l?.title ?? null,
+      domain: l?.domain ?? null,
       editions: Number(r.amount),
       pricePaid:
         r.kind === "bought" && r.totalPaid != null && r.currency

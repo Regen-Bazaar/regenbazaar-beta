@@ -17,6 +17,7 @@ interface Line {
   tokenId: string;
   submissionId: string | null;
   title: string | null;
+  domain: string | null;
   editions: number;
   pricePaid: { formatted: string | null; symbol: string | null; amount: string } | null;
   txUrl: string | null;
@@ -94,14 +95,14 @@ export function History() {
           {shown.map((l, i) => {
             const body = (
               <>
-                <Emblem seed={l.submissionId ?? l.tokenId} domain={null} sdgs={[]} />
+                <Emblem seed={l.submissionId ?? l.tokenId} domain={l.domain} sdgs={[]} />
                 <span className="min-w-0">
                   <b>
                     {plural(l.editions, "edition")} of {l.title ?? `tRWI #${l.tokenId}`}
                   </b>
                   <span className="block text-label text-subtle">
                     {fmtDate(l.date)}
-                    {l.network ? ` · ${l.network.replace(/-/g, " ")}` : ""}
+                    {l.network ? ` · ${l.network}` : ""}
                   </span>
                 </span>
                 <span className="amt">
