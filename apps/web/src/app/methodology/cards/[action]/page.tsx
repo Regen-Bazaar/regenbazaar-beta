@@ -63,7 +63,7 @@ export default async function Card({ params }: { params: Promise<{ action: strin
         </div>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] lg:gap-8">
-        <div className="order-2 flex min-w-0 flex-col gap-5 lg:order-1">
+        <div className="order-2 flex min-w-0 flex-col gap-5 lg:order-none">
           <ul className="card px-4 py-1">
             {rows.map(([k, v, icon]) => (
               <li key={k} className="grid grid-cols-[44px_minmax(0,1fr)] items-start gap-3 border-t border-line py-3 first:border-t-0">
@@ -118,8 +118,8 @@ export default async function Card({ params }: { params: Promise<{ action: strin
             </details>
           )}
         </div>
-        <aside className="order-1 flex min-w-0 flex-col gap-4 lg:order-2">
-          <div className="card flex items-start justify-between gap-3 p-4">
+        <aside className="contents lg:flex lg:min-w-0 lg:flex-col lg:gap-4">
+          <div className="card order-1 flex items-start justify-between gap-3 p-4 lg:order-none">
             <div>
               <span className="text-[0.9375rem] text-muted">Weight</span>
               <b className="block text-[1.5rem] font-normal leading-tight">
@@ -131,12 +131,12 @@ export default async function Card({ params }: { params: Promise<{ action: strin
               {w.aw.status}
             </span>
           </div>
-          <div className="card p-4 text-[0.9375rem] leading-snug">
+          <div className="card order-1 p-4 text-[0.9375rem] leading-snug lg:order-none">
             <span className="text-muted">Calculation</span>
             <p className="mt-1 [overflow-wrap:anywhere]">{c.calc}</p>
           </div>
           {v1 && (
-            <div className="card flex items-center gap-3 px-4 py-3">
+            <div className="card order-3 flex items-center gap-3 px-4 py-3 lg:order-none">
               <Icon name="clock" className="h-5 w-5" />
               <span className="flex-1">Value in v0.1</span>
               <span className="text-muted">
@@ -145,7 +145,7 @@ export default async function Card({ params }: { params: Promise<{ action: strin
             </div>
           )}
           {others.length > 0 && (
-            <div>
+            <div className="order-3 lg:order-none">
               <p className="mb-2 text-[0.9375rem] text-muted">Other {AREA_CHIP[w.domain]} weights</p>
               <ul className="card px-4 py-1">
                 {others.map((k) => (
