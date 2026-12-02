@@ -220,7 +220,7 @@ export function MyImpact() {
                 <p className="text-muted">Opened from your collection</p>
                 <RetireCard item={opened} onDone={() => setTimeout(() => void reload(), 90_000)} />
                 {opened.submissionId && !opened.withdrawn && (
-                  <ShareImpact submissionId={opened.submissionId} editions={opened.editionsHeld + opened.editionsRetired} title={opened.title ?? "impact"} />
+                  <ShareImpact submissionId={opened.submissionId} editions={opened.editionsHeld + opened.editionsRetired} title={opened.title ?? "impact"} label="Share my impact" />
                 )}
               </section>
             )}

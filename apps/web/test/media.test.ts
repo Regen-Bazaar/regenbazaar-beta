@@ -98,6 +98,7 @@ test("who sees a photo: the draft's own browser, a validator, the public only af
   // pending impact: nobody but a validator, and the draft number no longer opens it
   assert.equal(await m.photoFor(db, id, { holding: HOLD, validator: false }, "public"), null);
   assert.deepEqual(await m.photosOf(db, submissionId, false), []);
+  assert.equal((await m.coversFor(db, [submissionId])).size, 0); // no cover on a card before approval
   assert.equal((await m.photosOf(db, submissionId, true)).length, 2);
   assert.ok(await m.photoFor(db, id, { validator: true }, "original"));
   assert.equal(await m.removeHoldingPhoto(db, HOLD, id), false); // an attached photo cannot be removed by the creator's draft
@@ -110,10 +111,22 @@ test("who sees a photo: the draft's own browser, a validator, the public only af
   assert.deepEqual(list.map((p) => p.id), ids);
   assert.deepEqual(list.map((p) => p.cover), [false, true]);
   assert.equal("lat" in list[0], false);
+  assert.equal((await m.coversFor(db, [submissionId])).get(submissionId), id); // the creator's cover, id only
 
   assert.ok(await m.setPhotoHidden(db, id, true, "Validator A"));
   assert.equal(await m.photoFor(db, id, { validator: false }, "public"), null);
   assert.equal((await m.photosOf(db, submissionId, false)).length, 1);
+  const next = (await m.coversFor(db, [submissionId])).get(submissionId);
+  assert.ok(next && next !== id); // a hidden photo is never a cover; the next visible one is
+  assert.ok(await m.setPhotoHidden(db, next, true, "Validator A"));
+  assert.equal((await m.coversFor(db, [submissionId])).size, 0);
+  await db.update(impactSubmissions).set({ status: "rejected" }).where(eq(impactSubmissions.id, submissionId));
+  await m.setPhotoHidden(db, id, false, "Validator A");
+  assert.equal((await m.coversFor(db, [submissionId])).size, 0); // a rejected impact shows no cover
+  assert.deepEqual(await m.photosOf(db, submissionId, false), []);
+  await db.update(impactSubmissions).set({ status: "verified" }).where(eq(impactSubmissions.id, submissionId));
+  await m.setPhotoHidden(db, next, false, "Validator A");
+  await db.update(impactSubmissions).set({ status: "verified" }).where(eq(impactSubmissions.id, submissionId));
 });
 
 test("clean-up: unsent photos after 7 days, photos of a rejected impact after 30 days; fresh ones stay", async () => {

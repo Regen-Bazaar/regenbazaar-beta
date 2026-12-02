@@ -12,7 +12,7 @@ export default function NotFound() {
           <Icon name="search" />
         </span>
         <h1 className="text-[1.5rem] [text-wrap:balance]">This page does not exist</h1>
-        <p>The link may be old, or the impact is on another network. A buyer who left the boards has no profile page.</p>
+        <p>The link may be old, or the impact is on another network.</p>
         <Link href="/marketplace" className="btn btn-primary">
           <Icon name="store" />
           Go to the marketplace

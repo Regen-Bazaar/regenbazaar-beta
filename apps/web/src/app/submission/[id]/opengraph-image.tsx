@@ -29,7 +29,12 @@ export default async function Image({ params }: { params: Promise<{ id: string }
       (
         <OgFrame>
           <div style={{ display: "flex", alignItems: "center", gap: 56, width: "100%" }}>
-            <div style={{ display: "flex", width: 280, height: 280, borderRadius: 40, border: `3px dashed ${LINE}`, backgroundColor: "#ede4c9" }} />
+            <div style={{ display: "flex", width: 280, height: 280, borderRadius: 40, border: `3px dashed ${LINE}`, backgroundColor: "#ede4c9", alignItems: "center", justifyContent: "center" }}>
+              <svg width="120" height="120" viewBox="0 0 24 24" fill="none" stroke={MUTED} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="5" y="11" width="14" height="9" rx="2" />
+                <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+              </svg>
+            </div>
             <div style={{ display: "flex", flexDirection: "column" }}>
               <div style={{ display: "flex", fontFamily: "Acma", fontSize: 84, lineHeight: 1.04, maxWidth: 560 }}>Impact on Regen Bazaar</div>
               <div style={{ display: "flex", marginTop: 20, fontSize: 34, color: MUTED }}>This impact is not public yet.</div>

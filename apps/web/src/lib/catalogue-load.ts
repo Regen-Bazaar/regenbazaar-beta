@@ -10,6 +10,7 @@ import { DEFAULT_NETWORK_KEY, getNetwork, listingPriceUnit, type Network } from 
 import { impactView } from "./impact-view";
 import { AREA_CHIP, countryCode, countryName, impactFacts, isArea, proofNumber } from "./impact-facts";
 import { sdgNumbers } from "./sdg";
+import { coversFor } from "./media";
 import { soldEditions, soldOf } from "./editions-sold";
 import type { CatItem } from "./catalogue";
 import type { ListingCardData } from "../components/ListingCard";
@@ -41,6 +42,7 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
     .where(eq(listings.chainId, network.chain.id));
   const listingBySubmission = new Map(listingRows.map((r) => [r.submissionId, r]));
   const sold = await soldEditions(db, network.chain.id);
+  const covers = await coversFor(db, submitted.map((r) => r.id));
 
   const listedAnywhere = new Set((await db.select({ submissionId: listings.submissionId }).from(listings)).map((r) => r.submissionId));
   const defaultChainId = getNetwork(DEFAULT_NETWORK_KEY).chain.id;
@@ -70,6 +72,7 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
         buyable: state === "sale",
         card: {
           id: r.id,
+          cover: covers.get(r.id) ?? null,
           title: r.title,
           domain: r.domain,
           sdg,

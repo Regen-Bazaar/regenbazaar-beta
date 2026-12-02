@@ -192,6 +192,15 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                     <Icon name="plus" />
                     Start with step one
                   </Link>
+                  <div className="card p-4">
+                    <b className="block">After you send</b>
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-[0.9375rem] text-muted">
+                      <li>Automatic checks of dates, numbers and place run at once.</li>
+                      <li>A validator checks the proof and sets its level.</li>
+                      <li>The impact is listed for sale, 100 editions.</li>
+                      <li>Each sale pays your payout wallet in the same transaction. Follow it on My impacts.</li>
+                    </ol>
+                  </div>
                   <p className="hint">
                     <Icon name="shield" />
                     <span>
@@ -203,7 +212,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                 </section>
               )}
 
-              {tab !== "look" && (
+              {tab === "buy" && (
                 <section className="sec" id="tokens">
                   <h2>Test tokens by network</h2>
                   <div className="card gd-nets">

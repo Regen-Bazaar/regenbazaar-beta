@@ -11,6 +11,7 @@ import { Emblem } from "../ui/Emblem";
 import { ErrorNote } from "../ErrorNote";
 import { areaName, fmtAmount, fmtDate, plural, type CollectionItem } from "./data";
 import { Sheet } from "../ui/Sheet";
+import { ShareLink } from "../profile/ShareLink";
 import { fmtPoints } from "@rb/impact-engine";
 
 /** The retire call exactly as the old portfolio made it (one tRWI, a number of editions, today's contracts). */
@@ -158,6 +159,9 @@ function RetireSheet({ item, open, onClose, onDone }: { item: CollectionItem; op
           <Icon name="doc" />
           See the statement
         </Link>
+        <div className="flex justify-center">
+          <ShareLink title="My retirement statement on Regen Bazaar" path={`/retired/${item.chainId}/${tx}`} />
+        </div>
         {explorer && (
           <a href={`${explorer}/tx/${tx}`} target="_blank" rel="noopener noreferrer" className="textlink justify-center">
             <Icon name="link" />

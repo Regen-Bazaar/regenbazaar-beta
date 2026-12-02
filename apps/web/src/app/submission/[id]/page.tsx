@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatUnits } from "viem";
 import { getDb } from "../../../lib/db";
+import { photosOf } from "../../../lib/media";
 import { listingPriceUnit, payCoin } from "../../../lib/networks";
 import { loadImpact, shortTitle } from "../../../lib/impact-page";
 import { editionLimit, limitFactsFor, type LimitState } from "../../../lib/edition-limit";
@@ -69,8 +70,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const isImage = (u: string) => IMAGE_LINK.test(new URL(u).pathname);
-  const photos = d.isPublic ? media.filter(isImage) : [];
-  const otherMedia = media.filter((u) => !photos.includes(u));
+  const linkPhotos = d.isPublic ? media.filter(isImage) : [];
+  const otherMedia = media.filter((u) => !linkPhotos.includes(u));
+  // Photos the creator uploaded: only those a validator approved and did not hide (photosOf applies both rules).
+  const uploaded = d.isPublic ? (await photosOf(await getDb(), id, false)).sort((a, b) => Number(b.cover) - Number(a.cover)) : [];
+  const photos = [...uploaded.map((p) => `/api/media/${p.id}`), ...linkPhotos];
 
   // Automatic checks of the proof links. Shown only where links were checked; a mark is green only when a
   // checked page really fits the claim.
@@ -171,7 +175,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const reportLink = (
     <Link href={`/submission/${s.id}/report`} className="textlink self-start">
       <Icon name="doc" />
-      Creator&apos;s report and score by action
+      Creator&apos;s description and score by action
     </Link>
   );
 
@@ -188,11 +192,38 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             {lastReview?.note && <span className="quote mt-2 block !text-meta">“{lastReview.note}”</span>}
           </Note>
         )}
+        <ol className="card flex items-start justify-between gap-1 p-3 text-center text-[0.8125rem] leading-tight" aria-label="Where this impact is">
+          {(["Sent", "Checked", "Verified", "On sale", "Sold out"] as const).map((label, i) => {
+            const bad = state === "rejected" && i === 1;
+            const done = i === 0;
+            const live = state === "pending" && i === 1;
+            return (
+              <li key={label} className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 ${done || bad || live ? "" : "text-subtle"}`}>
+                <span
+                  className={`grid h-8 w-8 place-items-center rounded-full border-[1.5px] ${done ? "border-ok bg-ok text-bg" : bad ? "border-danger bg-danger text-bg" : live ? "border-gold bg-accent-tint" : "border-line-strong"}`}
+                >
+                  {done && <Icon name="check" className="h-4 w-4" />}
+                  {bad && <Icon name="x" className="h-4 w-4" />}
+                  {live && <Icon name="clock" className="h-4 w-4" />}
+                </span>
+                {label}
+              </li>
+            );
+          })}
+        </ol>
         {tiles}
         <p className="hint">
           <Icon name="lock" />
-          <span>It is not listed. Only people who have this link see the page until a validator verifies the impact.</span>
+          <span>
+            {state === "rejected"
+              ? "It is not listed and it is not for sale. The page opens only by its link."
+              : "It is not listed. Only people who have this link see the page until a validator verifies the impact."}
+          </span>
         </p>
+        <Link href="/my-impacts" className="btn btn-secondary">
+          <Icon name="grid" />
+          See my impacts
+        </Link>
         {reportLink}
       </main>
     );
@@ -220,7 +251,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         <div>
           <div className={`gal ${photos.length === 1 ? "gal-1" : photos.length === 2 ? "gal-2" : ""}`}>
             {photos.slice(0, 3).map((u, i) => (
-              <a key={u} href={u} target="_blank" rel="noopener noreferrer nofollow ugc">
+              <a key={u} href={u} target="_blank" rel={u.startsWith("/") ? undefined : "noopener noreferrer nofollow ugc"}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a link the creator gave, shown as it is */}
                 <img src={u} alt={`Photo ${i + 1} from the creator`} loading="lazy" referrerPolicy="no-referrer" />
                 {i === 2 && photos.length > 3 && <span className="more">+{photos.length - 3} more</span>}
@@ -229,7 +260,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           </div>
           <p className="hint mt-2">
             <Icon name="camera" />
-            <span>Photos the creator gave as links. They are hosted elsewhere.</span>
+            <span>{uploaded.length > 0 ? "Photos from the creator." : "Photos the creator gave as links. They are hosted elsewhere."}{uploaded.length > 0 && linkPhotos.length > 0 ? " Some are linked and hosted elsewhere." : ""}</span>
           </p>
         </div>
       )}
@@ -311,7 +342,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             ))}
           </div>
         ) : (
-          <p className="text-meta text-muted">This impact was scored before evidence levels existed. A validator read the report and its links.</p>
+          <p className="text-meta text-muted">This impact was scored before evidence levels existed. A validator read the description and its links.</p>
         )}
         {(links.length > 0 || otherMedia.length > 0) && (
           <div className="border-t border-line">

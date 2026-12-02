@@ -1,3 +1,4 @@
+import { ShareLink } from "../../../../components/profile/ShareLink";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -152,6 +153,9 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
         <Icon name="doc" />
         Open this impact
       </Link>
+      <div className="flex justify-center">
+        <ShareLink title="A retirement statement on Regen Bazaar" path={`/retired/${chainId}/${tx}`} />
+      </div>
       <p className="mi-hint">
         <Icon name="drop" className="ic-sm" />
         Test version. The statement shows what the chain records: how much was retired, of which impact, and when.
