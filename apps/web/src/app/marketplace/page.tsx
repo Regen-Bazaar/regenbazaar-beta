@@ -1,17 +1,14 @@
 import Link from "next/link";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { formatUnits } from "viem";
-import { impactSubmissions, listings } from "@rb/db/schema";
+import { and, eq, sql } from "drizzle-orm";
+import { listings } from "@rb/db/schema";
 import { getDb } from "../../lib/db";
 import { currentNetwork } from "../../lib/network-server";
-import { DEFAULT_NETWORK_KEY, enabledNetworks, getNetwork, listingPriceUnit } from "../../lib/networks";
-import { impactView } from "../../lib/impact-view";
-import { AREA_CHIP, AREA_ICON, countryCode, countryName, impactFacts, isArea, proofNumber } from "../../lib/impact-facts";
+import { enabledNetworks } from "../../lib/networks";
+import { AREA_CHIP, AREA_ICON, countryName, isArea, proofNumber } from "../../lib/impact-facts";
 import { SORTS, catalogueHref, effectiveSort, filterItems, sortItems, type CatFilter, type CatItem } from "../../lib/catalogue";
-import { IMPACT_AREAS, fmtPoints, pointsPerEdition } from "@rb/impact-engine";
-import { SDG_COLORS, SDG_SHORT, sdgInk, sdgNumber, sdgNumbers } from "../../lib/sdg";
-import { soldEditions, soldOf } from "../../lib/editions-sold";
-import { ListingCard, type ListingCardData } from "../../components/ListingCard";
+import { SDG_COLORS, SDG_SHORT, sdgInk, sdgNumber } from "../../lib/sdg";
+import { loadCatalogue, type CatalogueRow } from "../../lib/catalogue-load";
+import { ListingCard } from "../../components/ListingCard";
 import { CatalogueSheets } from "../../components/CatalogueSheets";
 import { Icon } from "../../components/ui/Icon";
 
@@ -23,79 +20,13 @@ export const metadata = {
 export const dynamic = "force-dynamic";
 
 type Search = { domain?: string; sdg?: string; q?: string; proof?: string; sort?: string; country?: string; all?: string };
-type Row = CatItem & { card: ListingCardData };
+type Row = CatalogueRow;
 
 export default async function Marketplace({ searchParams }: { searchParams: Promise<Search> }) {
   const NETWORK = await currentNetwork();
   const sp = await searchParams;
   const db = await getDb();
-  const submitted = await db
-    .select()
-    .from(impactSubmissions)
-    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
-    .orderBy(desc(impactSubmissions.createdAt))
-    .limit(120);
-
-  // Listings of this network: submissionId -> listing. A listed impact is bought on its own page.
-  const listingRows = await db
-    .select({
-      submissionId: listings.submissionId,
-      pricePerEdition: listings.pricePerEdition,
-      maxEditions: listings.maxEditions,
-      contractGeneration: listings.contractGeneration,
-      tokenId: listings.tokenId,
-      active: listings.active,
-      withdrawnAt: listings.withdrawnAt,
-    })
-    .from(listings)
-    .where(eq(listings.chainId, NETWORK.chain.id));
-  const listingBySubmission = new Map(listingRows.map((r) => [r.submissionId, r]));
-  const sold = await soldEditions(db, NETWORK.chain.id);
-
-  // One impact, one network: show an impact only on the network it is listed on, or (not listed yet) the one
-  // it was submitted on. Rows without a network belong to the default network.
-  const listedAnywhere = new Set((await db.select({ submissionId: listings.submissionId }).from(listings)).map((r) => r.submissionId));
-  const defaultChainId = getNetwork(DEFAULT_NETWORK_KEY).chain.id;
-  const all: Row[] = submitted
-    .filter((r) => listingBySubmission.has(r.id) || (!listedAnywhere.has(r.id) && (r.chainId ?? defaultChainId) === NETWORK.chain.id))
-    .map((r) => {
-      const l = listingBySubmission.get(r.id);
-      const view = impactView(r);
-      const unit = l ? listingPriceUnit(NETWORK, l.contractGeneration) : null;
-      const price = l && unit ? Number(formatUnits(BigInt(l.pricePerEdition), unit.decimals)) : null;
-      const bought = l ? soldOf(sold, l) : null;
-      const left = l && bought !== null ? l.maxEditions - bought : null;
-      const state: ListingCardData["state"] = !l ? "unlisted" : l.withdrawnAt ? "withdrawn" : !l.active ? "paused" : left === 0 ? "soldout" : "sale";
-      const sdg = sdgNumbers((r.frameworkTags as { sdg?: unknown } | null)?.sdg);
-      return {
-        id: r.id,
-        title: r.title,
-        area: isArea(r.domain) ? r.domain : null,
-        country: countryCode(r.context),
-        sdg,
-        proof: proofNumber(view.proofLevel),
-        iv: view.iv,
-        v02: view.version === "v0.2",
-        created: r.createdAt.getTime(),
-        price,
-        left,
-        buyable: state === "sale",
-        card: {
-          id: r.id,
-          title: r.title,
-          domain: r.domain,
-          sdg,
-          place: countryName(r.context),
-          iv: view.iv,
-          v02: view.version === "v0.2",
-          facts: impactFacts(r.ivResult),
-          gives: l && state === "sale" ? givesLine(r, l.maxEditions) : null,
-          proof: proofNumber(view.proofLevel),
-          price: price !== null && unit ? { amount: price.toLocaleString("en-US", { maximumFractionDigits: 4 }), symbol: unit.symbol } : null,
-          state,
-        },
-      };
-    });
+  const all: Row[] = await loadCatalogue(db, NETWORK);
 
   const area = isArea(sp.domain) ? sp.domain : undefined;
   const filter: CatFilter = {
@@ -351,11 +282,4 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
       )}
     </main>
   );
-}
-
-/** "+0.24 Environment": points one edition gives in the impact's strongest area (areas are never added). */
-function givesLine(r: typeof impactSubmissions.$inferSelect, maxEditions: number): string | null {
-  const p = pointsPerEdition({ methodologyVersion: r.methodologyVersion, domain: r.domain, ivValue: Number(r.ivValue ?? 0) || 0, domainScores: r.domainScores, proofLevel: r.proofLevel, maxEditions, withdrawn: false, creatorWallets: [] });
-  const best = IMPACT_AREAS.filter((a) => p[a] > 0).sort((a, b) => p[b] - p[a])[0];
-  return best ? `+${fmtPoints(p[best])} ${AREA_CHIP[best]}` : null;
 }
