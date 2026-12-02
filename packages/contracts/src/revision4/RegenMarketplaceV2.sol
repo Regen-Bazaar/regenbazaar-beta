@@ -16,7 +16,7 @@ import { TRWIV4 } from "./TRWIV4.sol";
 ///         impact's royalty share, Regen Bazaar its resale share, the partner its resale share (only if the
 ///         impact has a partner), and the seller the rest. All shares were fixed per impact at first sale in
 ///         TRWIV4 and cannot be edited here. Payment goes straight from the buyer to each payee: the contract
-///         holds editions in escrow, never money. Withdrawn, revoked and non-transferable impact is refused.
+///         holds editions in escrow, never money. Withdrawn and non-transferable impact is refused.
 ///         The seller can always cancel, even while paused.
 /// @dev    Roles: DEFAULT_ADMIN_ROLE = timelock; GUARDIAN_ROLE pauses only. Stablecoins on the allowlist only.
 contract RegenMarketplaceV2 is AccessControl, ReentrancyGuard, Pausable, IERC1155Receiver {
