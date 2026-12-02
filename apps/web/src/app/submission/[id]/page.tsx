@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatUnits } from "viem";
 import { getDb } from "../../../lib/db";
-import { listingPriceUnit } from "../../../lib/networks";
+import { listingPriceUnit, payCoin } from "../../../lib/networks";
 import { loadImpact, shortTitle } from "../../../lib/impact-page";
 import { editionLimit, limitFactsFor, type LimitState } from "../../../lib/edition-limit";
 import { fmt, impactView } from "../../../lib/impact-view";
@@ -475,7 +475,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           })}
           proofLevel={s.proofLevel}
           creatorWallet={listing.beneficiary}
-          testMint={!!NETWORK.saleCurrency.testMint}
+          testMint={!!payCoin(NETWORK).testMint}
         />
       ) : (
         <>

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useAccount, useSwitchChain } from "wagmi";
-import { NATIVE, enabledNetworks } from "../lib/networks";
+import { NATIVE, coinFaucet, enabledNetworks, payCoin } from "../lib/networks";
 import { setNetworkCookie, useNetwork } from "./NetworkProvider";
 import { Icon } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
@@ -51,12 +51,12 @@ export function NetworkSwitcher() {
               <span>
                 <b>{n.chain.name}</b>
                 <span className="label">
-                  pay in {n.saleCurrency.symbol}
-                  {n.saleCurrency.address === NATIVE
+                  pay in {payCoin(n).symbol}
+                  {payCoin(n).address === NATIVE
                     ? " (native, Celo faucet)"
-                    : n.saleCurrency.testMint
+                    : payCoin(n).testMint
                       ? " (one-click test tokens)"
-                      : " (Paxos test faucet)"}
+                      : ` (${coinFaucet(payCoin(n))?.name ?? "test faucet"})`}
                 </span>
               </span>
               {on && <Icon name="check" title="Chosen" />}
