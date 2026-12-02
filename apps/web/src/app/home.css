@@ -1,0 +1,175 @@
+/* Home page (redesign phase 6). Phone: hero, how it works, new impacts, two paths, counters.
+   Desktop: hero beside the newest impacts, then how it works beside the counters, then the two paths. */
+.hm {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-block: 20px 32px;
+}
+.hm-top {
+  display: contents;
+}
+.hm-fan {
+  display: none;
+}
+.hm-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.hm-hero h1 {
+  font-size: 2.125rem;
+  line-height: 1.05;
+  text-wrap: balance;
+}
+.hm-hero > p {
+  max-width: 46ch;
+  font-size: 1.1875rem;
+  line-height: 1.5;
+  color: var(--rb-muted);
+}
+.hm-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.hm-cta .btn {
+  width: 100%;
+}
+.hm .sec > h2,
+.hm-path h2 {
+  font-size: 1.5rem;
+}
+.hm-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+.hm-steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 0.875rem;
+  line-height: 1.25;
+  color: var(--rb-muted);
+}
+.hm-steps .icbox {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+}
+.hm-steps .icbox .ic {
+  width: 26px;
+  height: 26px;
+}
+.hm-steps b {
+  display: block;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--rb-fg);
+}
+.hm-paths {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.hm-path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+}
+.hm-six {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px 8px;
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--rb-muted);
+}
+.hm-six li > * {
+  display: flex;
+  min-height: 44px;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.hm-six a:hover {
+  color: var(--rb-accent);
+}
+.hm-six .medal {
+  width: 44px;
+  height: 44px;
+}
+.hm-six .medal .ic {
+  width: 22px;
+  height: 22px;
+}
+.hm-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.hm .state h2 {
+  font-size: 1.5rem;
+}
+
+@media (min-width: 1024px) {
+  .hm {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 40px 32px;
+    padding-block: 40px 56px;
+  }
+  .hm-top {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 32px;
+  }
+  .hm-fan {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .hm-fresh {
+    display: none;
+  }
+  .hm-hero h1 {
+    max-width: 14ch;
+    font-size: clamp(3rem, 4.4vw, 4rem);
+  }
+  .hm-hero > p {
+    font-size: 1.3125rem;
+  }
+  .hm-cta .btn {
+    width: auto;
+  }
+  .hm-steps li {
+    font-size: 1rem;
+  }
+  .hm-paths {
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 16px;
+  }
+  .hm-path {
+    padding: 20px;
+  }
+  .hm-six {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .hm-how {
+    order: 1;
+  }
+  .hm-counts {
+    order: 2;
+  }
+  .hm-paths {
+    order: 3;
+  }
+}

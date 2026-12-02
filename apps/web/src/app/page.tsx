@@ -1,209 +1,261 @@
 import Link from "next/link";
-import { DOMAIN_LABEL, fmt, sumPhysical } from "../lib/impact-view";
-import { and, countDistinct, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, countDistinct, eq, inArray, sql } from "drizzle-orm";
 import { impactSubmissions, listings } from "@rb/db/schema";
 import { getDb } from "../lib/db";
 import { currentNetwork } from "../lib/network-server";
-import { DEFAULT_NETWORK_KEY, NATIVE, enabledNetworks } from "../lib/networks";
+import { enabledNetworks } from "../lib/networks";
+import { loadCatalogue } from "../lib/catalogue-load";
+import { sortItems } from "../lib/catalogue";
+import { AREA_CHIP, AREA_ICON, fmtQty, impactFacts } from "../lib/impact-facts";
+import { ListingCard } from "../components/ListingCard";
+import { Icon, type IconName } from "../components/ui/Icon";
+import "./home.css";
 
 export const dynamic = "force-dynamic";
 
-const CYCLE = [
-  { k: "Report", d: "A creator (an NGO, a group or a person) describes work already done, in plain language: what, how many, where, when." },
-  { k: "Evaluate", d: "AI extracts the actions, a published formula scores Impact Value, a validator verifies it and it is recorded on-chain." },
-  { k: "List", d: "The verified impact is listed as tRWI editions. Nothing is minted until someone buys it." },
-  { k: "Buy", d: "A buyer pays in the network's currency (USDG stablecoin, or CELO on Celo): tRWI is minted to them and the creator is paid in the same transaction." },
+const HOW: [IconName, string, string][] = [
+  ["sprout", "Do", "the work on the ground"],
+  ["camera", "Show", "the proof"],
+  ["shield", "Verified", "by a validator"],
+  ["wallet", "Sold", "creator is paid at once"],
 ];
+
+const STEPS: [IconName, string][] = [
+  ["text", "Tell"],
+  ["list", "Check"],
+  ["pin", "Place"],
+  ["camera", "Proof"],
+  ["wallet", "Costs"],
+  ["seal", "Send"],
+];
+
+const LEGEND = "Price is for one edition. IV is Impact Value, our index inside one area.";
 
 export default async function Home() {
   const NETWORK = await currentNetwork();
-  // Three listed reports on this network for the hero artwork (one report, one network).
   const db = await getDb();
-  const featured = await db
-    .select({ id: impactSubmissions.id, title: impactSubmissions.title })
-    .from(listings)
-    .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
-    .where(and(eq(listings.active, true), eq(listings.chainId, NETWORK.chain.id)))
-    .orderBy(desc(impactSubmissions.ivValue))
-    .limit(3);
-  // Nothing listed yet on this network: fall back to verified reports submitted on it (artwork only).
-  const onThisNetwork =
-    NETWORK.key === DEFAULT_NETWORK_KEY
-      ? or(eq(impactSubmissions.chainId, NETWORK.chain.id), isNull(impactSubmissions.chainId))
-      : eq(impactSubmissions.chainId, NETWORK.chain.id);
-  const cards =
-    featured.length > 0
-      ? featured
-      : await db
-          .select({ id: impactSubmissions.id, title: impactSubmissions.title })
-          .from(impactSubmissions)
-          .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), onThisNetwork))
-          .orderBy(desc(impactSubmissions.ivValue))
-          .limit(3);
+  const all = await loadCatalogue(db, NETWORK);
+  const buyable = sortItems(
+    all.filter((r) => r.buyable),
+    "new",
+  );
+  const fresh = buyable.slice(0, 3);
 
-  // Live counts from the database (approved reports on the test networks), shown as they are: no rounding up.
-  const [stats] = await db
-    .select({
-      reports: sql<number>`count(*)::int`,
-      totalIv: sql<string>`coalesce(sum(${impactSubmissions.ivValue}), 0)`,
-      orgs: countDistinct(impactSubmissions.orgId),
-    })
+  // Counters: every verified impact on the test networks, counted as it is. Units of different kinds of work
+  // are never added together: each tile is one kind, and the four kinds shown are those most impacts report.
+  const verified = await db
+    .select({ orgId: impactSubmissions.orgId, ivResult: impactSubmissions.ivResult })
     .from(impactSubmissions)
     .where(inArray(impactSubmissions.status, ["verified", "tokenized"]));
-  // Distinct reports, not listing rows: a few early test reports were listed on two networks before the
-  // one-report-one-network rule, and counting rows would show more listings than reports.
-  const v02Rows = await db
-    .select({ methodologyVersion: impactSubmissions.methodologyVersion, domainScores: impactSubmissions.domainScores })
-    .from(impactSubmissions)
-    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), eq(impactSubmissions.methodologyVersion, "v0.2")));
-  // Physical totals per impact area (methodology v0.2); the single IV stays for older reports only.
-  const physicalStats = [...sumPhysical(v02Rows)].flatMap(([d, m]) => {
-    const order = ["tCO2e/yr", "tCO2e", "kg", "animals", "students", "people"];
-    const rank = (unit: string) => (order.includes(unit) ? order.indexOf(unit) : order.length);
-    const best = [...m].sort((a, b) => rank(a[0]) - rank(b[0]))[0];
-    return best ? [{ v: `${best[0].startsWith("tCO2e") ? "≈ " : ""}${fmt(best[1])}`, k: `${best[0]} · ${DOMAIN_LABEL[d].toLowerCase()}` }] : [];
-  });
-  const [listed] = await db.select({ n: countDistinct(listings.submissionId) }).from(listings).where(eq(listings.active, true));
-  const STATS = [
-    { v: Number(stats?.reports ?? 0).toLocaleString("en-US"), k: "verified impact reports" },
-    ...(physicalStats.length
-      ? physicalStats.slice(0, 3)
-      : [{ v: Number(stats?.totalIv ?? 0).toLocaleString("en-US", { maximumFractionDigits: 0 }), k: "total Impact Value" }]),
-    { v: Number(stats?.orgs ?? 0).toLocaleString("en-US"), k: "creators" },
-    { v: Number(listed?.n ?? 0).toLocaleString("en-US"), k: "reports listed on-chain" },
-    { v: String(enabledNetworks().length), k: "test networks" },
+  const kinds = new Map<string, { icon: IconName; noun: string; total: number; impacts: number }>();
+  for (const v of verified) {
+    for (const f of impactFacts(v.ivResult)) {
+      const k = kinds.get(f.actionType) ?? { icon: f.icon, noun: f.noun, total: 0, impacts: 0 };
+      k.total += f.quantity;
+      k.impacts += 1;
+      kinds.set(f.actionType, k);
+    }
+  }
+  const topKinds = [...kinds.entries()].sort((a, b) => b[1].impacts - a[1].impacts || a[0].localeCompare(b[0])).slice(0, 4);
+  const counts: { icon: IconName; num: string; label: string }[] = [
+    { icon: "shield", num: verified.length.toLocaleString("en-US"), label: verified.length === 1 ? "verified impact" : "verified impacts" },
+    { icon: "users", num: new Set(verified.map((v) => v.orgId)).size.toLocaleString("en-US"), label: "creators" },
+    ...topKinds.map(([, k]) => ({ icon: k.icon, num: fmtQty(k.total), label: k.noun })),
   ];
 
-  return (
-    <main>
-      <section className="hero-bg border-b border-line">
-        <div className="page-wrap grid items-center gap-12 py-14 md:py-20 lg:grid-cols-[1.05fr_1fr] lg:gap-14 lg:py-24">
-          <div>
-            <p className="label-mono flex items-center gap-3 !text-accent">
-              <span className="inline-block h-px w-7 bg-current" aria-hidden="true" />
-              Beta · {NETWORK.chain.name}{/testnet/i.test(NETWORK.chain.name) ? "" : " (testnet)"}
-            </p>
-            <h1 className="mt-5 text-[clamp(2.6rem,5.4vw,5.25rem)]">
-              We turn verified real-world impact into a <span className="text-accent">tradable asset class</span>.
-            </h1>
-            <p className="mt-6 max-w-[40ch] text-[clamp(1.1875rem,1.5vw,1.375rem)] text-muted">
-              For NGOs, community groups and individuals to sell impact they already created, across environment, animal
-              welfare, education, poverty and beyond; for buyers to purchase it with stablecoins, with proof on-chain.
-            </p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
-              <Link href="/marketplace" className="btn btn-primary">
-                Buy impact
-              </Link>
-              <Link href="/tokenize" className="btn btn-secondary">
-                Tokenize impact (creators)
-              </Link>
-              <Link href="/guide" className="link px-2 py-3">
-                How to try the demo →
-              </Link>
-            </div>
-          </div>
+  // Nothing can be bought here: point to the network that has the most.
+  let elsewhere: { key: string; name: string; count: number } | null = null;
+  if (fresh.length === 0) {
+    const perChain = await db
+      .select({ chainId: listings.chainId, n: countDistinct(listings.submissionId) })
+      .from(listings)
+      .where(and(eq(listings.active, true), sql`${listings.withdrawnAt} is null`))
+      .groupBy(listings.chainId);
+    for (const n of enabledNetworks()) {
+      const c = Number(perChain.find((x) => x.chainId === n.chain.id)?.n ?? 0);
+      if (n.key !== NETWORK.key && c > (elsewhere?.count ?? 0)) elsewhere = { key: n.key, name: n.chain.name, count: c };
+    }
+  }
 
-          {cards.length > 0 && (
-            <figure className="relative mx-auto h-[280px] w-full max-w-[560px] sm:h-[400px] lg:h-[540px] lg:max-w-none">
-              {cards.map((f, i) => (
-                <Link
-                  key={f.id}
-                  href={`/submission/${f.id}`}
-                  className={`absolute w-[58%] transition-transform hover:z-20 hover:-translate-y-2 ${
-                    cards.length === 1
-                      ? "left-[21%] top-0"
-                      : ["left-[22%] top-0 z-10 rotate-1", "left-0 top-[13%] -rotate-6", "right-0 top-[20%] rotate-[7deg]"][i]
-                  }`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element -- our own generated SVG */}
-                  <img src={`/api/submissions/${f.id}/image`} alt={`tRWI card: ${f.title}`} className="art aspect-square w-full" />
+  const hero = (
+    <div className="hm-hero">
+      <h1>You buy impact that already happened</h1>
+      <p>The money goes straight to the people who created it, and they put it into the next piece of work.</p>
+      <div className="hm-cta">
+        <Link href="/marketplace" className="btn btn-primary">
+          <Icon name="store" />
+          Buy impact
+        </Link>
+        <Link href="/tokenize" className="btn btn-secondary">
+          <Icon name="plus" />
+          Tokenize my impact
+        </Link>
+      </div>
+      <div className="facts text-muted">
+        <span className="fact">
+          <Icon name="grid" />
+          100 editions per impact
+        </span>
+        <span className="fact">
+          <Icon name="shield" />
+          proof checked first
+        </span>
+        <span className="fact">
+          <Icon name="drop" />
+          test version, no real money
+        </span>
+      </div>
+    </div>
+  );
+
+  const empty = (
+    <div className="card state">
+      <span className="medal medal-off">
+        <Icon name="globe" />
+      </span>
+      <h2>Nothing is listed on {NETWORK.chain.name} yet</h2>
+      <p>
+        Each impact lives on one network.
+        {elsewhere ? ` ${elsewhere.count} ${elsewhere.count === 1 ? "impact is" : "impacts are"} on ${elsewhere.name}.` : ""}
+      </p>
+      {elsewhere && (
+        <a href={`/marketplace?network=${elsewhere.key}`} className="btn btn-secondary">
+          <Icon name="switch" />
+          See {elsewhere.name}
+        </a>
+      )}
+      <Link href="/tokenize" className="textlink">
+        <Icon name="plus" />
+        Tokenize the first impact here
+      </Link>
+    </div>
+  );
+
+  const cards = fresh.map((r) => <ListingCard key={r.id} item={{ ...r.card, gives: null }} />);
+
+  return (
+    <main className="page-wrap hm">
+      <div className="hm-top">
+        {hero}
+        {/* Desktop: the newest impacts sit beside the headline. */}
+        <div className="hm-fan" aria-label="New on the marketplace">
+          {fresh.length > 0 ? (
+            <>
+              {cards}
+              <p className="text-label text-subtle">
+                {LEGEND}{" "}
+                <Link href="/marketplace" className="link">
+                  See all {buyable.length}
                 </Link>
-              ))}
-              <figcaption className="absolute inset-x-0 bottom-0 hidden text-center text-sm text-subtle lg:block">
-                Every verified report becomes a tRWI card, generated from its data.
-              </figcaption>
-            </figure>
+              </p>
+            </>
+          ) : (
+            empty
           )}
         </div>
+      </div>
+
+      <section className="sec hm-how" aria-labelledby="hm-how">
+        <h2 id="hm-how">How it works</h2>
+        <ol className="hm-steps">
+          {HOW.map(([icon, title, text]) => (
+            <li key={title}>
+              <span className="icbox">
+                <Icon name={icon} />
+              </span>
+              <span>
+                <b>{title}</b>
+                {text}
+              </span>
+            </li>
+          ))}
+        </ol>
+        <p className="hint">
+          <Icon name="check" />
+          Nothing is minted until someone buys. One impact lives on one network and is never counted twice.
+        </p>
       </section>
 
-      <section aria-label="Beta in numbers" className="border-b border-line bg-surface">
-        <div className="page-wrap py-8">
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-5">
-            {STATS.map((x) => (
-              <div key={x.k}>
-                <dt className="sr-only">{x.k}</dt>
-                <dd className="font-display text-4xl leading-none md:text-5xl">{x.v}</dd>
-                <dd className="mt-2 text-muted">{x.k}</dd>
-              </div>
+      {/* Phone: the newest impacts follow "How it works". */}
+      <section className="sec hm-fresh" aria-labelledby="hm-fresh">
+        {fresh.length > 0 ? (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-x-3">
+              <h2 id="hm-fresh">New on the marketplace</h2>
+              <Link href="/marketplace" className="textlink">
+                See all {buyable.length}
+              </Link>
+            </div>
+            <p className="text-label text-subtle">{LEGEND}</p>
+            <div className="flex flex-col gap-2.5">{cards}</div>
+          </>
+        ) : (
+          <>
+            <h2 id="hm-fresh" className="sr-only">
+              New on the marketplace
+            </h2>
+            {empty}
+          </>
+        )}
+      </section>
+
+      <div className="hm-paths">
+        <section className="card hm-path" aria-labelledby="hm-own">
+          <h2 id="hm-own">I want to own impact</h2>
+          <p className="text-label text-subtle">A collection, badges and a level in each of six areas</p>
+          <ul className="hm-six">
+            {(Object.keys(AREA_CHIP) as (keyof typeof AREA_CHIP)[]).map((d) => (
+              <li key={d}>
+                <Link href={`/marketplace?domain=${d}`}>
+                  <span className="medal medal-off">
+                    <Icon name={AREA_ICON[d]} />
+                  </span>
+                  {AREA_CHIP[d]}
+                </Link>
+              </li>
             ))}
-          </dl>
-          <p className="mt-6 text-sm text-subtle">Live from the beta database. Test networks and sample reports, no real money.</p>
-        </div>
-      </section>
-
-      <div className="page-wrap pb-8">
-        <section className="mt-16 md:mt-20">
-          <h2 className="label-mono !text-accent">Choose your network</h2>
-          <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {enabledNetworks().map((n) => {
-              const active = n.key === NETWORK.key;
-              return (
-                <a
-                  key={n.key}
-                  href={`/marketplace?network=${n.key}`}
-                  className={`card flex flex-col p-6 transition-colors ${active ? "!border-accent" : "hover:!border-line-strong"}`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <span className="font-display text-2xl">{n.chain.name}</span>
-                    {active && <span className="badge badge-gold">selected</span>}
-                  </div>
-                  <p className="mt-3 text-muted">
-                    {n.saleCurrency.address === NATIVE
-                      ? `Pay in ${n.saleCurrency.symbol}, the network's own coin: one test token covers fees and purchase.`
-                      : n.saleCurrency.testMint
-                      ? `Easiest start: pay in ${n.saleCurrency.symbol}, free test tokens in one click.`
-                      : `Pay in ${n.saleCurrency.symbol}, the Paxos stablecoin (test version from the Paxos faucet).`}
-                  </p>
-                  <span className="link mt-auto pt-4">Open marketplace →</span>
-                </a>
-              );
-            })}
-          </div>
-          <p className="mt-4 text-sm text-subtle">
-            Same contracts on every network. Each impact report is listed on one network only, so nothing is counted twice.
-            You can switch any time from the header.
-          </p>
+          </ul>
+          <Link href="/marketplace" className="textlink">
+            <Icon name="store" />
+            See the marketplace
+          </Link>
         </section>
-
-        <section className="mt-20">
-          <h2 className="label-mono !text-accent">How it works</h2>
-          <ol className="relative mt-8 grid gap-10 lg:grid-cols-4 lg:gap-8">
-            {/* connecting line behind the step markers */}
-            <span aria-hidden="true" className="absolute left-[27px] top-2 bottom-2 w-px bg-line-strong lg:left-7 lg:right-7 lg:top-[27px] lg:bottom-auto lg:h-px lg:w-auto" />
-            {CYCLE.map((c, i) => (
-              <li key={c.k} className="relative flex gap-5 lg:block">
-                <div className="relative z-10 grid h-14 w-14 shrink-0 place-items-center rounded-full border border-accent bg-bg font-display text-2xl text-accent">
-                  {i + 1}
-                </div>
-                <div>
-                  <h3 className="text-2xl lg:mt-5">{c.k}</h3>
-                  <p className="mt-2 max-w-[34ch] text-muted">{c.d}</p>
-                </div>
+        <section className="card hm-path" aria-labelledby="hm-did">
+          <h2 id="hm-did">I did the work</h2>
+          <p className="text-label text-subtle">Paid on every sale, in the same transaction. Six short steps, saved as a draft.</p>
+          <ol className="hm-six">
+            {STEPS.map(([icon, label]) => (
+              <li key={label}>
+                <span>
+                  <span className="medal medal-off">
+                    <Icon name={icon} />
+                  </span>
+                  {label}
+                </span>
               </li>
             ))}
           </ol>
-          <p className="mt-10 max-w-[60ch] text-muted">
-            You buy impact that already happened. The money goes straight to the people who created it, and that is how
-            more impact gets funded: after the result, not before.
-          </p>
-          <p className="mt-6">
-            <Link href="/methodology" className="link">How impact is scored →</Link>
-            <span className="mx-3 text-subtle">·</span>
-            <Link href="/roadmap" className="link">Roadmap →</Link>
-          </p>
+          <Link href="/tokenize" className="textlink">
+            <Icon name="text" />
+            Start with step one
+          </Link>
         </section>
       </div>
+
+      <section className="sec hm-counts" aria-labelledby="hm-done">
+        <h2 id="hm-done">
+          Done so far <small>test data, all networks</small>
+        </h2>
+        <ul className="hm-tiles">
+          {counts.map((c) => (
+            <li key={c.label} className="tile">
+              <Icon name={c.icon} />
+              <span className="num">{c.num}</span>
+              <span className="label">{c.label}</span>
+            </li>
+          ))}
+        </ul>
+      </section>
     </main>
   );
 }
