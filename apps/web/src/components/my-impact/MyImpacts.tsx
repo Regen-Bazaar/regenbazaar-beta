@@ -12,6 +12,7 @@ import { Sheet } from "../ui/Sheet";
 import { ErrorNote } from "../ErrorNote";
 import { NextUp, badgeIcon } from "./MyImpact";
 import { CreatorSignIn, useCreatorSession } from "./CreatorSignIn";
+import { FeedbackButton } from "../feedback/FeedbackButton";
 import { useCreatorProgress } from "./creator-data";
 import { areaIcon, areaName, fmtDate, plural } from "./data";
 import type { CreatorImpactRow, TrackMark, TrackStep } from "../../lib/creator-screen";
@@ -410,9 +411,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
                   {l.pausedByCreator ? (
                     "Nobody can buy until you resume. Bought editions and points are untouched."
                   ) : (
-                    <a href={TEAM} target="_blank" rel="noopener noreferrer" className="textlink">
-                      Ask the team why
-                    </a>
+                    <FeedbackButton label="Ask the team why" icon={null} />
                   )}
                 </span>
               </div>
@@ -430,9 +429,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
             </button>
           ) : null}
           {err && !ask && <ErrorNote text={err} className="text-danger" />}
-          <a href={TEAM} target="_blank" rel="noopener noreferrer" className="text-label text-subtle underline underline-offset-4 self-start">
-            Not your impact? Tell the team
-          </a>
+          <FeedbackButton label="Not your impact? Tell the team" icon={null} className="inline-flex min-h-11 items-center self-start text-label text-subtle underline underline-offset-4" />
           <Sheet open={ask !== null} onClose={() => setAsk(null)} title={ask === "resume" ? "Resume sales?" : "Stop sales?"}>
             <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
               <Emblem seed={r.submissionId} domain={r.domain} sdgs={r.sdgs} />

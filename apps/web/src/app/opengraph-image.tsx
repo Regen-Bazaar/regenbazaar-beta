@@ -21,10 +21,11 @@ export default async function Image() {
       .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
       .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
       .orderBy(desc(listings.createdAt))
-      .limit(12);
-    const seen = new Set<string>();
-    emblems = rows
-      .filter((r) => !seen.has(r.id) && seen.add(r.id))
+      .limit(60);
+    // One impact per area first, so the picture shows what the marketplace holds; then the newest of the rest.
+    const unique = rows.filter((r, i) => rows.findIndex((x) => x.id === r.id) === i);
+    const firstOfArea = unique.filter((r, i) => unique.findIndex((x) => x.domain === r.domain) === i);
+    emblems = [...firstOfArea, ...unique.filter((r) => !firstOfArea.includes(r))]
       .slice(0, 4)
       .map((r) => emblemSrc({ seed: r.id, domain: r.domain, sdgs: sdgNumbers((r.tags as { sdg?: unknown } | null)?.sdg) }));
   } catch {}
