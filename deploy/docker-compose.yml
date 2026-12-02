@@ -88,6 +88,10 @@ services:
       # On-chain. Network + addresses are baked in at build (NETWORK). OPERATOR key is server-only.
       SERVER_RPC_URL: ${RPC_URL:-}
       OPERATOR_PRIVATE_KEY: ${OPERATOR_PRIVATE_KEY:-}
+      # Revision 4 networks: one key per role (contract-revision.md section 3). Server-only.
+      VOUCHER_SIGNER_PRIVATE_KEY: ${VOUCHER_SIGNER_PRIVATE_KEY:-}
+      ATTESTER_PRIVATE_KEY: ${ATTESTER_PRIVATE_KEY:-}
+      WITHDRAWER_PRIVATE_KEY: ${WITHDRAWER_PRIVATE_KEY:-}
       # Validator access code for /verify (approve/reject + pending queue). Server-only.
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       # "shared" (default) = the access code above; "personal" = wallet sign-in with accounts, roles and the action log.

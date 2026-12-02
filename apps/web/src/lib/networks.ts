@@ -124,10 +124,14 @@ function arbitrumSepolia(): Network {
       testnet: true,
     }),
     eas: "0x95cD0E3bDbC670e057416D65C89B584a9a24d95d",
-    schemaUID: "0xa702ff6a03caf077d7c3d9631cca826721f83f0b62c7d9c73640bf2bb749d983",
-    primarySale: "0xf405669244d45E1C9d65C4af059921Dde76493F4", // v2 (partner share), 2026-10-06
-    primarySaleVersion: 2,
-    trwi: "0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da",
+    // Revision 4, redeployed 02.12.2026 with the audit fixes (deployments/arbitrum-sepolia.json "revision4"),
+    // switched 02.12.2026 on the owner's yes. Before: schema 0xa702…d983, sale v2 0xf405…93F4, TRWI 0x6F2C…e9da.
+    schemaUID: "0xd02074870d6a473151d7f85c12718fc0b7e600fac3001d7fbac22f052631d8d3",
+    primarySale: "0x0AbbEa7A36eB4d66A264E5908032fD8835a9A34C", // RegenPrimarySaleV3
+    primarySaleVersion: 3,
+    marketplace: "0x120fbD2A998f5280e412C29CC9b25CE00dA353bB", // RegenMarketplaceV2
+    trwi: "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8", // TRWIV4 proxy
+    // Revision 4 sells in saleCurrencies below; saleCurrency stays for the generation-3 history on screens.
     // NEXT_PUBLIC_SALE_CURRENCY=tUSDG switches to the stand-in while the Paxos testnet faucet is not
     // dispensing; both tokens are allowlisted on RegenPrimarySale.
     saleCurrency:
