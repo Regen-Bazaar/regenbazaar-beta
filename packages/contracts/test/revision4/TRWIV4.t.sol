@@ -271,15 +271,20 @@ contract TRWIV4Test is Revision4Base {
         trwi.reinstate(uid);
     }
 
-    function test_Reinstate_RevertsAfterRevocation() public {
-        bytes32 uid = _issue(1, address(0), 1);
+    /// Audit M-1: the admin can undo a withdrawal even after the EAS revocation. Holders retire again; the
+    /// revoked attestation still blocks new sales.
+    function test_Reinstate_WorksAfterRevocation() public {
+        bytes32 uid = _issue(1, address(0), 2);
         vm.prank(withdrawer);
         trwi.withdraw(uid, "ipfs://reason");
         _revoke(uid);
-        vm.expectRevert(TRWIV4.UID_Revoked.selector);
         vm.prank(admin);
         trwi.reinstate(uid);
-        assertTrue(trwi.isWithdrawn(1), "an approved withdrawal is final");
+        assertFalse(trwi.isWithdrawn(1));
+        assertTrue(trwi.marketTerms(1).tradable);
+        vm.prank(buyer);
+        trwi.retire(1, 1, "");
+        _expectRedeemRevert(_voucher(1, uid, address(0), 0), TRWIV4.UID_Revoked.selector);
     }
 
     // ---- revoked attestation: checked on every mint ----
@@ -294,15 +299,16 @@ contract TRWIV4Test is Revision4Base {
         bytes32 uid = _issue(1, address(0), 1);
         _revoke(uid);
         _expectRedeemRevert(_voucher(1, uid, address(0), 0), TRWIV4.UID_Revoked.selector);
-        assertFalse(trwi.marketTerms(1).tradable);
+        assertTrue(trwi.marketTerms(1).tradable, "a revocation alone never freezes holders");
     }
 
-    function test_Revoked_CannotBeRetired() public {
+    /// Audit M-1: only this contract's withdrawn mark freezes holders.
+    function test_Revoked_HoldersCanStillRetire() public {
         bytes32 uid = _issue(1, address(0), 1);
         _revoke(uid);
-        vm.expectRevert(TRWIV4.UID_Revoked.selector);
         vm.prank(buyer);
         trwi.retire(1, 1, "");
+        assertEq(trwi.retiredEditions(1), 1);
     }
 
     // ---- item 3: retire with contribution statement ----

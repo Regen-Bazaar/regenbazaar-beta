@@ -7,6 +7,10 @@ import { Revision4Base } from "./Revision4Base.sol";
 import { TRWIV4 } from "../../src/revision4/TRWIV4.sol";
 import { RegenPrimarySaleV3 } from "../../src/revision4/RegenPrimarySaleV3.sol";
 import { RegenMarketplaceV2 } from "../../src/revision4/RegenMarketplaceV2.sol";
+import {
+    RevocationRequest,
+    RevocationRequestData
+} from "@ethereum-attestation-service/eas-contracts/IEAS.sol";
 
 /// @dev A USDC-like coin whose issuer can block an address (USDC, USDT and most regulated stablecoins can).
 contract BlocklistUSD is ERC20 {
@@ -86,34 +90,49 @@ contract AuditFindingsTest is Revision4Base {
         assertTrue(t.tradable);
     }
 
-    // ---- M-1: the attester key can freeze honest holders where the admin cannot undo it ----
+    // ---- M-1: the attester key could freeze honest holders where the admin could not undo it ----
 
-    /// @dev EAS revocation is final in TRWIV4 (no retire, no resale, no reinstate), and the resolver lets an
-    ///      attester revoke even after its ATTESTER_ROLE was taken away. A stolen attester key therefore freezes
-    ///      every impact it attested; the timelock's only remedy is a token upgrade.
-    function test_M1_RotatedAttesterStillFreezesHolders_Demonstrated() public {
+    /// @dev Fixed (b): once ATTESTER_ROLE is taken from a leaked key, the resolver refuses its revocations.
+    function test_M1_RotatedAttesterCannotRevoke() public {
         bytes32 uid = _issue(1, address(0), 10);
         vm.startPrank(admin);
         resolver.revokeRole(resolver.ATTESTER_ROLE(), attester); // key rotated after a suspected leak
         vm.stopPrank();
+        vm.prank(attester);
+        vm.expectRevert(); // EAS InvalidRevocation
+        eas.revoke(
+            RevocationRequest({ schema: schemaUID, data: RevocationRequestData({ uid: uid, value: 0 }) })
+        );
+        assertEq(eas.getAttestation(uid).revocationTime, 0);
+    }
 
-        _revoke(uid); // the old key still revokes
-
+    /// @dev Fixed (a): a revocation by a key that still holds the role stops new sales only. Holders keep retire
+    ///      and resale; only TRWIV4's own withdrawn mark freezes them, and the admin can always undo that mark.
+    function test_M1_RevocationAloneNeverFreezesHolders() public {
+        bytes32 uid = _issue(1, address(0), 10);
+        _revoke(uid);
         vm.prank(buyer);
-        vm.expectRevert(TRWIV4.UID_Revoked.selector);
         trwi.retire(1, 1, "");
-        assertFalse(trwi.marketTerms(1).tradable);
+        assertTrue(trwi.marketTerms(1).tradable);
+        RegenPrimarySaleV3.Voucher memory v = _voucher(1, uid, address(0), 0);
+        bytes memory sig = _sign(v);
+        usd.mint(buyer2, PRICE);
+        vm.startPrank(buyer2);
+        usd.approve(address(sale), PRICE);
+        vm.expectRevert(TRWIV4.UID_Revoked.selector);
+        sale.redeem(v, 1, sig);
+        vm.stopPrank();
 
-        // The admin cannot reinstate: the impact was never marked withdrawn, and marking + reinstating is refused.
-        vm.prank(admin);
-        vm.expectRevert(TRWIV4.NotWithdrawn.selector);
-        trwi.reinstate(uid);
         vm.prank(withdrawer);
         trwi.withdraw(uid, "ipfs://reason");
+        vm.prank(buyer);
+        vm.expectRevert(TRWIV4.ImpactIsWithdrawn.selector);
+        trwi.retire(1, 1, "");
         vm.prank(admin);
-        vm.expectRevert(TRWIV4.UID_Revoked.selector);
-        trwi.reinstate(uid);
-        assertEq(trwi.balanceOf(buyer, 1), 10); // the editions stay, frozen in function
+        trwi.reinstate(uid); // undoable even after the revocation
+        vm.prank(buyer);
+        trwi.retire(1, 1, "");
+        assertEq(trwi.balanceOf(buyer, 1), 8);
     }
 
     // ---- L-1: a blocked payee stops sales of that impact ----

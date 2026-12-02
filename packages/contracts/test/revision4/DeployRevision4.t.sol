@@ -273,16 +273,18 @@ abstract contract DeployRevision4Checks is Test {
         vm.prank(buyer);
         RegenPrimarySaleV3(d.primarySale).redeem(v2, 1, sig2);
 
-        // an approved withdrawal (revoked in EAS) can never be reinstated, not even by the timelock
+        // the timelock can undo even a revoked withdrawal (audit M-1); the revocation still blocks new sales
         TimelockController tl = TimelockController(payable(d.timelock));
         bytes memory data = abi.encodeCall(TRWIV4.reinstate, (uid2));
         vm.prank(adminWallet);
         tl.schedule(d.trwi, 0, data, bytes32(0), bytes32("3"), DELAY);
         vm.warp(block.timestamp + DELAY);
-        vm.expectRevert();
         vm.prank(adminWallet);
         tl.execute(d.trwi, 0, data, bytes32(0), bytes32("3"));
-        assertTrue(t.withdrawnUID(uid2));
+        assertFalse(t.withdrawnUID(uid2));
+        vm.expectRevert(TRWIV4.UID_Revoked.selector);
+        vm.prank(buyer);
+        RegenPrimarySaleV3(d.primarySale).redeem(v2, 1, sig2);
 
         // a withdrawal without revocation (e.g. a misused withdrawer key) is undone only through the timelock
         vm.prank(attester);

@@ -31,8 +31,17 @@ contract AuthorizedAttesterResolver is SchemaResolver, AccessControl {
         return hasRole(ATTESTER_ROLE, attestation.attester);
     }
 
-    /// @dev EAS already restricts revocation to the original attester; allow it.
-    function onRevoke(Attestation calldata, uint256) internal pure override returns (bool) {
-        return true;
+    /// @dev EAS already restricts revocation to the original attester; it must also still hold ATTESTER_ROLE,
+    ///      so taking the role from a leaked key also stops it revoking (audit M-1).
+    function onRevoke(
+        Attestation calldata attestation,
+        uint256 /*value*/
+    )
+        internal
+        view
+        override
+        returns (bool)
+    {
+        return hasRole(ATTESTER_ROLE, attestation.attester);
     }
 }

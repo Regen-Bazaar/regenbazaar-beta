@@ -89,8 +89,9 @@ contract TRWIV4 is
         uint96 resalePartnerBps;
     }
 
-    /// @notice What our marketplace needs for one resale. `tradable` = registered, transferable, not
-    ///         withdrawn, attestation not revoked.
+    /// @notice What our marketplace needs for one resale. `tradable` = registered, transferable, not withdrawn.
+    ///         Holders depend only on this contract's own withdrawn mark, never on the EAS attestation's state, so
+    ///         a revocation (or expiry) alone stops new sales but never freezes editions already sold (audit M-1).
     struct MarketTerms {
         bool tradable;
         address creator;
@@ -320,7 +321,6 @@ contract TRWIV4 is
         Collection storage c = _collections[tokenId];
         if (c.maxEditions == 0) revert UnknownToken();
         if (withdrawnUID[c.easUID]) revert ImpactIsWithdrawn();
-        _requireLive(_attestation(c.easUID));
 
         uint256 iv = impactValueOf(tokenId, amount);
         statementId = ++statementCount;
@@ -348,12 +348,10 @@ contract TRWIV4 is
         emit ImpactWithdrawn(easUID, tokenIdForUID[easUID], msg.sender, reasonURI);
     }
 
-    /// @notice Undo a withdrawal that was NOT followed by an EAS revocation (e.g. a stolen withdrawer key marked
-    ///         good impact). Admin (timelock) only. An approved withdrawal also revokes the attestation, which EAS
-    ///         cannot undo, so such an impact can never be reinstated: this call reverts with UID_Revoked.
+    /// @notice Undo a withdrawal (e.g. a stolen withdrawer or attester key marked or revoked good impact). Admin
+    ///         (timelock) only. Holders can retire and resell again; a revoked attestation still blocks new sales.
     function reinstate(bytes32 easUID) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (!withdrawnUID[easUID]) revert NotWithdrawn();
-        if (eas.getAttestation(easUID).revocationTime != 0) revert UID_Revoked();
         withdrawnUID[easUID] = false;
         emit ImpactReinstated(easUID, tokenIdForUID[easUID], msg.sender);
     }
@@ -376,11 +374,8 @@ contract TRWIV4 is
     function marketTerms(uint256 tokenId) external view returns (MarketTerms memory t) {
         Collection storage c = _collections[tokenId];
         if (c.maxEditions == 0) return t;
-        Attestation memory att = eas.getAttestation(c.easUID);
-        bool live = att.revocationTime == 0
-            && (att.expirationTime == NO_EXPIRATION_TIME || att.expirationTime > block.timestamp);
         t = MarketTerms({
-            tradable: live && c.transferable && !withdrawnUID[c.easUID],
+            tradable: c.transferable && !withdrawnUID[c.easUID],
             creator: c.creator,
             royaltyBps: c.royaltyBps,
             resaleFeeBps: c.resaleFeeBps,
