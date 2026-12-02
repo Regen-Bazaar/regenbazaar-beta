@@ -200,7 +200,8 @@ export async function decideRequest(
       .where(and(mine, eq(withdrawalRequests.status, "approving")))
       .returning({ id: withdrawalRequests.id });
     if (rows.length === 0) return false; // the lease expired and another attempt took over: it finalises
-    await tx.update(listings).set({ withdrawnAt: now, withdrawnReason: r.reason, active: false }).where(eq(listings.id, l.id));
+    // Any pause by Regen Bazaar clears the creator's stamp, so a creator's Resume can never undo it.
+    await tx.update(listings).set({ withdrawnAt: now, withdrawnReason: r.reason, active: false, pausedByCreatorAt: null }).where(eq(listings.id, l.id));
     return true;
   });
   if (!finished) return fail(409, "another admin is finishing this withdrawal; try again in a few minutes");

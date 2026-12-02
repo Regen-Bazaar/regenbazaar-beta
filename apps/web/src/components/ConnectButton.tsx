@@ -11,7 +11,7 @@ import { Sheet } from "./ui/Sheet";
 
 const MENU: { href: string; label: string; note?: string; icon: IconName }[] = [
   { href: "/portfolio", label: "My impact", note: "Levels, badges and what you hold", icon: "grid" },
-  { href: "/dashboard", label: "Dashboard", note: "All tokenized impact", icon: "list" },
+  { href: "/my-impacts", label: "My impacts", note: "As a creator: sales and proof", icon: "list" },
   { href: "/guide", label: "Guide", icon: "book" },
 ];
 
