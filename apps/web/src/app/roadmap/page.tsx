@@ -48,32 +48,32 @@ function AheadCard({ p }: { p: AheadPhase }) {
   const shown = p.steps.slice(0, p.preview);
   const rest = p.steps.slice(p.preview);
   return (
-    <li className="card overflow-hidden p-4">
+    <li className="card overflow-hidden p-3.5">
       <div className="flex items-center gap-3">
         <IconDisc name={p.icon} />
-        <h3 className="text-xl leading-tight">{p.title}</h3>
+        <h3 className="text-lg leading-tight">{p.title}</h3>
       </div>
-      <p className="mt-3 text-base text-muted">{p.goal}</p>
+      <p className="mt-2 text-[0.9375rem] leading-snug text-muted">{p.goal}</p>
       {shown.length > 0 && (
-        <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+        <ul className="mt-3 space-y-1 border-t border-line pt-2.5">
           {shown.map((s) => (
-            <li key={s} className="flex gap-2 text-base">
+            <li key={s} className="flex gap-2 text-[0.9375rem] leading-snug">
               <Pip state={0} />
               <span>{s}</span>
             </li>
           ))}
         </ul>
       )}
-      <details className="group -mx-4 -mb-4 mt-3 border-t border-line">
-        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-4 text-base text-accent [&::-webkit-details-marker]:hidden">
+      <details className="group -mx-3.5 -mb-3.5 mt-2.5 border-t border-line">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-3.5 text-[0.9375rem] leading-snug text-accent [&::-webkit-details-marker]:hidden">
           <span>
             {p.preview > 0 ? "All" : ""} {p.steps.length} steps
           </span>
           <Icon name="down" className="h-5 w-5 transition-transform group-open:rotate-180" />
         </summary>
-        <ul className="space-y-1.5 px-4 pb-4 pt-1">
+        <ul className="space-y-1.5 px-3.5 pb-3.5 pt-1">
           {(p.preview > 0 ? rest : p.steps).map((s) => (
-            <li key={s} className="flex gap-2 text-base">
+            <li key={s} className="flex gap-2 text-[0.9375rem] leading-snug">
               <Pip state={0} />
               <span>{s}</span>
             </li>
@@ -141,15 +141,15 @@ export default function Roadmap() {
           </p>
           <ul className="space-y-4">
             {NOW.map((p) => (
-              <li key={p.id} className="card !border-[1.5px] !border-gold p-4">
+              <li key={p.id} className="card !border-[1.5px] !border-gold p-3.5">
                 <div className="flex items-center gap-3">
                   <IconDisc name={p.icon} now />
-                  <h3 className="text-xl leading-tight">{p.title}</h3>
+                  <h3 className="text-lg leading-tight">{p.title}</h3>
                 </div>
-                <p className="mt-3 text-base">{p.state}</p>
-                <ul className="mt-3 space-y-1.5 border-t border-line pt-3">
+                <p className="mt-2 text-[0.9375rem] leading-snug">{p.state}</p>
+                <ul className="mt-3 space-y-1 border-t border-line pt-2.5">
                   {p.steps.map((s) => (
-                    <li key={s.text} className="flex gap-2 text-base">
+                    <li key={s.text} className="flex gap-2 text-[0.9375rem] leading-snug">
                       <Pip state={s.state} />
                       <span>{s.text}</span>
                     </li>
@@ -187,7 +187,7 @@ export default function Roadmap() {
           <div className="rounded-2xl border border-dashed border-line-strong p-4">
             <div className="flex items-center gap-3">
               <IconDisc name="city" />
-              <p className="text-base text-muted">{PART2.note}</p>
+              <p className="text-[0.9375rem] leading-snug text-muted">{PART2.note}</p>
             </div>
             <ul className="mt-3 flex flex-wrap gap-1.5">
               {PART2.items.map((t) => (
@@ -202,7 +202,7 @@ export default function Roadmap() {
           <Head id="exploring" title="Exploring" tag="not promised" tagCls="bg-raised text-muted" />
           <ul className="card px-4 py-1">
             {EXPLORING.map((e) => (
-              <li key={e.text} className="grid min-h-11 grid-cols-[28px_minmax(0,1fr)] items-center gap-2.5 border-t border-line py-1.5 text-base first:border-t-0">
+              <li key={e.text} className="grid min-h-11 grid-cols-[28px_minmax(0,1fr)] items-center gap-2.5 border-t border-line py-1.5 text-[0.9375rem] leading-snug first:border-t-0">
                 <Icon name={e.icon} className="h-5 w-5 text-muted" />
                 <span>{e.text}</span>
               </li>

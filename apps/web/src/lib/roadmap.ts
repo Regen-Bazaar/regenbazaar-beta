@@ -75,11 +75,9 @@ export const DONE: DoneGroup[] = [
     when: "Dec",
     year: "2026",
     items: [
-      { icon: "spark", title: "New look for the whole app", note: "Marketplace, impact page, buy sheets, tokenize, validator cabinet, profiles and boards" },
-      { icon: "user", title: "My impacts for creators", note: "Sign in with the payout wallet, drafts, stop and resume sales" },
-      { icon: "flame", title: "Levels, badges and streaks", note: "For buyers and creators, with share pictures" },
-      { icon: "pin", title: "Map of impacts", note: "Every impact on its place" },
-      { icon: "token", title: "New sale contract live on two test networks", note: "Edition limit for new creators, payment in USDC on Arbitrum Sepolia and Celo Sepolia" },
+      { icon: "spark", title: "New look for the whole app", note: "Marketplace, impact page, tokenize, validator cabinet, profiles, boards" },
+      { icon: "user", title: "My impacts, levels, badges and map", note: "Creator sign-in and drafts, streaks, share pictures, every impact on its place" },
+      { icon: "token", title: "New sale contract on two test networks", note: "Edition limit for new creators, USDC on Arbitrum Sepolia and Celo Sepolia" },
     ],
   },
 ];
