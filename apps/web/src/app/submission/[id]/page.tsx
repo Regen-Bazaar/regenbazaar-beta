@@ -192,11 +192,38 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             {lastReview?.note && <span className="quote mt-2 block !text-meta">“{lastReview.note}”</span>}
           </Note>
         )}
+        <ol className="card flex items-start justify-between gap-1 p-3 text-center text-[0.8125rem] leading-tight" aria-label="Where this impact is">
+          {(["Sent", "Checked", "Verified", "On sale", "Sold out"] as const).map((label, i) => {
+            const bad = state === "rejected" && i === 1;
+            const done = i === 0;
+            const live = state === "pending" && i === 1;
+            return (
+              <li key={label} className={`flex min-w-0 flex-1 flex-col items-center gap-1.5 ${done || bad || live ? "" : "text-subtle"}`}>
+                <span
+                  className={`grid h-8 w-8 place-items-center rounded-full border-[1.5px] ${done ? "border-ok bg-ok text-bg" : bad ? "border-danger bg-danger text-bg" : live ? "border-gold bg-accent-tint" : "border-line-strong"}`}
+                >
+                  {done && <Icon name="check" className="h-4 w-4" />}
+                  {bad && <Icon name="x" className="h-4 w-4" />}
+                  {live && <Icon name="clock" className="h-4 w-4" />}
+                </span>
+                {label}
+              </li>
+            );
+          })}
+        </ol>
         {tiles}
         <p className="hint">
           <Icon name="lock" />
-          <span>It is not listed. Only people who have this link see the page until a validator verifies the impact.</span>
+          <span>
+            {state === "rejected"
+              ? "It is not listed and it is not for sale. The page opens only by its link."
+              : "It is not listed. Only people who have this link see the page until a validator verifies the impact."}
+          </span>
         </p>
+        <Link href="/my-impacts" className="btn btn-secondary">
+          <Icon name="grid" />
+          See my impacts
+        </Link>
         {reportLink}
       </main>
     );

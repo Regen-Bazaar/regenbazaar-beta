@@ -299,12 +299,16 @@ export function Sent({ id, title, area, sdgs, onAnother }: { id: string; title: 
                 </div>
               ))}
             </div>
-            <p className="text-meta text-muted">A validator checks your proof next. The impact is not listed for sale until then. Keep the link to the impact page to see the result.</p>
+            <p className="text-meta text-muted">A validator checks your proof next. The impact is not listed for sale until then. You will see the result on My impacts.</p>
           </div>
           <div className="tk-rowbtns">
-            <a href={`/submission/${id}`} className="btn btn-primary">
-              <Icon name="doc" />
-              Open the impact page
+            <a href="/my-impacts" className="btn btn-primary">
+              <Icon name="grid" />
+              See my impacts
+            </a>
+            <a href={`/submission/${id}`} className="btn btn-secondary">
+              <Icon name="eye" />
+              Preview the page, only you see it
             </a>
             <button type="button" className="btn btn-secondary" onClick={onAnother}>
               <Icon name="plus" />
@@ -313,6 +317,17 @@ export function Sent({ id, title, area, sdgs, onAnother }: { id: string; title: 
           </div>
         </div>
         <aside className="tk-side tk-aside">
+          <div className="card tk-box">
+            <div className="flex items-center gap-3">
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border-[1.5px] border-gold bg-accent-tint">
+                <Icon name={area ? DOMAIN_ICON[area] : "sprout"} className="h-5 w-5" />
+              </span>
+              <div>
+                <b className="block leading-tight">Once verified: points in {area ? DOMAIN_LABEL[area] : "your area"}</b>
+                <span className="text-meta text-muted">and your First impact badge</span>
+              </div>
+            </div>
+          </div>
           <WhatNext />
         </aside>
       </div>
