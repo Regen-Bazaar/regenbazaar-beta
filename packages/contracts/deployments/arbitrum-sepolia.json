@@ -96,7 +96,187 @@
     }
   },
   "revision4": {
-    "status": "deployed, NOT switched: networks.ts keeps primarySaleVersion 2; the old sale keeps its minting right",
+    "status": "deployed 02.12.2026 after audit fix M-1 (PR #135), NOT switched: networks.ts keeps primarySaleVersion 2; the old sale keeps its minting right",
+    "deployedAt": "2026-12-02",
+    "startBlock": 334407663,
+    "script": "script/DeployRevision4.s.sol (main c78d30a, includes #132 edition cap and #135 M-1 fix)",
+    "deployer": {
+      "address": "0xC52Cc12e63e8E1259AC109E2068b03977C82DF2A",
+      "note": "one-time key, holds no role after handover (checked on-chain)"
+    },
+    "contracts": {
+      "TimelockController": "0x787c0Ac5009134B7bA8D326e4Cf938D09e808a85",
+      "AuthorizedAttesterResolver": "0x20586F5E981761a3C0132eF21d93661f1142b94D",
+      "TRWIV4Proxy": "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8",
+      "TRWIV4Impl": "0x0C5a164259B281BcF5e9496f95762237390C1D0f",
+      "RegenPrimarySaleV3": "0x0AbbEa7A36eB4d66A264E5908032fD8835a9A34C",
+      "RegenMarketplaceV2": "0x120fbD2A998f5280e412C29CC9b25CE00dA353bB",
+      "EAS": "0x95cD0E3bDbC670e057416D65C89B584a9a24d95d",
+      "SchemaRegistry": "0xa5dB5eC4d2F1435f7cb3504414981347E28340b4"
+    },
+    "schemaUID": "0xd02074870d6a473151d7f85c12718fc0b7e600fac3001d7fbac22f052631d8d3",
+    "impactClaimSchema": "address creator,uint256 impactValue,string metadataURI,uint8 proofLevel,string methodologyVersion,address validator,address partner,bool transferable",
+    "eip712": {
+      "name": "RegenPrimarySale",
+      "version": "3"
+    },
+    "roles": {
+      "timelockProposerExecutorCanceller": "0x50418699cb44bfda9c9afc9b7a0b0d244d8927d2",
+      "timelockDelaySeconds": 300,
+      "adminOfAllFour": "TimelockController (self-administered)",
+      "upgrader": "TimelockController",
+      "minter": "RegenPrimarySaleV3",
+      "guardian": "0x7d85fcbb505d48e6176483733b62b51704e0bf95",
+      "voucherSigner": "0x3f10abC23cDE2e2ed4198232B833aA67F23108df",
+      "attester": "0xfF8C07Cc87Ecf621743689AA7dD70A9E60f33322",
+      "withdrawer": "0x12351592A932DC906a61EF02E962fa83499C6be4",
+      "feeRecipient": "0x303265Ac916CcD8844E2BD2a61c6522b19f19EcB",
+      "decidedBy": "owner 28.11.2026 (admin, guardian, three new server keys, delay 300, USDC only); feeRecipient = existing treasury, technical choice"
+    },
+    "currenciesAllowed": {
+      "USDC": {
+        "address": "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d",
+        "decimals": 6,
+        "issuer": "Circle (testnet)"
+      }
+    },
+    "paused": false,
+    "verified": "sourcify: all 6 exact_match 2026-12-02 (Blockscout API behind Cloudflare; Arbiscan not run)",
+    "checkedOnChain": "2026-12-02: timelock is admin of all four and of itself; deployer holds no admin or timelock role; admin wallet holds only proposer/executor/canceller; attester, minter (= sale), withdrawer, signer correct; delay 300; not paused; MAX_EDITIONS 100; USDC allowed on sale and marketplace; implementation initializers disabled",
+    "deployTxs": [
+      {
+        "step": "create TimelockController",
+        "to": "0x787c0ac5009134b7ba8d326e4cf938d09e808a85",
+        "tx": "0x811b865ab86c88f2e1832cf71a11936b8b054fc2da9ad9720c2d542380e468d6"
+      },
+      {
+        "step": "create AuthorizedAttesterResolver",
+        "to": "0x20586f5e981761a3c0132ef21d93661f1142b94d",
+        "tx": "0x016372119bd7742632cdfbad381dc9744a92001e084454d77968481ca258fbf5"
+      },
+      {
+        "step": "register(string,address,bool)",
+        "to": "0xa5db5ec4d2f1435f7cb3504414981347e28340b4",
+        "tx": "0x1d8615011ed11a71f123f21b588daf15026293f6d004421edf14bf55ae89dd92"
+      },
+      {
+        "step": "create TRWIV4",
+        "to": "0x0c5a164259b281bcf5e9496f95762237390c1d0f",
+        "tx": "0xb67f2c66f1c34a9c9d45a432baef5759fbc9d7a2c2fc135e16bf6037691d0352"
+      },
+      {
+        "step": "create ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0x70c17b436400140205b4509acb73a60aa863941e870a4adb16e87c1ab9d16808"
+      },
+      {
+        "step": "create RegenPrimarySaleV3",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0xfb387ae0dbc8cc99f35c2cf42a95bf643736f09dcb56b33ee098b82198c364f1"
+      },
+      {
+        "step": "create RegenMarketplaceV2",
+        "to": "0x120fbd2a998f5280e412c29cc9b25ce00da353bb",
+        "tx": "0xc993eed606015df2e60a626803a080a5a8a1c8cc00536cf43909ceade973ac6e"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0xeb971c888b07905daad5f80fe5ace9e272d50f3ea3636eb79f98d31320d246ca"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x120fbd2a998f5280e412c29cc9b25ce00da353bb",
+        "tx": "0x9a7cad9d0d42b701ed06002058a540347e26962d301b3b1b3551cb037a23f808"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0xd65db96fcb7dd05a5783584911a8a653c6430197cba978888440e66b059d0393"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0xfad7520f9c28e6efe67ce9f58e12f0addc5de91a246f7d47e80d5a96d1f60b57"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0xc2ddd9d27fe2a13186539c62cc51f84adbe5d518b02b0b0922896930578f5ece"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0xa10f2b247c979677900d629c4775e660b1be2c18bf001028abc996d486ccf30e"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0x2d35924b7268317adb99304cba6e5b642f28a3fb9ac7bf822b4c3408a19e8dc6"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0xb32d08d8a87d911bf2134f6fe47d06fed098b671944c9d5f047d7d94047731fe"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x120fbd2a998f5280e412c29cc9b25ce00da353bb",
+        "tx": "0x3367ac2ad456703d50d28294d2dd38df8cde13e1c3ca4a9e92573c46609a8e3e"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x20586f5e981761a3c0132ef21d93661f1142b94d",
+        "tx": "0xe9293fac5b675ed1b650d26d0c98712685b12bbba97e384348a3be413a7caae0"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0x3259ed833409ee0889e22dae5b40f9f20f705947b9c4c6f8213452cdc1f69651"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0x7e34825f17b5b58ed7732cbe0c8f3ba367ebf1186511a804766dd70dd0690f3a"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x120fbd2a998f5280e412c29cc9b25ce00da353bb",
+        "tx": "0x51761c0f7992288a68187147ccb92a163ce592c588db08ea979407dc24373f84"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x20586f5e981761a3c0132ef21d93661f1142b94d",
+        "tx": "0x660e31451b14cbb0a5875cefc07fabdeef4d377c943fc7ed068bf32a6408ee3d"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa9c4ffda1be1b2efd05fae25a48399e17d4d2cf8",
+        "tx": "0xfe39119fb6ece03edf6809e0f3b64af1c873bffe3088cd92a62b44d430a36a90"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c",
+        "tx": "0x15c3badc6d84bd06defb939d9362abe7645aa57d5339c48605ee07aa14d3fdbe"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x120fbd2a998f5280e412c29cc9b25ce00da353bb",
+        "tx": "0x97e3817d46018c1e6890accefccfccde480febc6d32fb7bc3daf843189c73a3b"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x20586f5e981761a3c0132ef21d93661f1142b94d",
+        "tx": "0x98da689ca64c62f44bdd9646da7ceb3f547015b9c64afe1689aa5fcb96ea4475"
+      }
+    ],
+    "notRunNeedsOwnerWallets": [
+      "timelock schedule/execute (admin wallet): unpause, reinstate, upgrade, currency changes",
+      "guardian pause (Anastasia's wallet)"
+    ]
+  },
+  "revision4Superseded20261128": {
+    "status": "SUPERSEDED 02.12.2026 by revision4 (audit M-1 needs a new resolver and schema). Never switched, holds only cycle test tokens 900000001-900000004.",
     "deployedAt": "2026-11-28",
     "startBlock": 333368639,
     "script": "script/DeployRevision4.s.sol (main ab53dc6)",
