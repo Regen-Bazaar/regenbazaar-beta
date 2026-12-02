@@ -1545,3 +1545,33 @@
     font-variant-numeric: tabular-nums;
   }
 }
+
+/* --- redesign phase 6: page-wide banner under the app bar (wallet on another network) --- */
+@layer components {
+  .topnote {
+    border-bottom: 1px solid var(--rb-line);
+    background: var(--rb-raised);
+  }
+  .topnote-in {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 10px;
+    padding-block: 12px;
+  }
+  .topnote-in > .ic {
+    margin-top: 2px;
+    color: var(--rb-accent);
+  }
+  .topnote b {
+    display: block;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .topnote span {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 1rem;
+    line-height: 1.35;
+    color: var(--rb-muted);
+  }
+}
