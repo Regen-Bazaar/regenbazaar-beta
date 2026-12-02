@@ -7,7 +7,7 @@
   "schemaUID": "0xc9c7678fbad9ec95e2ef6f480b10391bb7dcb1df7feec189411a439fd850f64e",
   "impactClaimSchema": "address ngo,uint256 impactValue,string metadataURI",
   "explorer": "https://celo-sepolia.blockscout.com",
-  "verified": "blockscout \u2014 REBAZ, TRWI (impl + ERC1967 proxy), TRWIStaking, RegenMarketplace, RegenPrimarySale, AuthorizedAttesterResolver all source-verified",
+  "verified": "blockscout — REBAZ, TRWI (impl + ERC1967 proxy), TRWIStaking, RegenMarketplace, RegenPrimarySale, AuthorizedAttesterResolver all source-verified",
   "contracts": {
     "SchemaRegistry": "0x28747503194756DF51503902949c66D2F3579625",
     "EAS": "0x82448c9c9b95Da5dCe9905F9C59CcCA0DF346df8",
@@ -55,8 +55,204 @@
     "e2e": {
       "date": "2026-10-06",
       "redeemTx": "0x4282c307e9d16875492cd5591fe3eca19adb79479cb84193568869594318937e",
-      "result": "10 editions for 0.1 CELO, partner 0x\u2026dEaD paid 0.005 CELO (5%), PartnerPaid emitted"
+      "result": "10 editions for 0.1 CELO, partner 0x…dEaD paid 0.005 CELO (5%), PartnerPaid emitted"
     },
     "v1MinterRevokeTx": "0x2b60fe7b456726fef7173be6a94f3f0b4b971b4be833c9498cfc3973970d124c"
+  },
+  "revision4": {
+    "status": "deployed and switched 02.12.2026 (owner's yes)",
+    "deployedAt": "2026-12-02",
+    "startBlock": 42925248,
+    "script": "script/DeployRevision4.s.sol (main e727043, includes #132 and #135)",
+    "deployer": {
+      "address": "0xC52Cc12e63e8E1259AC109E2068b03977C82DF2A",
+      "note": "one-time key, holds no role after handover (checked on-chain)"
+    },
+    "contracts": {
+      "TimelockController": "0xbcb23d2792c016D7ab5752EA05A6c1b78C143764",
+      "AuthorizedAttesterResolver": "0x7AaDFBDbb21f8F208119266aFC81585357BBb18E",
+      "TRWIV4Proxy": "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5",
+      "TRWIV4Impl": "0xBe2E2B91Ae71eaF9007a272Cdf105182B14BDfd0",
+      "RegenPrimarySaleV3": "0x7F992AAbE7D6EB69363711CdDeaf8895646A0C69",
+      "RegenMarketplaceV2": "0x36AE5263280A4F371975512f362ee5eEfDCFe166",
+      "EAS": "0x82448c9c9b95Da5dCe9905F9C59CcCA0DF346df8",
+      "SchemaRegistry": "0x28747503194756DF51503902949c66D2F3579625"
+    },
+    "schemaUID": "0x6541ad9934badc173556aa02ee62b0a5823cdd6605c9786d4e1e326817425a6b",
+    "impactClaimSchema": "address creator,uint256 impactValue,string metadataURI,uint8 proofLevel,string methodologyVersion,address validator,address partner,bool transferable",
+    "eip712": {
+      "name": "RegenPrimarySale",
+      "version": "3"
+    },
+    "roles": {
+      "timelockProposerExecutorCanceller": "0x50418699cb44bfda9c9afc9b7a0b0d244d8927d2",
+      "timelockDelaySeconds": 300,
+      "adminOfAllFour": "TimelockController (self-administered)",
+      "upgrader": "TimelockController",
+      "minter": "RegenPrimarySaleV3",
+      "guardian": "0x7d85fcbb505d48e6176483733b62b51704e0bf95",
+      "voucherSigner": "0x3f10abC23cDE2e2ed4198232B833aA67F23108df",
+      "attester": "0xfF8C07Cc87Ecf621743689AA7dD70A9E60f33322",
+      "withdrawer": "0x12351592A932DC906a61EF02E962fa83499C6be4",
+      "feeRecipient": "0x303265Ac916CcD8844E2BD2a61c6522b19f19EcB",
+      "decidedBy": "owner 28.11.2026 (admin, guardian, three new server keys, delay 300, USDC only); feeRecipient = existing treasury, technical choice"
+    },
+    "currenciesAllowed": {
+      "USDC": {
+        "address": "0x01C5C0122039549AD1493B8220cABEdD739BC44E",
+        "decimals": 6,
+        "issuer": "Circle (testnet)"
+      },
+      "USDm": {
+        "address": "0xdE9e4C3ce781b4bA68120d6261cbad65ce0aB00b",
+        "decimals": 18,
+        "issuer": "Mento (Celo dollar, testnet)"
+      }
+    },
+    "paused": false,
+    "verified": "sourcify: all 6 exact_match 2026-12-02",
+    "checkedOnChain": "2026-12-02: timelock admin of all four and itself; deployer holds nothing; admin wallet only proposer/executor/canceller; attester, minter (= sale), withdrawer, signer correct; delay 300; not paused; MAX_EDITIONS 100; USDC and USDm allowed on sale and marketplace; implementation initializers disabled",
+    "note": "Same addresses as the superseded 28.11 Arbitrum set: same one-time deployer, nonce 0 on a fresh chain.",
+    "deployTxs": [
+      {
+        "step": "create TimelockController",
+        "to": "0xbcb23d2792c016d7ab5752ea05a6c1b78c143764",
+        "tx": "0xbc9d5f518ce87e0bcd9b2fe7c37d8e4470a67164c6883eebd754416bf2856b44"
+      },
+      {
+        "step": "create AuthorizedAttesterResolver",
+        "to": "0x7aadfbdbb21f8f208119266afc81585357bbb18e",
+        "tx": "0xaa37c7facc93983ecd4cb2adf5ea808b2403a2b3e6169882c2be2b7aea907d54"
+      },
+      {
+        "step": "register(string,address,bool)",
+        "to": "0x28747503194756df51503902949c66d2f3579625",
+        "tx": "0x8c8eb97d429fd9659bc2249e7bf0584ac499170d6e6602740d0de00bff075dd2"
+      },
+      {
+        "step": "create TRWIV4",
+        "to": "0xbe2e2b91ae71eaf9007a272cdf105182b14bdfd0",
+        "tx": "0xdeedb33ebc0cb9f460c0340378d2caaa1c1239e769ee5f0899c4320cd085028e"
+      },
+      {
+        "step": "create ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0x4552b53d73043c6724df00da9dfc6c9b3d27bac1b366b543554b8b09994e6152"
+      },
+      {
+        "step": "create RegenPrimarySaleV3",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0xb30441ef3643bc70b454c4f0e0573e626077a8b463a99351ef3dbf74d93450e1"
+      },
+      {
+        "step": "create RegenMarketplaceV2",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0x88ca7d9e3bff249e144aedcab78bd96435cff84d496ce82370084bd40c8ab194"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0xc0b984300c8b19ebcbe0015e93637268839bfca63a3931f4be487c97437ac499"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0x8b34144942ce348956e06fef52e84ed235df861c02236afd0a692c54b9efa88a"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0x79c352fc4c9facd79e51f0f090a909a1d9d79645540eb7c438bfd088914de811"
+      },
+      {
+        "step": "setCurrencyAllowed(address,bool)",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0xe7b92e355de5ef4a9f38aa4ce9df83953ee8007874ba4c836a6600ea220d661d"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0xce5650d8168a9461b4e9a034882f2992ee30843a75f3ee163f87defe15f31329"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0xc4e1e82b75e54a49151e173b598b2ad8f23ac01e25d2762db9e0789b8cf77d24"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0xd2535ef49c6c1f7151c10e4ee4f8bb6215ef7c1caa3ec91cd4f7413840ec6da6"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0x4bf68f7fadf504d0440bc6ffed999be544e1c3fa3a23cbffc4f82ea22b5faafb"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0x568f4990a2397d0f9305c1469dc4e6b690432bf0666b1d8747f27d1188d5bd47"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0x7d3a86a21ec272dc695d66bf524700a585f2ffba707a275b252831e32cc0174b"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0x7500468404daeb1fe1549f2412fb86f17536b22820bed12b4d28e04bde891159"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x7aadfbdbb21f8f208119266afc81585357bbb18e",
+        "tx": "0x0f5d385eea2d414267ca3eae3eb723f462ce662576d6af667bc03d34adc34c93"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0x4f10bdd2690ccc6c88eaa837a5467c0ba870748234652f62212763846395624c"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0xeeb146eeee1585e80c32d569df551b522e3ffba5fae5b0f29f636c48018389b9"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0xdc1942859a541e0f8a951872990567ecabbb8d62535a38e74fa437aade34c47e"
+      },
+      {
+        "step": "grantRole(bytes32,address)",
+        "to": "0x7aadfbdbb21f8f208119266afc81585357bbb18e",
+        "tx": "0x2a7d47784ba4c596f0cde9883d5339695da1082856b3ee6695092a5655067508"
+      },
+      {
+        "step": "call ERC1967Proxy",
+        "to": "0xa46c092d014d8fc79712f566f5b96bdfa3af53a5",
+        "tx": "0x1f95497a0332c34d2daeeb664a52c6cb73ee76e1a581c5ac619e43a055ea9fef"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x7f992aabe7d6eb69363711cddeaf8895646a0c69",
+        "tx": "0x0a6eb6eb25ff476a5b8eb99851e571bd0347433696664d6e569eb42ac40a48ae"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x36ae5263280a4f371975512f362ee5eefdcfe166",
+        "tx": "0x23475ab86d2c4893573df38263fd3188c7cdaf68941edb6a58f8004ced6fc944"
+      },
+      {
+        "step": "renounceRole(bytes32,address)",
+        "to": "0x7aadfbdbb21f8f208119266afc81585357bbb18e",
+        "tx": "0x5da2ee56af02740f72b99e5eb78b4fb90398f7ef144a1e556431007b2732f4f6"
+      }
+    ],
+    "notRunNeedsOwnerWallets": [
+      "timelock schedule/execute (admin wallet): unpause, reinstate, upgrade, currency changes",
+      "guardian pause (Anastasia's wallet)"
+    ]
   }
 }

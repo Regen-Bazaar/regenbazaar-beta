@@ -107,10 +107,13 @@ function celoSepolia(): Network {
       testnet: true,
     }),
     eas: "0x82448c9c9b95Da5dCe9905F9C59CcCA0DF346df8",
-    schemaUID: "0xc9c7678fbad9ec95e2ef6f480b10391bb7dcb1df7feec189411a439fd850f64e",
-    primarySale: "0x02f8F96aDFCBF07b4D028318eBD76bf8e4D24f76", // v2 (partner share), 2026-10-06
-    primarySaleVersion: 2,
-    trwi: "0xA1A10570534681606eF67Bc8DDeda6061Dd8a8f0",
+    // Revision 4, deployed and switched 02.12.2026 (deployments/celo-sepolia.json "revision4").
+    // Before: schema 0xc9c7…f64e, sale v2 0x02f8…4f76, TRWI 0xA1A1…a8f0.
+    schemaUID: "0x6541ad9934badc173556aa02ee62b0a5823cdd6605c9786d4e1e326817425a6b",
+    primarySale: "0x7F992AAbE7D6EB69363711CdDeaf8895646A0C69", // RegenPrimarySaleV3
+    primarySaleVersion: 3,
+    marketplace: "0x36AE5263280A4F371975512f362ee5eEfDCFe166", // RegenMarketplaceV2
+    trwi: "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5", // TRWIV4 proxy
     saleCurrency: { address: NATIVE, symbol: "CELO", decimals: 18 },
     // Revision 4 (owner decision 28.11.2026): Circle USDC (developers.circle.com/stablecoins/usdc-contract-addresses)
     // and Celo's dollar USDm (docs.mento.org/mento-v3/build/deployments/addresses, docs.celo.org token contracts).
