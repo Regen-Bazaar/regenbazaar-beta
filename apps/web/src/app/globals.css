@@ -659,6 +659,8 @@
   }
   .sheet-body {
     position: relative;
+    /* a sheet opened from a centred block (an empty state) reads from the left like any other */
+    text-align: left;
     display: flex;
     flex-direction: column;
     gap: 16px;
