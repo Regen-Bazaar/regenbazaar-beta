@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { parseUnits } from "viem";
 import { erc20Abi, feeOverrides } from "../lib/chain";
+import { payCoin } from "../lib/networks";
 import { NO_WALLET_HINT } from "../lib/wallet";
 import { useNetwork } from "./NetworkProvider";
 import { useConnectWallet } from "./useConnectWallet";
@@ -15,7 +16,7 @@ import { Icon } from "./ui/Icon";
 export function TestTokens({ link = false }: { link?: boolean } = {}) {
   const net = useNetwork();
   const chain = net.chain;
-  const SALE_CURRENCY = net.saleCurrency;
+  const SALE_CURRENCY = payCoin(net); // revision 4 pays in a real test stablecoin: no one-tap stand-in
   const { address, isConnected, chainId } = useAccount();
   const publicClient = usePublicClient({ chainId: chain.id });
   const { connectAny } = useConnectWallet();

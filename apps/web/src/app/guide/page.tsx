@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NATIVE, enabledNetworks } from "../../lib/networks";
+import { NATIVE, coinFaucet, enabledNetworks, payCoin } from "../../lib/networks";
 import { currentNetwork } from "../../lib/network-server";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import { FeedbackButton } from "../../components/feedback/FeedbackButton";
@@ -61,7 +61,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
   const sp = await searchParams;
   const tab: Tab = TABS.find((t) => t.key === sp.tab)?.key ?? "buy";
   const NETWORK = await currentNetwork();
-  const cur = NETWORK.saleCurrency;
+  const cur = payCoin(NETWORK);
   const native = cur.address === NATIVE;
   const gas = NETWORK.chain.nativeCurrency.symbol;
   const chain = NETWORK.chain.name;
@@ -78,7 +78,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
     {
       icon: "drop",
       title: "Get test tokens",
-      sub: native ? `test ${gas} pays the fee and the purchase on ${chain}` : cur.testMint ? `one tap inside the buy step on ${chain}` : `${cur.symbol} from the Paxos faucet, and a little ${gas} for fees`,
+      sub: native ? `test ${gas} pays the fee and the purchase on ${chain}` : cur.testMint ? `one tap inside the buy step on ${chain}` : `${cur.symbol} from the ${coinFaucet(cur)?.name ?? "test faucet"}, and a little ${gas} for fees`,
     },
     { icon: "store", title: "Buy an edition", sub: native ? "one confirmation in your wallet" : "two confirmations in your wallet" },
     { icon: "grid", title: "See it in My impact", sub: "points, level and badges update" },
@@ -208,7 +208,8 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                   <h2>Test tokens by network</h2>
                   <div className="card gd-nets">
                     {enabledNetworks().map((n) => {
-                      const c = n.saleCurrency;
+                      const c = payCoin(n);
+                      const faucet = coinFaucet(c);
                       const g = n.chain.nativeCurrency.symbol;
                       const nat = c.address === NATIVE;
                       return (
@@ -217,7 +218,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                             <Icon name="globe" />
                             <span>
                               <b>{n.chain.name}</b>
-                              <span>{nat ? `pay in ${c.symbol}, the fee token` : c.testMint ? `pay in ${c.symbol}, given in the buy step` : `pay in ${c.symbol} from the Paxos faucet`}</span>
+                              <span>{nat ? `pay in ${c.symbol}, the fee token` : c.testMint ? `pay in ${c.symbol}, given in the buy step` : `pay in ${c.symbol} from the ${faucet?.name ?? "test faucet"}`}</span>
                             </span>
                             <Icon name="down" className="gd-chev" />
                           </summary>
@@ -240,10 +241,10 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                               ) : (
                                 <>
                                   open the{" "}
-                                  <a href="https://faucet.paxos.com/" target="_blank" rel="noopener noreferrer" className="link">
-                                    Paxos faucet
+                                  <a href={faucet?.url ?? "https://faucet.circle.com/"} target="_blank" rel="noopener noreferrer" className="link">
+                                    {faucet?.name ?? "test faucet"}
                                   </a>
-                                  , choose {n.chain.name} and USDG. It is sometimes empty; if so, use Arbitrum Sepolia.
+                                  , choose {n.chain.name} and {c.symbol}.{c.symbol === "USDG" ? " It is sometimes empty; if so, use Arbitrum Sepolia." : ""}
                                 </>
                               )}
                             </p>

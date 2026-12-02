@@ -34,6 +34,18 @@ export function usdPerUnit(_currency: SaleCurrency): number {
 /** Revision 4 listings store the price per edition in USD with this many decimals, independent of the coin. */
 export const USD_PRICE_DECIMALS = 6;
 
+/** The coin a buyer pays with by default: the first revision 4 stablecoin, else today's sale currency. */
+export function payCoin(net: Pick<Network, "primarySaleVersion" | "saleCurrency" | "saleCurrencies">): SaleCurrency {
+  return buyerCurrencies(net)[0] ?? net.saleCurrency;
+}
+
+/** Where a tester gets the pay coin: Circle's faucet for USDC, Paxos's for USDG. */
+export function coinFaucet(coin: SaleCurrency): { name: string; url: string } | null {
+  if (coin.symbol.startsWith("USDC")) return { name: "Circle faucet", url: "https://faucet.circle.com/" };
+  if (coin.symbol === "USDG") return { name: "Paxos faucet", url: "https://faucet.paxos.com/" };
+  return null;
+}
+
 /** Coins a buyer may pay with on this network: the revision 4 list, else today's single sale currency. */
 export function buyerCurrencies(net: Pick<Network, "primarySaleVersion" | "saleCurrency" | "saleCurrencies">): SaleCurrency[] {
   return net.primarySaleVersion === 3 ? (net.saleCurrencies ?? []) : [net.saleCurrency];
