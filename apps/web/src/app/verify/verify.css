@@ -178,7 +178,11 @@ a.vf-row:hover {
   padding-left: 42px;
 }
 
-/* Team, log: simple rows */
+/* Team, log: simple rows. Base rules first: the wide-screen grid below must come after them to win. */
+.vf-l {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
 .vf-t {
   grid-template-columns: 44px minmax(0, 1fr) auto;
   align-items: center;
@@ -190,10 +194,6 @@ a.vf-row:hover {
   .vf-l {
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 0.9fr) minmax(0, 1.6fr) minmax(0, 1.6fr);
   }
-}
-.vf-l {
-  grid-template-columns: minmax(0, 1fr);
-  gap: 4px;
 }
 
 .vf-form {
