@@ -51,7 +51,7 @@ export const loadImpact = cache(async (id: string) => {
   const NETWORK = await currentNetwork();
   const db = await getDb();
   const [row] = await db
-    .select({ s: impactSubmissions, orgId: organizations.id, orgName: organizations.name })
+    .select({ s: impactSubmissions, orgId: organizations.id, orgName: organizations.name, orgSlug: organizations.slug })
     .from(impactSubmissions)
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
     .where(eq(impactSubmissions.id, id))
@@ -89,7 +89,7 @@ export const loadImpact = cache(async (id: string) => {
     NETWORK,
     s,
     isPublic: PUBLIC_STATUSES.includes(s.status),
-    org: { id: row.orgId, name: row.orgName, verifiedImpacts: creatorVerified },
+    org: { id: row.orgId, name: row.orgName, slug: row.orgSlug, verifiedImpacts: creatorVerified },
     lastReview: lastReview ?? null,
     listing: listing ?? null,
     partner: partner ?? null,

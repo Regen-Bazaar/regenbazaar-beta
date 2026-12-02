@@ -483,7 +483,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           {buy}
         </>
       )}
-      <CreatorCard name={d.org.name} sub={`${d.org.verifiedImpacts} verified ${d.org.verifiedImpacts === 1 ? "impact" : "impacts"}`} />
+      <CreatorCard name={d.org.name} sub={`${d.org.verifiedImpacts} verified ${d.org.verifiedImpacts === 1 ? "impact" : "impacts"}`} href={`/creator/${d.org.slug}`} />
       <div className="flex flex-col">
         {reportLink}
         {listing && (

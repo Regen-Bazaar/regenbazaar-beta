@@ -1,0 +1,79 @@
+/* Public profiles of creators and buyers (redesign phase 6). Levels, badges and collection reuse the "My impact" parts. */
+.pf {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding-block: 20px 32px;
+}
+.pf-side,
+.pf-main {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+.pf-head {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+}
+.pf-face {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rb-primary);
+  color: var(--rb-on-primary);
+  font-family: var(--font-display);
+  font-size: 2rem;
+}
+.pf-face-buyer {
+  background: var(--rb-raised);
+  color: var(--rb-fg);
+}
+.pf-head h1 {
+  font-size: 1.75rem;
+  line-height: 1.05;
+  overflow-wrap: anywhere;
+}
+.pf-head .fact {
+  display: flex;
+  margin-top: 4px;
+}
+.pf-about {
+  max-width: 60ch;
+  color: var(--rb-muted);
+  overflow-wrap: anywhere;
+}
+.pf .sec > h2 {
+  font-size: 1.5rem;
+}
+.pf-badges .mi-badge {
+  cursor: default;
+}
+@media (min-width: 1024px) {
+  .pf {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.9fr);
+    align-items: start;
+    gap: 40px;
+    padding-block: 40px 56px;
+  }
+  .pf-head {
+    grid-template-columns: 96px minmax(0, 1fr);
+    gap: 20px;
+  }
+  .pf-face {
+    width: 96px;
+    height: 96px;
+    font-size: 2.75rem;
+  }
+  .pf-head h1 {
+    font-size: 2.25rem;
+  }
+  .pf-main .tiles .num {
+    font-size: 2rem;
+  }
+}
