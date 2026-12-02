@@ -99,3 +99,38 @@ a.rk-row:hover {
     font-size: 1.25rem;
   }
 }
+.rk-cols {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.rk-card {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px 14px;
+  padding: 16px;
+}
+.rk-card b {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.rk-card div > span {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--rb-muted);
+}
+.rk-card > .btn {
+  grid-column: 1 / -1;
+}
+@media (min-width: 1024px) {
+  .rk-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px;
+  }
+}

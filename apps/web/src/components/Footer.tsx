@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { Icon, type IconName } from "./ui/Icon";
+import { FeedbackButton } from "./feedback/FeedbackButton";
 
 const LEARN: { href: string; label: string; icon: IconName }[] = [
   { href: "/guide", label: "Guide", icon: "book" },
@@ -33,6 +34,7 @@ export function Footer() {
                 {l.label}
               </Link>
             ))}
+            <FeedbackButton label="Feedback" className={LINK} icon={null} />
           </nav>
           <nav aria-label="Elsewhere" className="flex flex-wrap gap-x-4">
             {ELSEWHERE.map((l) => (

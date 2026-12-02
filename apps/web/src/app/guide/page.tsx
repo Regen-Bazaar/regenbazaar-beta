@@ -2,6 +2,7 @@ import Link from "next/link";
 import { NATIVE, enabledNetworks } from "../../lib/networks";
 import { currentNetwork } from "../../lib/network-server";
 import { Icon, type IconName } from "../../components/ui/Icon";
+import { FeedbackButton } from "../../components/feedback/FeedbackButton";
 import "./guide.css";
 
 export const metadata = {
@@ -274,9 +275,10 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                   Impacts marked “test data” or “sample data” are samples.
                 </p>
               </section>
+              <FeedbackButton label="Something unclear? Tell us where you got stuck" />
               <a href="https://t.me/regen_bazaar" target="_blank" rel="noopener noreferrer" className="textlink">
-                <Icon name="chat" />
-                Something unclear? Tell us in the community chat
+                <Icon name="share" />
+                Or ask in the community chat
               </a>
               <Link href="/roadmap" className="textlink">
                 <Icon name="calendar" />

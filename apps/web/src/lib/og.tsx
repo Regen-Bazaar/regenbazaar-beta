@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { ReactNode } from "react";
 import { LOGO_PATHS } from "../components/Logo";
+import { renderEmblemSvg, type EmblemInput } from "./emblem";
 
 // Link-preview images (Open Graph / X cards), rendered with next/og. Fonts are read from public/fonts; the
 // standalone Docker image runs from the repo root, `next dev` from apps/web, so both locations are tried.
@@ -24,45 +25,47 @@ export async function ogFonts() {
   ];
 }
 
-export const INK = "#1b0f08";
-export const PAPER = "#f7f3e4";
-export const GOLD = "#d8b85a";
-export const MUTED = "#d9ccb0";
+// Light paper look, as the site (redesign phase 6). Names are kept from the earlier dark frame.
+export const INK = "#25150d";
+export const PAPER = "#f5efdc";
+export const SURFACE = "#fffbef";
+export const GOLD = "#654d10"; // accent ink: readable on paper
+export const MUTED = "#4f3d2c";
+export const GREEN = "#3f6c3b";
+export const LINE = "rgba(37,21,13,0.18)";
 
+/** The impact's emblem as a picture source for next/og. Built from the id, the area and goal numbers only. */
+export function emblemSrc(input: EmblemInput): string {
+  return `data:image/svg+xml;base64,${Buffer.from(renderEmblemSvg(input, 400)).toString("base64")}`;
+}
 
-/** Brand frame: ink background with the green and gold glows of the site hero, logo top-left, URL bottom. */
-export function OgFrame({ children }: { children: ReactNode }) {
+/** One number with its label, as the tiles of the site. */
+export function OgTile({ num, label }: { num: string; label: string }) {
   return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        display: "flex",
-        flexDirection: "column",
-        padding: "56px 72px",
-        backgroundColor: INK,
-        backgroundImage:
-          "radial-gradient(circle at 85% 25%, rgba(63,108,59,0.55), rgba(27,15,8,0) 55%), radial-gradient(circle at 60% 110%, rgba(189,158,72,0.35), rgba(27,15,8,0) 50%)",
-        color: PAPER,
-        fontFamily: "EB",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
-        <svg width="96" height="42" viewBox="0 0 73 32" fill={PAPER}>
-          {LOGO_PATHS.map((d) => (
-            <path key={d} d={d} />
-          ))}
-        </svg>
-        <div style={{ display: "flex", fontFamily: "Acma", fontSize: 34 }}>
-          Regen&nbsp;<span style={{ color: GOLD }}>Bazaar</span>
-        </div>
-      </div>
-      <div style={{ display: "flex", flex: 1 }}>{children}</div>
-      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 24, color: MUTED, letterSpacing: 2 }}>
-        <span>app.regenbazaar.com</span>
-        <span>TESTNET BETA</span>
-      </div>
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", width: 250, height: 170, borderRadius: 24, border: `2px solid ${LINE}`, backgroundColor: SURFACE }}>
+      <div style={{ display: "flex", fontFamily: "Acma", fontSize: 64, lineHeight: 1 }}>{num}</div>
+      <div style={{ display: "flex", marginTop: 10, fontSize: 26, color: MUTED }}>{label}</div>
     </div>
   );
 }
 
+/** Brand frame: paper background, logo top-left, address and "Test version" at the bottom. */
+export function OgFrame({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "56px 64px", backgroundColor: PAPER, color: INK, fontFamily: "EB" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 18 }}>
+        <svg width="92" height="40" viewBox="0 0 73 32" fill={INK}>
+          {LOGO_PATHS.map((d) => (
+            <path key={d} d={d} />
+          ))}
+        </svg>
+        <div style={{ display: "flex", fontFamily: "Acma", fontSize: 36 }}>Regen Bazaar</div>
+      </div>
+      <div style={{ display: "flex", flex: 1 }}>{children}</div>
+      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 26, color: MUTED }}>
+        <span>app.regenbazaar.com</span>
+        <span>Test version</span>
+      </div>
+    </div>
+  );
+}
