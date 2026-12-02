@@ -80,7 +80,7 @@ export default async function BuyerProfile({ params }: { params: Promise<{ name:
             )}
           </div>
         </header>
-        <div className="flex flex-wrap gap-2">
+        <div className="pf-acts flex flex-wrap gap-2">
           <ShareLink title={`${b.name} on Regen Bazaar`} path={`/buyer/${encodeURIComponent(b.key)}`} />
         </div>
         {p.units.length > 0 && (
@@ -149,7 +149,7 @@ export default async function BuyerProfile({ params }: { params: Promise<{ name:
           </section>
         )}
         {badges.length > 0 && (
-          <section className="sec">
+          <section className="sec pf-last">
             <h2>
               Badges <small>{badges.length} earned</small>
             </h2>
@@ -165,7 +165,7 @@ export default async function BuyerProfile({ params }: { params: Promise<{ name:
             </ul>
           </section>
         )}
-        <p className="hint">
+        <p className="hint pf-last">
           <Icon name="link" />
           {PUBLIC_LINE.replace("Your profile shows the name you chose.", "This profile shows the name its owner chose.")}
         </p>

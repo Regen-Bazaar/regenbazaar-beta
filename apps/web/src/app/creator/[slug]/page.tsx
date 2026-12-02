@@ -63,8 +63,9 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
   const since = live.length ? new Date(Math.min(...c.listings.map((l) => l.createdAt.getTime()))) : null;
   const site = safeHref(org.website);
   const opened = c.levels.filter((l) => l.level > 0).length;
-  const badges = [...c.badges, ...c.impactBadges.filter((b) => b.earned)].sort((a, b) => Number(b.earned) - Number(a.earned));
-  const earned = c.badges.filter((b) => b.earned).length;
+  // Earned first (the nine creator badges, then badges for units delivered), then the creator badges still open.
+  const badges = [...c.badges.filter((b) => b.earned), ...c.impactBadges.filter((b) => b.earned), ...c.badges.filter((b) => !b.earned)];
+  const earned = badges.filter((b) => b.earned).length;
   const tiles = [
     ...c.units.slice(0, 2).map((u) => ({ key: u.actionType, icon: unitIcon(u), num: fmtAmount(u.amount), label: u.noun })),
     ...(c.buyers > 0 ? [{ key: "buyers", icon: "users" as const, num: c.buyers.toLocaleString("en-US"), label: c.buyers === 1 ? "buyer" : "buyers" }] : []),
@@ -96,7 +97,7 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
   const about = (
     <>
       {org.mission && <p className="pf-about">{org.mission}</p>}
-      <div className="flex flex-wrap gap-2">
+      <div className="pf-acts flex flex-wrap gap-2">
         {site && (
           <a href={site} target="_blank" rel="noopener noreferrer nofollow" className="btn btn-secondary btn-sm">
             <Icon name="globe" />
@@ -175,12 +176,10 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
             ))}
           </div>
         </section>
-        <section className="sec">
+        <section className="sec pf-last">
           <h2>
             Badges{" "}
-            <small>
-              {earned} of {c.badges.length}
-            </small>
+            <small>{earned} earned</small>
           </h2>
           <ul className="mi-badges pf-badges">
             {badges.map((b) => (

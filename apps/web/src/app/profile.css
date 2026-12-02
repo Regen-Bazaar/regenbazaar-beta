@@ -5,12 +5,28 @@
   gap: 24px;
   padding-block: 20px 32px;
 }
+/* Phone: one column in reading order (who, numbers, impacts or collection, then levels and badges). */
 .pf-side,
 .pf-main {
-  display: flex;
+  display: contents;
+}
+.pf > * > * {
   min-width: 0;
-  flex-direction: column;
-  gap: 20px;
+  order: 3;
+}
+.pf-side > .pf-head {
+  order: 1;
+}
+.pf-side > .pf-about,
+.pf-side > .pf-acts {
+  order: 2;
+}
+.pf-side > .sec,
+.pf-side > .pf-later {
+  order: 4;
+}
+.pf-main > .pf-last {
+  order: 5;
 }
 .pf-head {
   display: grid;
@@ -60,6 +76,16 @@
     align-items: start;
     gap: 40px;
     padding-block: 40px 56px;
+  }
+  .pf-side,
+  .pf-main {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .pf > * > * {
+    order: 0 !important;
   }
   .pf-head {
     grid-template-columns: 96px minmax(0, 1fr);
