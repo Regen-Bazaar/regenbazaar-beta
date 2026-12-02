@@ -13,6 +13,7 @@ import { ErrorNote } from "../ErrorNote";
 import { NextUp, badgeIcon } from "./MyImpact";
 import { CreatorSignIn, useCreatorSession } from "./CreatorSignIn";
 import { FeedbackButton } from "../feedback/FeedbackButton";
+import { ShareLink } from "../profile/ShareLink";
 import { useCreatorProgress } from "./creator-data";
 import { areaIcon, areaName, fmtDate, plural } from "./data";
 import type { CreatorImpactRow, TrackMark, TrackStep } from "../../lib/creator-screen";
@@ -410,6 +411,11 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
                   )}
                 </span>
               </div>
+            </div>
+          )}
+          {!l.withdrawn && (
+            <div className="flex justify-center">
+              <ShareLink title="Impact on Regen Bazaar" path={`/submission/${r.submissionId}`} label="Share this impact" />
             </div>
           )}
           {l.canResume ? (

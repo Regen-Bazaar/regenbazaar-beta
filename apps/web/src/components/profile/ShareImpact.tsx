@@ -9,7 +9,7 @@ import { Sheet } from "../ui/Sheet";
  * "Share my impact" for one piece of the collection. The picture is drawn by the server from the impact and the
  * number of editions only, so it carries no name, no level, no wallet address and no price.
  */
-export function ShareImpact({ submissionId, editions, title }: { submissionId: string; editions: number; title: string }) {
+export function ShareImpact({ submissionId, editions, title, label = "Share" }: { submissionId: string; editions: number; title: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const picture = `/api/share/${submissionId}?editions=${editions}`;
@@ -17,7 +17,7 @@ export function ShareImpact({ submissionId, editions, title }: { submissionId: s
     <>
       <button type="button" className="btn btn-secondary btn-sm self-start" onClick={() => setOpen(true)}>
         <Icon name="share" />
-        Share
+        {label}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Share my impact">
         {/* eslint-disable-next-line @next/next/no-img-element -- drawn by our own server */}

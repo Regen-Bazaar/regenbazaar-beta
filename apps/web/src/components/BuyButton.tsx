@@ -12,6 +12,7 @@ import Link from "next/link";
 import { Emblem } from "./ui/Emblem";
 import { Icon, type IconName } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
+import { ShareLink } from "./profile/ShareLink";
 import type { AreaPoints } from "@rb/impact-engine";
 import { PurchaseMoment, usePointsSnapshot } from "./my-impact/PurchaseMoment";
 
@@ -332,6 +333,9 @@ export function BuyButton({
               <Icon name="grid" />
               See my impact
             </Link>
+            <div className="flex justify-center">
+              <ShareLink title={shown.name} path={`/submission/${shown.id}`} />
+            </div>
             <a href={txUrl} target="_blank" rel="noopener noreferrer" className="textlink justify-center">
               <Icon name="link" />
               On-chain record of this purchase
