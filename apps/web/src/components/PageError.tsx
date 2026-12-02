@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./ui/Icon";
+import { FeedbackButton } from "./feedback/FeedbackButton";
 
 /** A page that could not be shown: what happened in one line, a way on, and the details for a report. */
 export function PageError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
@@ -29,6 +30,7 @@ export function PageError({ error, reset }: { error: Error & { digest?: string }
           <Icon name="store" />
           Go to the marketplace
         </Link>
+        <FeedbackButton label="Tell the team what happened" />
       </div>
       <details className="card mx-auto w-full max-w-xl px-4 py-1" open>
         <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-meta font-semibold [&::-webkit-details-marker]:hidden">
