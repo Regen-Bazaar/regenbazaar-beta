@@ -12,7 +12,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { formatUnits, parseUnits, zeroAddress } from "viem";
 import { createPostgresDb } from "@rb/db";
 import { impactSubmissions, listings, partners } from "@rb/db/schema";
-import { NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, usdPerUnit } from "../src/lib/networks.ts";
+import { NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, usdPerUnit, type SaleCurrency } from "../src/lib/networks.ts";
 import { attestImpact, ivToWei, type ImpactClaimV2Extra } from "../src/lib/onchain.ts";
 
 type Hex = `0x${string}`;
@@ -35,11 +35,11 @@ if (!url) {
 }
 const { db, client } = createPostgresDb(url);
 
-function oldCurrency(address: string) {
+function oldCurrency(address: string): SaleCurrency | undefined {
   const a = address.toLowerCase();
   const known = [net.saleCurrency, ...(net.saleCurrencies ?? [])].find((c) => c.address.toLowerCase() === a);
   // Earlier Arbitrum Sepolia listings were priced in the TestUSDG stand-in (6 decimals, 1 USD).
-  if (!known && a === "0x738b0c655e050320764ea1a7191bea226b053410") return { address, symbol: "tUSDG", decimals: 6 };
+  if (!known && a === "0x738b0c655e050320764ea1a7191bea226b053410") return { address: address as Hex, symbol: "tUSDG", decimals: 6 };
   return known;
 }
 
