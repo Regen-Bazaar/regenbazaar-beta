@@ -426,5 +426,6 @@ test("the contract list covers every contract the site sells on today, with the 
     assert.ok(chain.contracts.every((c) => chain.contracts.some((t) => t.role === "token" && t.address === c.token)), "every sale contract names a recorded tRWI contract");
   }
   assert.equal(tokenGeneration(421614, "0xA46C092D014D8Fc79712f566F5b96BDfa3Af53A5"), 4);
+  assert.equal(tokenGeneration(421614, "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8"), 4);
   assert.equal(tokenGeneration(421614, addr(1)), null);
 });

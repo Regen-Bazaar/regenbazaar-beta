@@ -43,7 +43,8 @@ function coin(address: string, symbol: string, decimals: number): RecordedCurren
 }
 
 const ARB_TRWI = "0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da";
-const ARB_TRWI_V4 = "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5";
+const ARB_TRWI_V4_OLD = "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5"; // superseded 02.12.2026, test tokens only
+const ARB_TRWI_V4 = "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8";
 const RH_TRWI = "0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da";
 const CELO_TRWI = "0xA1A10570534681606eF67Bc8DDeda6061Dd8a8f0";
 
@@ -58,8 +59,10 @@ export const RECORDED_CHAINS: RecordedChain[] = [
       token(ARB_TRWI, 3, 312199931),
       sale("0x79E4bEAF41F415cE3DF55DaDe3F86423e5399030", ARB_TRWI, 3, 312199931), // first sale contract
       sale("0xf405669244d45E1C9d65C4af059921Dde76493F4", ARB_TRWI, 3, 316400740), // sale v2 (partner share)
-      token(ARB_TRWI_V4, 4, 333368639), // revision 4, deployed 28.11.2026, not switched yet
-      sale("0x7F992AAbE7D6EB69363711CdDeaf8895646A0C69", ARB_TRWI_V4, 4, 333368639),
+      token(ARB_TRWI_V4_OLD, 4, 333368639), // revision 4 of 28.11.2026, superseded by the 02.12.2026 redeploy
+      sale("0x7F992AAbE7D6EB69363711CdDeaf8895646A0C69", ARB_TRWI_V4_OLD, 4, 333368639),
+      token(ARB_TRWI_V4, 4, 334407663), // revision 4 redeployed 02.12.2026 (audit fixes), not switched yet
+      sale("0x0AbbEa7A36eB4d66A264E5908032fD8835a9A34C", ARB_TRWI_V4, 4, 334407663),
     ],
     currencies: [
       coin(ZERO, "ETH", 18),
