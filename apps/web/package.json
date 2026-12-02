@@ -22,7 +22,7 @@
     "heic-decode": "2.1.0",
     "lucide-react": "^0.511.0",
     "maplibre-gl": "6.16.0",
-    "next": "15.5.28",
+    "next": "15.5.29",
     "postgres": "^3.4.9",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
