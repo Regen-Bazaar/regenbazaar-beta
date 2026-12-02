@@ -195,20 +195,19 @@ contract RegenMarketplaceV2Test is Revision4Base {
         assertEq(trwi.balanceOf(buyer, 1), 2, "seller gets the editions back");
     }
 
-    function test_Revoked_CannotBeListedOrBought() public {
+    /// Audit M-1: a revocation without the withdrawn mark does not stop resale.
+    function test_Revoked_HoldersCanStillListAndBuy() public {
         bytes32 uid = _issue(1, address(0), 2);
         uint256 id = _list(buyer, 1, 1, RESALE_PRICE);
         _revoke(uid);
-        vm.startPrank(buyer);
-        vm.expectRevert(RegenMarketplaceV2.NotTradable.selector);
+        vm.prank(buyer);
         market.list(1, 1, RESALE_PRICE, address(usd));
-        vm.stopPrank();
         usd.mint(buyer2, RESALE_PRICE);
         vm.startPrank(buyer2);
         usd.approve(address(market), RESALE_PRICE);
-        vm.expectRevert(RegenMarketplaceV2.NotTradable.selector);
         market.buy(id, 1);
         vm.stopPrank();
+        assertEq(trwi.balanceOf(buyer2, 1), 1);
     }
 
     function test_NonTransferable_CannotBeListed() public {
