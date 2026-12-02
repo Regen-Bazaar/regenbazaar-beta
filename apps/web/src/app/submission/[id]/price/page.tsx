@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatUnits } from "viem";
 import { PROOF_LEVELS, computePriceV02, type CostDeclaration, type ProofLevel } from "@rb/impact-engine";
-import { loadImpact, shortTitle } from "../../../../lib/impact-page";
+import { loadImpact } from "../../../../lib/impact-page";
 import { listingPriceUnit } from "../../../../lib/networks";
 import { fmt, impactView } from "../../../../lib/impact-view";
 import { PROOF_NAME, proofNumber } from "../../../../lib/impact-facts";
@@ -43,7 +43,7 @@ export default async function PricePage({ params }: { params: Promise<{ id: stri
 
   return (
     <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
-      <BackLink href={`/submission/${s.id}`}>{shortTitle(s.title)}</BackLink>
+      <BackLink href={`/submission/${s.id}`}>Impact page</BackLink>
       <h1 className="text-[1.875rem] lg:text-[2.5rem]">How the price is set</h1>
       <div className="grid grid-cols-[56px_minmax(0,1fr)] items-center gap-3">
         <Emblem seed={s.id} domain={s.domain} sdgs={sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg)} />

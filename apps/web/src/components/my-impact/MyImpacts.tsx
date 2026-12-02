@@ -241,9 +241,6 @@ export function MyImpacts() {
   );
 }
 
-// Until the feedback form exists (phase 6) the team reads its Telegram group.
-const TEAM = "https://t.me/regen_bazaar";
-
 const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
 
 function sumPaid(rows: Row[]): { amount: string; symbol: string }[] {
@@ -328,9 +325,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
             {r.notice.text && <p className="quote mt-2">“{r.notice.text}”</p>}
             <p className="mt-2 text-label text-subtle">
               Adding proof to a sent impact from this page is not built yet.{" "}
-              <a href={TEAM} target="_blank" rel="noopener noreferrer" className="textlink">
-                Send it to the team
-              </a>
+              <FeedbackButton label="Send it to the team" icon={null} />
             </p>
           </div>
         </div>

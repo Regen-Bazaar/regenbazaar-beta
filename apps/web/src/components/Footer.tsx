@@ -6,7 +6,7 @@ const LEARN: { href: string; label: string; icon: IconName }[] = [
   { href: "/guide", label: "Guide", icon: "book" },
   { href: "/methodology", label: "Scoring", icon: "ruler" },
   { href: "/roadmap", label: "Roadmap", icon: "calendar" },
-  { href: "/my-impacts", label: "My impacts", icon: "list" },
+  { href: "/my-impacts", label: "Creator: my impacts", icon: "list" },
 ];
 const ELSEWHERE: { href: string; label: string; icon: IconName }[] = [
   { href: "https://www.regenbazaar.com", label: "regenbazaar.com", icon: "globe" },

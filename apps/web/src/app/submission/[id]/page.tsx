@@ -175,7 +175,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const reportLink = (
     <Link href={`/submission/${s.id}/report`} className="textlink self-start">
       <Icon name="doc" />
-      Creator&apos;s report and score by action
+      Creator&apos;s description and score by action
     </Link>
   );
 
@@ -342,7 +342,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             ))}
           </div>
         ) : (
-          <p className="text-meta text-muted">This impact was scored before evidence levels existed. A validator read the report and its links.</p>
+          <p className="text-meta text-muted">This impact was scored before evidence levels existed. A validator read the description and its links.</p>
         )}
         {(links.length > 0 || otherMedia.length > 0) && (
           <div className="border-t border-line">

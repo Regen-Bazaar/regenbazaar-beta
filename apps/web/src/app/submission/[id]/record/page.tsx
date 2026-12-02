@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { loadImpact, shortTitle } from "../../../../lib/impact-page";
+import { loadImpact } from "../../../../lib/impact-page";
 import { tokenInstanceUrl } from "../../../../lib/networks";
 import { dateText, proofNumber } from "../../../../lib/impact-facts";
 import { BackLink } from "../../../../components/impact/parts";
@@ -28,7 +28,7 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
 
   return (
     <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
-      <BackLink href={`/submission/${s.id}`}>{shortTitle(s.title)}</BackLink>
+      <BackLink href={`/submission/${s.id}`}>Impact page</BackLink>
       <h1 className="text-[1.875rem] lg:text-[2.5rem]">On-chain record</h1>
 
       <div className="card grid grid-cols-[52px_minmax(0,1fr)] items-center gap-3 p-3">
@@ -87,14 +87,14 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
           </div>
           <div className="kv !grid-cols-[minmax(0,1fr)_auto]">
             <span>
-              <span className="label">Report and picture (IPFS)</span>
+              <span className="label">Description and picture (IPFS)</span>
               <span className="break-all" title={listing.metadataUri}>
                 {short(listing.metadataUri, 18, 6)}
               </span>
             </span>
             <span className="flex gap-2">
               {ipfs && (
-                <a href={`/api/ipfs/${encodeURIComponent(ipfs)}`} target="_blank" rel="noopener noreferrer" className="iconbtn" aria-label="Open the stored report" title="Open">
+                <a href={`/api/ipfs/${encodeURIComponent(ipfs)}`} target="_blank" rel="noopener noreferrer" className="iconbtn" aria-label="Open the stored description" title="Open">
                   <Icon name="eye" />
                 </a>
               )}

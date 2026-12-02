@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { actionLabel, type IVResultV02 } from "@rb/impact-engine";
-import { loadImpact, shortTitle } from "../../../../lib/impact-page";
+import { loadImpact } from "../../../../lib/impact-page";
 import { DOMAIN_LABEL, fmt, impactView, physicalText } from "../../../../lib/impact-view";
 import { AREA_ICON, dateText, impactFacts } from "../../../../lib/impact-facts";
 import { sdgNumbers } from "../../../../lib/sdg";
@@ -9,7 +9,7 @@ import { BackLink, CreatorCard, SdgList } from "../../../../components/impact/pa
 import { Icon } from "../../../../components/ui/Icon";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Creator's report", robots: { index: false } };
+export const metadata = { title: "Creator's description", robots: { index: false } };
 
 type OldLine = { actionType: string; quantity: number; raw: number };
 
@@ -27,10 +27,10 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
 
   return (
     <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
-      <BackLink href={`/submission/${s.id}`}>{shortTitle(s.title)}</BackLink>
-      <h1 className="text-[1.875rem] lg:text-[2.5rem]">Creator&apos;s report</h1>
+      <BackLink href={`/submission/${s.id}`}>Impact page</BackLink>
+      <h1 className="text-[1.875rem] lg:text-[2.5rem]">Creator&apos;s description</h1>
       <p className="quote">{s.description}</p>
-      <CreatorCard name={d.org.name} sub={`wrote this report, ${dateText(s.createdAt)}`} />
+      <CreatorCard name={d.org.name} sub={`wrote this description, ${dateText(s.createdAt)}`} />
 
       {view.domainScores.length > 0 && (
         <section className="sec">
