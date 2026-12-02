@@ -7,6 +7,7 @@ import type { Fact } from "../lib/impact-facts";
 
 export interface ListingCardData {
   id: string;
+  cover?: string | null; // id of the creator's cover photo, when there is a visible one
   title: string;
   domain: string | null;
   sdg: number[];
@@ -37,7 +38,14 @@ export function ListingCard({ item }: { item: ListingCardData }) {
   );
   return (
     <Link href={`/submission/${item.id}`} className="card lrow">
-      <Emblem seed={item.id} domain={item.domain} sdgs={item.sdg} muted={item.state === "withdrawn"} />
+      {item.cover ? (
+        <span className="emblem cover" aria-hidden="true">
+          {/* eslint-disable-next-line @next/next/no-img-element -- our own public copy, already resized */}
+          <img src={`/api/media/${item.cover}`} alt="" loading="lazy" />
+        </span>
+      ) : (
+        <Emblem seed={item.id} domain={item.domain} sdgs={item.sdg} muted={item.state === "withdrawn"} />
+      )}
       <div>
         <h3>{item.title}</h3>
         {item.place && (

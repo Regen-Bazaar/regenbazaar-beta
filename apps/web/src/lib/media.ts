@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, sql } from "drizzle-orm";
 import { impactSubmissions, media } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { PHOTO_LIMITS, sniffPhotoType, type PhotoType } from "./media-limits";
@@ -262,6 +262,24 @@ export async function photosOf(db: DB, submissionId: string, validator: boolean)
   const [s] = await db.select({ status: impactSubmissions.status }).from(impactSubmissions).where(eq(impactSubmissions.id, submissionId)).limit(1);
   if (!s || !PUBLIC_STATUSES.includes(s.status)) return [];
   return rows.filter((r) => !r.hidden).map((r) => ({ id: r.id, cover: r.isCover }));
+}
+
+/**
+ * The cover photo (its id) of each impact in `ids`, for catalogue cards. Only photos that are not hidden and only
+ * impacts a validator approved: the same rule as the public photo address, so a card never points at a photo that
+ * would answer "not found".
+ */
+export async function coversFor(db: DB, ids: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  if (ids.length === 0) return out;
+  const rows = await db
+    .select({ id: media.id, submissionId: media.submissionId })
+    .from(media)
+    .innerJoin(impactSubmissions, eq(media.submissionId, impactSubmissions.id))
+    .where(and(inArray(media.submissionId, ids), eq(media.hidden, false), inArray(impactSubmissions.status, PUBLIC_STATUSES)))
+    .orderBy(desc(media.isCover), media.position, media.createdAt);
+  for (const r of rows) if (r.submissionId && !out.has(r.submissionId)) out.set(r.submissionId, r.id);
+  return out;
 }
 
 let lastSweep = 0;

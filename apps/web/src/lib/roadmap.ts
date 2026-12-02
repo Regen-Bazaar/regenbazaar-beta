@@ -106,7 +106,7 @@ export const NOW: NowPhase[] = [
       { state: 1, text: "Levels per impact area, badges, streaks" },
       { state: 1, text: "Creator screen \"My impacts\" and saved drafts" },
       { state: 1, text: "Map of impacts" },
-      { state: 2, text: "Photos from creators shown on impact pages" },
+      { state: 1, text: "Photos from creators shown on impact pages and cards" },
       { state: 2, text: "Home site in the new look" },
     ],
   },

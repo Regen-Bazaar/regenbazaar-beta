@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { formatUnits } from "viem";
 import { getDb } from "../../../lib/db";
+import { photosOf } from "../../../lib/media";
 import { listingPriceUnit, payCoin } from "../../../lib/networks";
 import { loadImpact, shortTitle } from "../../../lib/impact-page";
 import { editionLimit, limitFactsFor, type LimitState } from "../../../lib/edition-limit";
@@ -69,8 +70,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const isImage = (u: string) => IMAGE_LINK.test(new URL(u).pathname);
-  const photos = d.isPublic ? media.filter(isImage) : [];
-  const otherMedia = media.filter((u) => !photos.includes(u));
+  const linkPhotos = d.isPublic ? media.filter(isImage) : [];
+  const otherMedia = media.filter((u) => !linkPhotos.includes(u));
+  // Photos the creator uploaded: only those a validator approved and did not hide (photosOf applies both rules).
+  const uploaded = d.isPublic ? (await photosOf(await getDb(), id, false)).sort((a, b) => Number(b.cover) - Number(a.cover)) : [];
+  const photos = [...uploaded.map((p) => `/api/media/${p.id}`), ...linkPhotos];
 
   // Automatic checks of the proof links. Shown only where links were checked; a mark is green only when a
   // checked page really fits the claim.
@@ -220,7 +224,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         <div>
           <div className={`gal ${photos.length === 1 ? "gal-1" : photos.length === 2 ? "gal-2" : ""}`}>
             {photos.slice(0, 3).map((u, i) => (
-              <a key={u} href={u} target="_blank" rel="noopener noreferrer nofollow ugc">
+              <a key={u} href={u} target="_blank" rel={u.startsWith("/") ? undefined : "noopener noreferrer nofollow ugc"}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a link the creator gave, shown as it is */}
                 <img src={u} alt={`Photo ${i + 1} from the creator`} loading="lazy" referrerPolicy="no-referrer" />
                 {i === 2 && photos.length > 3 && <span className="more">+{photos.length - 3} more</span>}
@@ -229,7 +233,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           </div>
           <p className="hint mt-2">
             <Icon name="camera" />
-            <span>Photos the creator gave as links. They are hosted elsewhere.</span>
+            <span>{uploaded.length > 0 ? "Photos from the creator." : "Photos the creator gave as links. They are hosted elsewhere."}{uploaded.length > 0 && linkPhotos.length > 0 ? " Some are linked and hosted elsewhere." : ""}</span>
           </p>
         </div>
       )}
