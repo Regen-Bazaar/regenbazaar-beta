@@ -1,19 +1,27 @@
-// Renders docs/ROADMAP.md from src/lib/roadmap.ts (the single source).  node --import tsx scripts/roadmap-md.ts
-import { writeFileSync } from "node:fs";
-import { DONE, EXPLORING, HISTORY, PHASES, ROADMAP_INTRO } from "../src/lib/roadmap.ts";
+// Renders a markdown copy of the roadmap from src/lib/roadmap.ts (the single source).  node --import tsx scripts/roadmap-md.ts
+// Prints to stdout; keep the output in the private repository, not here.
+import { DONE, EXPLORING, LATER, NEXT, NOW, PART2, ROADMAP_INTRO } from "../src/lib/roadmap.ts";
 
-const L: string[] = ["# Regen Bazaar roadmap", "", ROADMAP_INTRO, "", "Also on the site: https://app.regenbazaar.com/roadmap", "", "## Journey so far", ""];
-for (const h of HISTORY) L.push(`- **${h.when}:** ${h.text}`);
-L.push("", "## Already built", "");
-for (const d of DONE) L.push(`- ${d.text}${d.proof ? ` ([proof](${d.proof}))` : ""}`);
-PHASES.forEach((p, i) => {
-  L.push("", `## Phase ${i + 1}: ${p.title} (${p.status}${p.grant ? ", grant-fundable" : ""})`, "", `**Goal:** ${p.goal}`, "");
-  for (const t of p.items) L.push(`- ${t}`);
-  L.push("", "**Done when:**", "");
-  for (const t of p.doneWhen) L.push(`- ${t}`);
-});
-L.push("", "## Exploring (not commitments)", "");
-for (const t of EXPLORING) L.push(`- ${t}`);
-L.push("", "_Generated from `apps/web/src/lib/roadmap.ts`; edit there._", "");
-writeFileSync(new URL("../../../docs/ROADMAP.md", import.meta.url), L.join("\n"));
-console.log("docs/ROADMAP.md written");
+const mark = ["not started", "done", "in work"];
+const L: string[] = ["# Regen Bazaar roadmap", "", ROADMAP_INTRO, "", "## Done", ""];
+for (const g of DONE) for (const i of g.items) L.push(`- **${g.when}${g.year ? " " + g.year : ""}:** ${i.title}. ${i.note}`);
+L.push("", "## Now", "");
+for (const p of NOW) {
+  L.push(`### ${p.title}`, "", p.state, "");
+  for (const s of p.steps) L.push(`- ${s.text} (${mark[s.state]})`);
+  L.push("");
+}
+L.push("## Ahead", "");
+for (const [label, list] of [["Next", NEXT], ["Later", LATER]] as const) {
+  L.push(`### ${label}`, "");
+  for (const p of list) {
+    L.push(`**${p.title}.** ${p.goal}`, "");
+    for (const s of p.steps) L.push(`- ${s}`);
+    L.push("");
+  }
+}
+L.push("## Part 2: companies (parked, no dates)", "", PART2.note, "");
+for (const t of PART2.items) L.push(`- ${t}`);
+L.push("", "## Exploring (not promised)", "");
+for (const e of EXPLORING) L.push(`- ${e.text}`);
+console.log(L.join("\n"));
