@@ -276,7 +276,7 @@ export async function coversFor(db: DB, ids: string[]): Promise<Map<string, stri
     .select({ id: media.id, submissionId: media.submissionId })
     .from(media)
     .innerJoin(impactSubmissions, eq(media.submissionId, impactSubmissions.id))
-    .where(and(inArray(media.submissionId, ids), eq(media.hidden, false), inArray(impactSubmissions.status, PUBLIC_STATUSES)))
+    .where(and(inArray(media.submissionId, ids), eq(media.hidden, false), inArray(impactSubmissions.status, ["verified", "tokenized"])))
     .orderBy(desc(media.isCover), media.position, media.createdAt);
   for (const r of rows) if (r.submissionId && !out.has(r.submissionId)) out.set(r.submissionId, r.id);
   return out;
