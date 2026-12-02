@@ -53,6 +53,9 @@ contract TRWIV4 is
     uint96 public constant MAX_RESALE_PARTNER_BPS = 1000;
     uint96 public constant MAX_RESALE_TOTAL_BPS = 1500;
     uint8 public constant MAX_PROOF_LEVEL = 4; // P1..P4; 0 = not graded (methodology v0.1)
+    /// @notice Editions per impact are not in the attestation, so the voucher signer picks them; this bounds what a
+    ///         stolen signer key can register (contract-revision.md 2: "100 editions per impact").
+    uint256 public constant MAX_EDITIONS = 100;
     uint256 public constant MAX_IN_NAME_OF_BYTES = 64;
     uint256 public constant MAX_REASON_BYTES = 256;
 
@@ -230,6 +233,7 @@ contract TRWIV4 is
         if (p.tokenId == 0 || p.creator == address(0) || p.totalIV == 0 || p.maxEditions == 0) {
             revert BadParams();
         }
+        if (p.maxEditions > MAX_EDITIONS) revert ExceedsMax();
         if (p.royaltyBps > MAX_ROYALTY_BPS) revert RoyaltyTooHigh();
         if (p.resaleFeeBps > MAX_RESALE_FEE_BPS || p.resalePartnerBps > MAX_RESALE_PARTNER_BPS) {
             revert SharesTooHigh();
