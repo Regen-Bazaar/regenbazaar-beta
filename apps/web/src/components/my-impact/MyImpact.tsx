@@ -11,6 +11,7 @@ import { Ring } from "../ui/Ring";
 import { Emblem } from "../ui/Emblem";
 import { ErrorNote } from "../ErrorNote";
 import { RetireCard } from "./RetireCard";
+import { ShareImpact } from "../profile/ShareImpact";
 import { areaIcon, areaName, fmtAmount, fmtDate, plural, unitIcon, updatedAgo, type CollectionItem, type Dated, type MyImpactData } from "./data";
 import type { Badge } from "@rb/impact-engine";
 
@@ -214,6 +215,9 @@ export function MyImpact() {
               <section className="sec">
                 <p className="text-muted">Opened from your collection</p>
                 <RetireCard item={opened} onDone={() => setTimeout(() => void reload(), 90_000)} />
+                {opened.submissionId && !opened.withdrawn && (
+                  <ShareImpact submissionId={opened.submissionId} editions={opened.editionsHeld + opened.editionsRetired} title={opened.title ?? "impact"} />
+                )}
               </section>
             )}
             <div className="flex flex-col gap-8">

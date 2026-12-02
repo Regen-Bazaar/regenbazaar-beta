@@ -50,7 +50,7 @@ export function useValidatorMe(): Me {
 const roleLabel = (r: string) => (r === "admin" ? "admin" : "validator");
 
 /** Personal mode only: sign-in with a wallet signature, or who is signed in with links to team and log. Nothing in shared mode. */
-export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "partners" | "team" | "log" }) {
+export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "partners" | "team" | "log" | "feedback" }) {
   const { address, isConnected, chainId, connector } = useAccount();
   const { connectAny, isPending } = useConnectWallet();
   const [error, setError] = useState("");
@@ -124,6 +124,7 @@ export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "par
           {admin && tab("team", "/verify/team", "Team", "users")}
           {tab("log", "/verify/log", admin ? "Log" : "My log", "clock")}
           {tab("partners", "/verify/partners", "Partners", "link")}
+          {admin && tab("feedback", "/verify/feedback", "Feedback", "chat")}
         </nav>
         <div className="flex flex-wrap items-center gap-x-3">
           <span className="vf-who">

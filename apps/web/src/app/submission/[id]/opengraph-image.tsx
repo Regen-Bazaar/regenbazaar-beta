@@ -2,10 +2,12 @@ import { ImageResponse } from "next/og";
 import { eq } from "drizzle-orm";
 import { impactSubmissions, organizations } from "@rb/db/schema";
 import { getDb } from "../../../lib/db";
-import { GOLD, MUTED, OG_SIZE, OgFrame, PAPER, ogFonts } from "../../../lib/og";
-import { DOMAIN_LABEL, impactView, physicalText } from "../../../lib/impact-view";
+import { GOLD, LINE, MUTED, OG_SIZE, OgFrame, SURFACE, emblemSrc, ogFonts } from "../../../lib/og";
+import { impactView } from "../../../lib/impact-view";
+import { AREA_CHIP, impactFacts, isArea, proofNumber } from "../../../lib/impact-facts";
+import { sdgNumbers } from "../../../lib/sdg";
 
-export const alt = "tRWI impact report on Regen Bazaar";
+export const alt = "Impact on Regen Bazaar";
 export const size = OG_SIZE;
 export const contentType = "image/png";
 
@@ -21,67 +23,47 @@ export default async function Image({ params }: { params: Promise<{ id: string }
         .limit(1)
     : [];
   const fonts = await ogFonts();
-  // Unapproved reports stay private: they get the generic brand card.
+  // An impact that is not verified stays private: its picture names nothing.
   if (!row || !["verified", "tokenized"].includes(row.s.status)) {
     return new ImageResponse(
       (
         <OgFrame>
-          <div style={{ display: "flex", alignItems: "center", fontFamily: "Acma", fontSize: 72 }}>Impact report</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 56, width: "100%" }}>
+            <div style={{ display: "flex", width: 280, height: 280, borderRadius: 40, border: `3px dashed ${LINE}`, backgroundColor: "#ede4c9" }} />
+            <div style={{ display: "flex", flexDirection: "column" }}>
+              <div style={{ display: "flex", fontFamily: "Acma", fontSize: 84, lineHeight: 1.04, maxWidth: 560 }}>Impact on Regen Bazaar</div>
+              <div style={{ display: "flex", marginTop: 20, fontSize: 34, color: MUTED }}>This impact is not public yet.</div>
+            </div>
+          </div>
         </OgFrame>
       ),
       { ...size, fonts },
     );
   }
   const view = impactView(row.s);
-  // v0.2: main number is the primary domain score with its physical unit; v0.1 keeps its Impact Value.
-  const iv = view.primary ? view.primary.score : Number(row.s.ivValue ?? 0);
-  const mainLabel = view.primary ? `${DOMAIN_LABEL[view.primary.domain].toUpperCase()} SCORE` : "IMPACT VALUE";
-  const physical = view.primary ? physicalText(view.primary.physical, 1) : "";
-  const sdgs = ((row.s.frameworkTags as { sdg?: string[] } | null)?.sdg ?? []).slice(0, 5);
-  const title = row.s.title.length > 90 ? `${row.s.title.slice(0, 88)}…` : row.s.title;
+  const facts = impactFacts(row.s.ivResult).slice(0, 2);
+  const sdgs = sdgNumbers((row.s.frameworkTags as { sdg?: unknown } | null)?.sdg);
+  const title = row.s.title.length > 80 ? `${row.s.title.slice(0, 78)}…` : row.s.title;
+  const proof = proofNumber(view.proofLevel);
+  const area = isArea(row.s.domain) ? AREA_CHIP[row.s.domain] : "Impact";
 
   return new ImageResponse(
     (
       <OgFrame>
-        <div style={{ display: "flex", alignItems: "center", gap: 64, width: "100%" }}>
-          <div
-            style={{
-              display: "flex",
-              flexDirection: "column",
-              alignItems: "center",
-              justifyContent: "center",
-              width: 330,
-              height: 330,
-              borderRadius: 999,
-              border: `10px solid ${GOLD}`,
-              backgroundColor: "rgba(63,108,59,0.35)",
-              flexShrink: 0,
-            }}
-          >
-            <div style={{ display: "flex", fontFamily: "Acma", fontSize: iv >= 1000 ? 78 : 92, color: PAPER }}>
-              {iv.toLocaleString("en-US", { maximumFractionDigits: 1 })}
-            </div>
-            <div style={{ display: "flex", fontSize: 22, letterSpacing: 3, color: GOLD }}>{mainLabel}</div>
-            {physical ? <div style={{ display: "flex", marginTop: 8, fontSize: 22, color: PAPER }}>{physical}</div> : null}
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 48, width: "100%" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- next/og draws plain img */}
+          <img src={emblemSrc({ seed: row.s.id, domain: row.s.domain, sdgs })} width={300} height={300} style={{ borderRadius: 44 }} alt="" />
           <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-            <div style={{ display: "flex", fontSize: 26, letterSpacing: 4, color: GOLD }}>
-              {(row.s.domain ?? "impact").replace(/_/g, " ").toUpperCase()} · tRWI
+            <div style={{ display: "flex", fontSize: 28, color: GOLD }}>
+              {area}
+              {proof ? `, proof level ${proof} of 4` : ""}
             </div>
-            <div style={{ display: "flex", marginTop: 14, fontFamily: "Acma", fontSize: 58, lineHeight: 1.08 }}>{title}</div>
-            <div style={{ display: "flex", marginTop: 18, fontSize: 30, color: MUTED }}>by {row.orgName}</div>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 26 }}>
-              {view.version === "v0.2" ? (
-                <div style={{ display: "flex", fontSize: 24, padding: "4px 14px", borderRadius: 8, border: `2px solid ${GOLD}`, color: GOLD }}>
-                  {`${view.proofLevel ?? "P pending"} · v0.2`}
-                </div>
-              ) : null}
-              {sdgs.map((t) => (
-                <div
-                  key={t}
-                  style={{ display: "flex", fontSize: 24, padding: "4px 14px", borderRadius: 8, backgroundColor: "rgba(247,243,228,0.12)" }}
-                >
-                  {t}
+            <div style={{ display: "flex", marginTop: 10, fontFamily: "Acma", fontSize: 54, lineHeight: 1.08 }}>{title}</div>
+            <div style={{ display: "flex", marginTop: 14, fontSize: 30, color: MUTED }}>by {row.orgName}</div>
+            <div style={{ display: "flex", gap: 14, marginTop: 24 }}>
+              {facts.map((f) => (
+                <div key={f.actionType} style={{ display: "flex", fontSize: 28, padding: "8px 18px", borderRadius: 14, border: `2px solid ${LINE}`, backgroundColor: SURFACE }}>
+                  {f.num} {f.noun}
                 </div>
               ))}
             </div>
