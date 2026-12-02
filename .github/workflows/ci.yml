@@ -3,6 +3,10 @@ name: CI
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   no-internal-docs:
@@ -41,3 +45,56 @@ jobs:
         run: bash packages/contracts/scripts/install-deps.sh
       - name: forge test
         run: forge test --root packages/contracts -vvv
+
+  # Deploy app.regenbazaar.com after every green push to main (or a manual run on main).
+  # The runner never chooses what runs on the server: the key in DEPLOY_SSH_KEY is pinned in
+  # lpadmin's authorized_keys to a forced command (`sudo -n /usr/local/sbin/regenbazaar-deploy`,
+  # source in deploy/server/regenbazaar-deploy.sh), which deploys origin/main and nothing else.
+  # A leaked key can redeploy main; it cannot open a shell. No contract deploys, no on-chain txs.
+  deploy:
+    name: Deploy to app.regenbazaar.com
+    needs: [no-internal-docs, offchain, contracts]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    # One deploy at a time; a newer push waits instead of cancelling a half-done one.
+    concurrency:
+      group: deploy-prod
+      cancel-in-progress: false
+    steps:
+      - name: ssh key
+        env:
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: |
+          # Pinned host key, not ssh-keyscan here: scanning at deploy time would trust whatever answers.
+          test -n "$DEPLOY_SSH_KEY" && test -n "$DEPLOY_KNOWN_HOSTS" \
+            || { echo "DEPLOY_SSH_KEY / DEPLOY_KNOWN_HOSTS secrets are not set" >&2; exit 1; }
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: regenbazaar-deploy on the server
+        run: |
+          # The server bans after a few failed keys: offer this one key and nothing else.
+          set -o pipefail
+          ssh -i ~/.ssh/deploy_key -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes -o ConnectTimeout=20 -o ServerAliveInterval=30 \
+              lpadmin@169.58.27.199 deploy 2>&1 | tee deploy.log
+
+      - name: the pushed commit is the one live
+        run: |
+          live=$(sed -n 's/^OK: \([0-9a-f]\{7,\}\) is live$/\1/p' deploy.log | tail -1)
+          test -n "$live" || { echo "no 'OK: <sha> is live' line" >&2; exit 1; }
+          echo "live: $live  pushed: $GITHUB_SHA"
+          # A push that lands mid-run moves origin/main on; its own run follows.
+          case "$GITHUB_SHA" in "$live"*) exit 0 ;; esac
+          echo "::warning::server is on $live, not $GITHUB_SHA (a newer push?)"
+
+      - name: the site answers
+        run: curl -fsS -o /dev/null -w '%{http_code}\n' --retry 3 --retry-delay 5 https://app.regenbazaar.com/
+
+      - name: forget the key
+        if: always()
+        run: rm -f ~/.ssh/deploy_key

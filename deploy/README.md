@@ -61,10 +61,22 @@ Point the subdomain's DNS A record at the VPS before running certbot.
 - HelpRent sites (helprentphangan.com, test.helprentphangan.com) still respond — compare before/after.
 
 ## Update a running deploy
-```sh
-git pull
-cd deploy && docker compose --env-file .env up -d --build   # migrate re-runs (idempotent), web restarts
-```
+Merge to `main`. The `deploy` job in `.github/workflows/ci.yml` runs after CI passes, SSHes in with a key
+that can only run `/usr/local/sbin/regenbazaar-deploy` (source: `deploy/server/regenbazaar-deploy.sh`), and
+that script fetches `origin/main` into `/root/regenbazaar`, runs `docker compose up -d --build web recorder`,
+waits for 200 on `127.0.0.1:$WEB_PORT` and prints `OK: <sha> is live`. On failure it rolls back to the
+previous commit. Indexers, Postgres and IPFS are not recreated. A manual run: Actions → CI → Run workflow
+on `main`.
+
+On the server by hand (same thing): `sudo /usr/local/sbin/regenbazaar-deploy`.
+
+Changing the server script: edit `deploy/server/regenbazaar-deploy.sh`, merge, then on the server
+`sudo install -o root -g root -m 0755 <file> /usr/local/sbin/regenbazaar-deploy`. A PR alone does not change
+what the deploy key runs.
+
+Deploy key: line `gha-deploy-regenbazaar` in `~lpadmin/.ssh/authorized_keys`, with
+`restrict,command="sudo -n /usr/local/sbin/regenbazaar-deploy"`. Revoke by deleting that line. Repo secrets:
+`DEPLOY_SSH_KEY` (private key) and `DEPLOY_KNOWN_HOSTS` (pinned ed25519 host key of 169.58.27.199).
 
 ## Purchase record job (`regenbazaar_recorder`)
 Reads edition events (bought, transferred, retired) from the sale and tRWI contracts of every network into
