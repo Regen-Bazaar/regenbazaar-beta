@@ -22,7 +22,7 @@ export function ProofBadge({ level, link = true }: { level: ProofLevel | null; l
 export function VersionBadge({ version, link = true }: { version: "v0.1" | "v0.2"; link?: boolean }) {
   if (!link) return <span className="tag">{version}</span>;
   return (
-    <a href="/methodology#versions" className="tag hover:text-accent" title={`Scored with methodology ${version}`}>
+    <a href="/methodology#detail" className="tag hover:text-accent" title={`Scored with methodology ${version}`}>
       {version}
     </a>
   );
