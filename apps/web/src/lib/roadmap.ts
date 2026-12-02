@@ -40,6 +40,11 @@ export const DONE: { text: string; proof?: string }[] = [
   { text: "Generated artwork for every tRWI, pinned to IPFS as the token image" },
   { text: "Buyer page with holdings and retirement; step-by-step guide", proof: "https://app.regenbazaar.com/guide" },
   { text: "Public-beta safety: content moderation, rate limits, reviewer-only approvals, duplicate hints for reviewers" },
+  { text: "Validator accounts: each validator signs in with their own wallet, on any network, with a role (admin or reviewer) and a log of every decision", proof: "https://app.regenbazaar.com/verify" },
+  { text: "Validator workspace: a queue, one page per impact, the creator's history, and automatic checks of proof links and photos", proof: "https://app.regenbazaar.com/verify" },
+  { text: "My impact for buyers: levels, badges and streaks, a history of everything you bought, and retirement in your name with a public statement page", proof: "https://app.regenbazaar.com/portfolio" },
+  { text: "A new look for the app: navigation, marketplace, impact page, buy sheets, the tokenize flow, the validator cabinet and the home page" },
+  { text: "Built, not yet switched on: a new contract version is running on Arbitrum Sepolia while the site still uses the current contracts. It adds a limit on how many editions a new creator can sell before stronger proof, three shares on each resale (creator, Regen Bazaar, partner), withdrawal of a claim that turns out false, an on-chain statement at retirement, the proof level and validator in every attestation, and payment in standard dollar stablecoins" },
 ];
 
 export const PHASES: Phase[] = [
@@ -52,6 +57,7 @@ export const PHASES: Phase[] = [
       "Open testing with the community on all three test networks",
       "Fix every step where testers get stuck (wallet setup, faucets, the two wallet confirmations)",
       "Publish what we learned and what we changed",
+      "App redesign, last part: public profiles, boards and the remaining screen states",
     ],
     doneWhen: [
       "Testers from outside the team complete a submission and a purchase without help",
@@ -67,15 +73,17 @@ export const PHASES: Phase[] = [
     items: [
       "Dated and geotagged photos read on upload, and a second-party witness flow, as evidence for proof levels P2 and P3",
       "Automatic ecosystem sensitivity at the site coordinates, read on demand from open global maps (ESA WorldCover land cover including mangroves, Allen Coral Atlas reefs, Global Forest Watch data) with no local copy of the maps; today a validator checks the site on the maps by hand",
-      "Calibrate the rate per Impact Value point and the cap of the cost coefficient, with Impact Value kept as the main weight of the price; a dollar stablecoin checkout on Celo before mainnet",
+      "Switch the site to the new contracts on the test networks, starting with Arbitrum Sepolia and then Celo Sepolia with dollar stablecoin checkout",
+      "Calibrate the rate per Impact Value point and the cap of the cost coefficient, with Impact Value kept as the main weight of the price",
       "Versioned scoring, so past reports keep the score of the version that produced them",
       "Similarity checks across all reports, and checks against other impact registries so the same work is not sold twice",
-      "Revocation: withdraw the on-chain attestation and delist a claim that turns out to be false",
+      "Revocation: withdraw the on-chain attestation and delist a claim that turns out to be false (built in the new contracts, live after the switch)",
+      "A limit on how many editions a new creator can sell, raised as stronger proof comes in (built in the new contracts, live after the switch)",
       "Review of the weights by independent domain experts, with an open comment period",
       "An accredited third-party verification tier for buyers who need it",
-      "Every attestation states its proof level (from self-reported to independently verified), who verified it, the evidence used and when it is re-checked",
+      "Every attestation states its proof level (from self-reported to independently verified), who verified it, the evidence used and when it is re-checked; proof level and validator are built into the new contracts, evidence and re-check dates come next",
       "Follow-up monitoring: a dated re-check of the same site (for example survival after 12 and 36 months), attested and linked to the original report",
-      "Retiring a tRWI records an on-chain contribution statement: who retired it, how much Impact Value, which project",
+      "Retiring a tRWI records an on-chain contribution statement: who retired it, how much Impact Value, which project (built in the new contracts, live after the switch; today the statement is a public page)",
       "Wording across the site says what was bought and contributed, never offsetting or carbon neutrality, in line with EU consumer rules on green claims (Directive 2024/825)",
     ],
     doneWhen: [
@@ -113,12 +121,11 @@ export const PHASES: Phase[] = [
     goal: "Make buying impact as easy as a card payment, for individuals, companies and software.",
     items: [
       "Mobile wallets without the in-app browser, gasless checkout, and card payment for people without crypto",
-      "Shareable impact statements and a full history of what you bought, downloadable as CSV or PDF with links to each attestation",
+      "Shareable impact pictures, and your history downloadable as CSV or PDF with links to each attestation (the history itself is live in My impact)",
       "Company portal: buy across many small projects at once, invoices, and exportable impact reports for sustainability teams",
-      "Secondary market on the existing resale contract: on each resale 2.5% royalty to the creator, 2.5% platform fee, and 2.5% to the partner the impact came through",
+      "Secondary market with three shares on each resale: 2.5% to the creator, 2.5% to Regen Bazaar and 2.5% to the partner the impact came through (built in the new contracts, open to users after the switch)",
       "AI-agent purchases: a documented API for software that discovers, evaluates and buys impact",
-      "Buyer ranks and a public leaderboard, ranked by Impact Value bought and retired rather than money spent, so a rank cannot simply be bought; weighted by proof level, and joining is opt-in",
-      "Levels and badges per impact domain and SDG, streaks for regular purchases, and a personal impact dashboard showing what your purchases stand for",
+      "Boards for buyers built on the purchase record: ranked by Impact Value bought and retired rather than money spent, so a rank cannot simply be bought; weighted by proof level, with display names, and joining is opt-in",
       "Creator leaderboard by verified impact delivered, so the most effective groups get seen first",
     ],
     doneWhen: [
@@ -130,12 +137,12 @@ export const PHASES: Phase[] = [
   {
     id: "validators",
     title: "Validator network and community",
-    status: "later",
+    status: "now",
     goal: "Move verification from our team to an open, accountable community.",
     items: [
-      "Personal accounts for the core team with roles (admin, reviewer) instead of one shared access code, and a log of every approval, rejection and partner change",
       "Validator sign-up and onboarding: application, short training on proof levels with sample reports, and a first period in which the core team double-checks each decision",
-      "Validator workspace: assigned reports, a checklist per proof level, questions to the creator, and a history of one's own decisions",
+      "AI assistant in the validator workspace: it summarises an impact, lays out the evidence and recommends a proof level with its grounds, while the validator decides",
+      "Validator workspace, next releases: questions to the creator, photos read as evidence, similar-claim checks, and requests to withdraw a claim",
       "Validator accounts with a public track record",
       "An open task pool: several independent validators review each report",
       "Accountability: reputation that rewards careful reviews and consequences for false approvals",
@@ -155,7 +162,7 @@ export const PHASES: Phase[] = [
     status: "later",
     goal: "Real money, with the safeguards real money needs.",
     items: [
-      "External security audit of the contracts",
+      "Independent security audit of the contracts before any real-money launch",
       "Admin roles held by a multisig with a timelock; separate operating keys",
       "Legal review of the tRWI model; terms of use and privacy policy",
       "Terms that make each creator and buyer responsible for their own country's rules on foreign funding, tax and reporting; creators confirm at sign-up that they may receive foreign funds, including in stablecoins",
