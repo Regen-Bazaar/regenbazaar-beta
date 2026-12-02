@@ -51,7 +51,8 @@ export function ListingCard({ item }: { item: ListingCardData }) {
         )}
         {/* Without a place the IV chip shares the line of the facts. */}
         {(item.facts.length > 0 || !item.place) && (
-          <div className="flex items-start justify-between gap-1.5">
+          // The chip moves under the facts when both do not fit (a long chip on a narrow phone).
+          <div className={`flex items-start justify-between gap-1.5 ${item.place ? "" : "flex-wrap"}`}>
             <div className="facts">
               {item.facts.slice(0, 2).map((f) => (
                 <span key={f.actionType} className="fact">
