@@ -85,6 +85,20 @@
       "when": 1795877481537,
       "tag": "0011_review_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795878400000,
+      "tag": "0012_buyer_profiles_feedback",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795879356049,
+      "tag": "0013_creator_sessions",
+      "breakpoints": true
     }
   ]
 }

@@ -8,7 +8,7 @@ import { NetworkSwitcher } from "./NetworkSwitcher";
 import { Icon, type IconName } from "./ui/Icon";
 
 // The four destinations, the same on the desktop app bar and the phone tab bar.
-// Guide, scoring, roadmap and the dashboard are in the footer; the dashboard is also in the wallet menu.
+// Guide, scoring, roadmap and the creator's "My impacts" are in the footer; "My impacts" is also in the wallet menu.
 // Verify is for validators and deliberately not in the menu; they open /verify directly.
 const TABS: { href: string; label: string; icon: IconName }[] = [
   { href: "/marketplace", label: "Marketplace", icon: "store" },

@@ -77,3 +77,10 @@
     font-size: 2rem;
   }
 }
+.pf-retired {
+  outline: 2px solid var(--color-gold);
+  outline-offset: 2px;
+}
+.pf-piece-title {
+  margin-top: 6px;
+}

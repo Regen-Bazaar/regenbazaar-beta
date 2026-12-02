@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { Icon, type IconName } from "./ui/Icon";
+import { FeedbackButton } from "./feedback/FeedbackButton";
 
 const LEARN: { href: string; label: string; icon: IconName }[] = [
   { href: "/guide", label: "Guide", icon: "book" },
   { href: "/methodology", label: "Scoring", icon: "ruler" },
   { href: "/roadmap", label: "Roadmap", icon: "calendar" },
-  { href: "/dashboard", label: "Dashboard", icon: "list" },
+  { href: "/my-impacts", label: "My impacts", icon: "list" },
 ];
 const ELSEWHERE: { href: string; label: string; icon: IconName }[] = [
   { href: "https://www.regenbazaar.com", label: "regenbazaar.com", icon: "globe" },
@@ -33,6 +34,7 @@ export function Footer() {
                 {l.label}
               </Link>
             ))}
+            <FeedbackButton label="Feedback" className={LINK} icon={null} />
           </nav>
           <nav aria-label="Elsewhere" className="flex flex-wrap gap-x-4">
             {ELSEWHERE.map((l) => (
