@@ -1,7 +1,7 @@
 // The catalogue of one network as card rows: read once here, used by the marketplace and by the home page.
 // One impact, one network: an impact shows only on the network it is listed on, or (not listed yet) the one it
 // was submitted on. Rows without a network belong to the default network.
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { formatUnits } from "viem";
 import { impactSubmissions, listings } from "@rb/db/schema";
 import type { DB } from "@rb/db";
@@ -16,11 +16,13 @@ import type { ListingCardData } from "../components/ListingCard";
 
 export type CatalogueRow = CatItem & { card: ListingCardData };
 
-export async function loadCatalogue(db: DB, network: Network): Promise<CatalogueRow[]> {
+/** `ids` narrows the read to those impacts (a creator's profile). */
+export async function loadCatalogue(db: DB, network: Network, opts: { ids?: string[] } = {}): Promise<CatalogueRow[]> {
+  if (opts.ids && opts.ids.length === 0) return [];
   const submitted = await db
     .select()
     .from(impactSubmissions)
-    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), opts.ids ? inArray(impactSubmissions.id, opts.ids) : undefined))
     .orderBy(desc(impactSubmissions.createdAt))
     .limit(120);
 
