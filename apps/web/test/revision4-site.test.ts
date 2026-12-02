@@ -90,19 +90,22 @@ async function insertListing(o: { generation?: number; proof?: string | null; be
 }
 const logLines = async (action: string) => (await db.select().from(schema.actionLog)).filter((r) => r.action === action);
 
-// A revision 4 copy of Arbitrum Sepolia, for the library tests only (networks.ts keeps every network on 2).
-const arbV2 = getNetwork("arbitrum-sepolia");
-const arbV4 = { ...arbV2, primarySaleVersion: 3 as const };
+// Arbitrum Sepolia is on revision 4 since 02.12.2026; the other networks stay on 2.
+const arbV4 = getNetwork("arbitrum-sepolia");
+const arbV2 = { ...arbV4, primarySaleVersion: 2 as const }; // a version 2 copy, for the comparison tests
 const resolveV4 = (chainId: number) => (chainId === arbV4.chain.id ? arbV4 : undefined);
 
 // ---- flag ---------------------------------------------------------------------------------------------------
 
-test("flag: every enabled network is still on today's contracts", async () => {
-  for (const key of ["arbitrum-sepolia", "robinhood-testnet", "celo-sepolia"] as const) {
+test("flag: Arbitrum Sepolia is on revision 4, the other networks on today's contracts", async () => {
+  for (const key of ["robinhood-testnet", "celo-sepolia"] as const) {
     assert.equal(getNetwork(key).primarySaleVersion, 2, key);
     assert.equal(contractGenerationOf(getNetwork(key)), 3, key);
   }
+  assert.equal(arbV4.primarySaleVersion, 3);
   assert.equal(contractGenerationOf(arbV4), 4);
+  assert.ok(arbV4.marketplace, "revision 4 needs the marketplace address");
+  assert.ok((arbV4.saleCurrencies ?? []).length > 0, "revision 4 needs its stablecoin list");
 });
 
 // ---- item 3: validator wallet in the attestation -----------------------------------------------------------
