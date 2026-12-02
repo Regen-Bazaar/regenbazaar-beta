@@ -5,6 +5,7 @@ import localFont from "next/font/local";
 import { Footer } from "../components/Footer";
 import { Nav, TabBar } from "../components/Nav";
 import { Providers } from "../components/Providers";
+import { WrongNetworkBanner } from "../components/WrongNetworkBanner";
 import { currentNetwork } from "../lib/network-server";
 import "./globals.css";
 
@@ -45,6 +46,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       <body className="flex min-h-screen flex-col antialiased">
         <Providers networkKey={network.key}>
           <Nav />
+          <WrongNetworkBanner />
           <div className="flex-1">{children}</div>
           <Footer />
           {/* Room for the fixed phone tab bar, so it never covers the end of the page. */}

@@ -426,3 +426,9 @@
   margin-top: 2px;
   color: var(--rb-muted);
 }
+/* The level number inside a ring keeps its own size (".mi-ring span" above is for the lines under the ring). */
+.mi-ring .ring span.font-display {
+  font-size: 1.75rem;
+  line-height: 1;
+  color: var(--rb-fg);
+}
