@@ -11,6 +11,7 @@
 # Rebuilds and restarts only `web` and `recorder` (compose starts postgres/ipfs and re-runs migrate as
 # their dependencies). The indexers are left alone: recreating them restarts a Ponder sync.
 # No contract deploys, no on-chain transactions, no prune.
+# Rollback puts the previous code back but not the database: keep migrations additive.
 set -euo pipefail
 
 DIR=/root/regenbazaar
@@ -28,8 +29,10 @@ git() { command git -c safe.directory="$DIR" "$@"; }
 if [ ! -d .git ]; then
     echo "==> first run: turning $DIR into a git checkout"
     git init -q
-    git remote add origin "$REMOTE"
 fi
+# Re-pinned every run: a laptop rsync that copies its own .git must not change where we fetch from.
+git remote remove origin 2>/dev/null || true
+git remote add origin "$REMOTE"
 
 echo "==> fetching"
 git fetch -q origin main
@@ -38,7 +41,8 @@ PREV=$(git rev-parse -q --verify HEAD 2>/dev/null || cat DEPLOYED_COMMIT 2>/dev/
 echo "==> current: ${PREV:-unknown}  target: $TARGET"
 
 WEB_PORT=$(sed -n 's/^WEB_PORT=\([0-9]\{2,5\}\)[[:space:]]*$/\1/p' deploy/.env | tail -1)
-WEB_PORT=${WEB_PORT:-8010}
+# No default: 127.0.0.1:8010 is another project's app on this server and answers 200 too.
+[ -n "$WEB_PORT" ] || { echo "REFUSING: no WEB_PORT=<number> line in deploy/.env" >&2; exit 1; }
 
 compose() { (cd "$DIR/deploy" && docker compose --env-file .env "$@"); }
 
