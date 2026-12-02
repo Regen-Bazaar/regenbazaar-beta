@@ -257,3 +257,13 @@ test("draft: an approval that failed to list keeps the draft for the next try", 
   }
   assert.deepEqual((await json(await getDraft(s.id, a.cookie))).draft, DRAFT);
 });
+
+test("cabinet styles: a list's phone layout comes before its wide-screen grid, so the table applies from 1024 px", () => {
+  const css = src("app/verify/verify.css");
+  for (const cls of ["vf-l", "vf-t", "vf-q", "vf-d"]) {
+    const wide = css.search(new RegExp(`@media \\(min-width: 1024px\\)[^@]*\\n  \\.${cls} \\{`));
+    const base = [...css.matchAll(new RegExp(`^\\.${cls} \\{`, "gm"))].map((m) => m.index ?? 0);
+    assert.ok(wide > 0, `${cls} has a wide-screen rule`);
+    for (const b of base) assert.ok(b < wide, `${cls}: a base rule after the wide-screen rule would override it`);
+  }
+});

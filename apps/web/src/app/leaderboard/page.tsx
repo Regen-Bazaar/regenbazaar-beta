@@ -1,141 +1,114 @@
 import Link from "next/link";
-import { eq, inArray } from "drizzle-orm";
-import { organizations, impactSubmissions } from "@rb/db/schema";
-import type { ImpactDomain } from "@rb/impact-engine";
+import { fmtPoints, fmtPointsToGo, type ImpactDomain } from "@rb/impact-engine";
 import { getDb } from "../../lib/db";
-import { DOMAIN_KEYS, DOMAIN_LABEL, fmt, impactView, physicalText } from "../../lib/impact-view";
+import { DOMAIN_KEYS } from "../../lib/impact-view";
+import { AREA_CHIP, AREA_ICON } from "../../lib/impact-facts";
+import { creatorsBoard } from "../../lib/boards";
+import { Icon } from "../../components/ui/Icon";
+import { Ring } from "../../components/ui/Ring";
+import "./ranks.css";
 
 export const metadata = {
-  title: "Impact leaderboard",
-  description: "Creators ranked by verified impact, per impact area.",
+  title: "Ranks",
+  description: "Creators by impact area. Each area has its own board; areas are never added together.",
 };
 
 export const dynamic = "force-dynamic";
 
-type Row = {
-  orgId: string;
-  name: string;
-  country: string | null;
-  region: string | null;
-  verified: boolean;
-  total: number;
-  claims: number;
-  physical: Map<string, number>;
-};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-// NGOs ranked per impact area (domain score, methodology v0.2).
-export default async function Leaderboard({ searchParams }: { searchParams: Promise<{ domain?: string }> }) {
+// Boards per impact area only. There is no overall board: with no area chosen the first area opens.
+export default async function Ranks({ searchParams }: { searchParams: Promise<{ domain?: string }> }) {
   const sp = await searchParams;
-  const requested = DOMAIN_KEYS.includes(sp.domain as ImpactDomain) ? (sp.domain as ImpactDomain) : null;
+  const area: ImpactDomain = DOMAIN_KEYS.includes(sp.domain as ImpactDomain) ? (sp.domain as ImpactDomain) : DOMAIN_KEYS[0];
   const db = await getDb();
-  const subs = await db
-    .select({
-      orgId: organizations.id,
-      name: organizations.name,
-      country: organizations.country,
-      region: organizations.region,
-      verified: organizations.verified,
-      s: impactSubmissions,
-    })
-    .from(organizations)
-    .innerJoin(impactSubmissions, eq(impactSubmissions.orgId, organizations.id))
-    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
-    .limit(5000);
+  const rows = await creatorsBoard(db, area);
+  const name = AREA_CHIP[area];
 
-  // Areas are never added together: with no area chosen, open the first one that has data.
-  const domain: ImpactDomain =
-    requested ??
-    DOMAIN_KEYS.find((k) => subs.some((r) => impactView(r.s).domainScores.some((x) => x.domain === k))) ??
-    DOMAIN_KEYS[0];
-
-  const byOrg = new Map<string, Row>();
-  for (const r of subs) {
-    const v = impactView(r.s);
-    let value = 0;
-    const phys: { amount: number; unit: string }[] = [];
-    if (domain) {
-      const d = v.domainScores.find((x) => x.domain === domain);
-      if (!d) continue;
-      value = d.score;
-      phys.push(...d.physical);
-    } else {
-      value = v.iv;
+  // Where to send a visitor from an empty board: the first other area that has creators.
+  let other: ImpactDomain | null = null;
+  if (rows.length === 0) {
+    for (const k of DOMAIN_KEYS) {
+      if (k !== area && (await creatorsBoard(db, k, { limit: 1 })).length > 0) {
+        other = k;
+        break;
+      }
     }
-    const row = byOrg.get(r.orgId) ?? {
-      orgId: r.orgId, name: r.name, country: r.country, region: r.region, verified: r.verified,
-      total: 0, claims: 0, physical: new Map<string, number>(),
-    };
-    row.total += value;
-    row.claims += 1;
-    for (const p of phys) row.physical.set(p.unit, (row.physical.get(p.unit) ?? 0) + p.amount);
-    byOrg.set(r.orgId, row);
   }
-  const rows = [...byOrg.values()].sort((a, b) => b.total - a.total).slice(0, 50);
-
-  const rank = (i: number) => (i === 0 ? "text-accent" : i === 1 ? "text-fg" : i === 2 ? "text-ok" : "text-subtle");
-  const top = Math.max(rows[0]?.total ?? 0, 1);
-  const tabs: [string, string][] = [...DOMAIN_KEYS.map((d) => [d, DOMAIN_LABEL[d]] as [string, string])];
 
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Impact leaderboard</h1>
-      <p className="mt-3 max-w-[70ch] text-lg text-muted">
-        Creators ranked by verified impact. Only verified and on-chain claims count.{" "}
-        {`${DOMAIN_LABEL[domain]} uses the domain score and physical units of methodology v0.2 reports.`}
-      </p>
+    <main className="page-wrap flex flex-col gap-5 py-5 lg:gap-6 lg:py-10">
+      <h1 className="text-[1.875rem] lg:text-[clamp(2.5rem,4vw,3.5rem)]">Ranks</h1>
 
-      <nav className="mt-8 flex flex-wrap gap-2" aria-label="Impact area">
-        {tabs.map(([key, label]) => {
-          const on = domain === key;
-          return (
-            <Link
-              key={key}
-              href={`/leaderboard?domain=${key}`}
-              aria-current={on ? "page" : undefined}
-              className={`rounded-full border px-3 py-1 text-sm transition-colors ${
-                on ? "border-fg bg-fg text-bg" : "border-line-strong text-muted hover:border-accent hover:text-accent"
-              }`}
-            >
-              {label}
-            </Link>
-          );
-        })}
+      <nav className="chips-scroll lg:!m-0 lg:flex-wrap lg:!overflow-visible lg:!p-0" aria-label="Impact area">
+        {DOMAIN_KEYS.map((k) => (
+          <Link key={k} href={`/leaderboard?domain=${k}`} className="chip" aria-current={k === area ? "true" : undefined}>
+            <Icon name={AREA_ICON[k]} />
+            {AREA_CHIP[k]}
+          </Link>
+        ))}
       </nav>
 
       {rows.length === 0 ? (
-        <div className="card mt-10 p-10 text-center text-muted">
-          {`No verified ${DOMAIN_LABEL[domain].toLowerCase()} reports scored with v0.2 yet.`}{" "}
-          <Link href="/marketplace" className="link">Marketplace</Link>
+        <div className="card state w-full max-w-xl">
+          <span className="medal medal-off">
+            <Icon name={AREA_ICON[area]} />
+          </span>
+          <h2>No creators in {name} yet</h2>
+          <p>The board opens with the first verified impact in this area. Boards are kept apart: one area is never ranked against another.</p>
+          <Link href="/tokenize" className="btn btn-primary">
+            <Icon name="plus" />
+            Tokenize {/^[AEIOU]/.test(name) ? "an" : "a"} {name} impact
+          </Link>
+          {other && (
+            <Link href={`/leaderboard?domain=${other}`} className="textlink">
+              <Icon name={AREA_ICON[other]} />
+              See the {AREA_CHIP[other]} board
+            </Link>
+          )}
         </div>
       ) : (
-        <ol className="mt-8 max-w-[1100px] space-y-3">
-          {rows.map((r, i) => {
-            const phys = physicalText([...r.physical].map(([unit, amount]) => ({ unit, amount })));
-            return (
-              <li key={r.orgId} className="card flex items-center gap-4 px-5 py-5 sm:gap-6 sm:px-6">
-                <div className={`w-10 shrink-0 text-center font-display text-4xl leading-none ${rank(i)}`}>{i + 1}</div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate text-lg font-semibold">{r.name}</span>
-                    {r.verified && <span className="badge badge-ok shrink-0">verified org</span>}
-                  </div>
-                  <div className="mt-0.5 text-sm text-subtle">
-                    {[r.region, r.country].filter(Boolean).join(", ") || "Location not set"} · {r.claims} verified{" "}
-                    {r.claims === 1 ? "claim" : "claims"}
-                    {phys ? ` · ${phys}` : ""}
-                  </div>
-                  <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-raised" aria-hidden="true">
-                    <div className="h-full rounded-full bg-gold" style={{ width: `${Math.max(2, (r.total / top) * 100)}%` }} />
-                  </div>
-                </div>
-                <div className="shrink-0 text-right">
-                  <div className="label-mono">{`${DOMAIN_LABEL[domain]} score`}</div>
-                  <div className="text-2xl font-semibold text-accent">{fmt(r.total)}</div>
-                </div>
+        <>
+          <p className="text-label text-subtle">
+            {name}, creators. The ring shows the level and fills on the way to the next one. Areas are never added together.
+          </p>
+          <ol className="card rk-list">
+            {rows.map((r, i) => (
+              <li key={r.slug}>
+                <Link href={`/creator/${r.slug}`} className="rk-row">
+                  <span className="rk-pos">{i < 3 ? <span className="rk-top">{i + 1}</span> : i + 1}</span>
+                  <span className="rk-face" aria-hidden="true">
+                    {r.name.trim().charAt(0).toUpperCase()}
+                  </span>
+                  <span className="min-w-0">
+                    <b>
+                      {r.name}
+                      {r.verifiedOrg && (
+                        <>
+                          {" "}
+                          <Icon name="shield" title="verified organisation" />
+                        </>
+                      )}
+                    </b>
+                    <span className="rk-meta">
+                      {r.level.name}, {plural(r.impacts, "verified impact")}
+                    </span>
+                    {r.level.toNext !== null && r.level.nextLevel !== null && (
+                      <span className="rk-meta">
+                        {fmtPointsToGo(r.level.toNext)} points to level {r.level.nextLevel}
+                      </span>
+                    )}
+                  </span>
+                  <span className="rk-pts">
+                    {fmtPoints(r.points)}
+                    <span>points</span>
+                  </span>
+                  <Ring value={r.level.progress} level={r.level.level} label={`${name} level ${r.level.level}, ${r.level.name}`} />
+                </Link>
               </li>
-            );
-          })}
-        </ol>
+            ))}
+          </ol>
+        </>
       )}
     </main>
   );

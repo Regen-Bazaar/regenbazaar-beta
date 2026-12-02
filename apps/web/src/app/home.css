@@ -37,6 +37,7 @@
   width: 100%;
 }
 .hm .sec > h2,
+.hm-fresh h2,
 .hm-path h2 {
   font-size: 1.5rem;
 }
