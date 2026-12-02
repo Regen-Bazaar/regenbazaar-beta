@@ -29,7 +29,7 @@ export function FrameworkTag({ kind, value, link = true }: { kind: "sdg" | "ebf"
   } else {
     label = `EBF ${value}`;
     title = `Ecological Benefits Framework: ${value} benefit (see methodology)`;
-    href = "/methodology#aw";
+    href = "/methodology#weights";
   }
   const cls = `tag ${kind === "ebf" ? "tag-ebf" : ""}`;
   if (!link) return <span className={cls} title={title}>{label}</span>;

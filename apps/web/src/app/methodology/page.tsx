@@ -17,41 +17,18 @@ import {
   type ProofLevel,
   type SourceStatus,
 } from "@rb/impact-engine";
-import { DOMAIN_KEYS, DOMAIN_LABEL } from "../../lib/impact-view";
+import Link from "next/link";
+import { actionLabel } from "@rb/impact-engine";
+import { DOMAIN_KEYS } from "../../lib/impact-view";
+import { AREA_CHIP, AREA_ICON, isArea } from "../../lib/impact-facts";
+import { Icon, type IconName } from "../../components/ui/Icon";
+import "./scoring.css";
 
 export const metadata: Metadata = {
-  title: "Impact Value methodology",
+  title: "How impact is scored",
   description:
-    "How Regen Bazaar scores impact (methodology v0.2, Community layer): physical units, domain scores, proof levels, sources for every weight. AI extracts; it never scores.",
+    "How Regen Bazaar scores impact (methodology v0.2, Community layer): physical units, a score in each area, proof levels, sources for every weight. The AI reads the text; it never scores.",
 };
-
-function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
-  return (
-    <section id={id} className="scroll-mt-24 border-t border-line pt-10">
-      <h2 className="text-[1.75rem]">{title}</h2>
-      <div className="mt-4 space-y-4 leading-relaxed text-muted">{children}</div>
-    </section>
-  );
-}
-
-const STATUS_LABEL: Record<SourceStatus, string> = { sourced: "sourced", derived: "derived", assumption: "assumption" };
-const STATUS_CLASS: Record<SourceStatus, string> = { sourced: "text-ok", derived: "text-accent", assumption: "text-subtle" };
-
-const TOC: [string, string][] = [
-  ["status", "Status"],
-  ["how", "How it works"],
-  ["extraction", "Extraction"],
-  ["units", "Units"],
-  ["aw", "Weights"],
-  ["multipliers", "SM, ESM, S"],
-  ["k", "Domain coefficients"],
-  ["proof", "Proof levels"],
-  ["price", "Price"],
-  ["integrity", "Double counting"],
-  ["alignment", "Alignment"],
-  ["versions", "Versions"],
-  ["sources", "Sources and data"],
-];
 
 const SOURCES: [string, string][] = [
   ["Bernal, Murray, Pearson 2018, Carbon Balance and Management: planted mangrove sequestration, Table 2", "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC6246754/"],
@@ -80,272 +57,379 @@ const DATA_LAYERS: [string, string, string][] = [
   ["OpenStreetMap contributors (own extract)", "ODbL", "https://www.openstreetmap.org/copyright"],
 ];
 
-export default function Methodology() {
+const STATUS_LABEL: Record<SourceStatus, string> = { sourced: "sourced", derived: "derived", assumption: "assumption" };
+
+const TOC: [string, string][] = [
+  ["what", "What it is"],
+  ["how", "How it works"],
+  ["weights", "Weights"],
+  ["proof", "Proof levels"],
+  ["price", "Price"],
+  ["detail", "More detail"],
+  ["sources", "Sources"],
+];
+
+const STEPS: [IconName, string, string][] = [
+  ["text", "Report", "plain words"],
+  ["list", "Actions", "read by AI, checked by the creator"],
+  ["ruler", "Units", "ha, kg, people"],
+  ["seal", "Scores", "one per area"],
+  ["wallet", "Price", "with proof and costs"],
+];
+
+const PROOF_ROWS: { level: ProofLevel; n: number; name: string; group: string }[] = [
+  { level: "P1", n: 1, name: "Public trace", group: "Basic verification" },
+  { level: "P2", n: 2, name: "Dated and placed", group: "Basic verification" },
+  { level: "P3", n: 3, name: "Confirmed by a second party", group: "Independent confirmation" },
+  { level: "P4", n: 4, name: "Measured by a third party", group: "Independent confirmation" },
+];
+
+function Disc({ icon, title, meta, children }: { icon: IconName; title: string; meta?: string; children: React.ReactNode }) {
+  return (
+    <details className="sc-disc">
+      <summary>
+        <Icon name={icon} />
+        <b>{title}</b>
+        {meta ? <span className="sc-meta">{meta}</span> : <span />}
+        <Icon name="down" className="sc-chev" />
+      </summary>
+      <div className="sc-body">{children}</div>
+    </details>
+  );
+}
+
+function Pairs({ rows }: { rows: [string, React.ReactNode][] }) {
+  return (
+    <dl className="sc-pairs">
+      {rows.map(([k, v]) => (
+        <div key={k}>
+          <dt>{k}</dt>
+          <dd>{v}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function Ticks({ items }: { items: React.ReactNode[] }) {
+  return (
+    <ul className="sc-ticks">
+      {items.map((t, i) => (
+        <li key={i}>
+          <Icon name="check" />
+          <span>{t}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default async function Methodology({ searchParams }: { searchParams: Promise<{ area?: string }> }) {
+  const sp = await searchParams;
   const byDomain = new Map<ImpactDomain, [string, (typeof ACTION_WEIGHTS_V02)[string]][]>();
   for (const [k, w] of Object.entries(ACTION_WEIGHTS_V02)) {
     if (!w.parked) byDomain.set(w.domain, [...(byDomain.get(w.domain) ?? []), [k, w]]);
   }
   const parked = Object.entries(ACTION_WEIGHTS_V02).filter(([, w]) => w.parked);
+  const areas = DOMAIN_KEYS.filter((d) => byDomain.has(d));
+  const area: ImpactDomain = isArea(sp.area) && byDomain.has(sp.area) ? sp.area : areas[0];
+  const total = [...byDomain.values()].reduce((n, x) => n + x.length, 0);
+  const k = Object.values(DOMAIN_K)[0].value;
+
+  // The price example: one impact, its numbers put through the published factors.
+  const EX_IV = 56.6;
+  const exPrice = EX_IV * PRICE_RATE_USD_PER_IV.value * PROOF_FACTORS.P2;
 
   return (
-    <main className="page-wrap py-10 md:py-14">
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-10 lg:grid-cols-[240px_minmax(0,1fr)] xl:gap-16">
-        <nav aria-label="On this page" className="hidden lg:sticky lg:top-24 lg:block">
-          <p className="label-mono mb-3">On this page</p>
-          <ol className="space-y-2 border-l border-line">
-            {TOC.map(([id, label]) => (
-              <li key={id}>
-                <a href={`#${id}`} className="-ml-px block border-l-2 border-transparent pl-4 text-muted hover:border-accent hover:text-fg">
-                  {label}
-                </a>
-              </li>
-            ))}
-          </ol>
+    <main className="page-wrap sc">
+      <h1>How impact is scored</h1>
+      <div className="sc-cols">
+        <nav aria-label="On this page" className="sc-toc">
+          {TOC.map(([id, label]) => (
+            <a key={id} href={`#${id}`} className="chip">
+              {label}
+            </a>
+          ))}
         </nav>
-        <div className="min-w-0 max-w-[80ch]">
-          <h1 className="text-[clamp(2.5rem,4vw,3.5rem)]">Impact Value methodology</h1>
-          <p className="mt-3 text-lg text-muted">
-            How Regen Bazaar turns a report into scores per impact area and one Impact Value. Deterministic and
-            versioned: the same report and table version always give the same result, with a full breakdown.
-          </p>
-          <div className="mt-5 inline-block rounded-full border border-line bg-surface px-4 py-1.5 text-sm text-muted">
-            Methodology <span className="text-accent">v0.2, Community layer</span> · tables {TABLES_VERSION_V02}
-          </div>
-
-          <div className="mt-12 space-y-10">
-            <Section id="status" title="Status: what this is and is not">
-              <p>
-                Impact Value is <b>Regen Bazaar&apos;s own relative index</b> for comparing reports from small NGOs,
-                community groups and individual creators. It is <b>not a certification</b>, not a carbon or biodiversity credit, and it does not
-                let a buyer claim any emissions result. Weights marked &quot;assumption&quot; are platform judgement awaiting an
-                expert review. Projects certified by a registry can declare their
-                serial number, which prevents double claiming.
-              </p>
-            </Section>
-
-            <Section id="how" title="How it works: two streams that meet only in the price">
-              <ol className="ml-5 list-decimal space-y-1">
-                <li>
-                  <b>How much impact.</b> Report → AI lists the stated actions → quantities become physical units →
-                  score per impact area → one Impact Value.
-                </li>
-                <li>
-                  <b>How sure we are.</b> Proof links and media → automatic checks raise flags → a validator sets the
-                  proof level P0 to P4.
-                </li>
-              </ol>
-              <div className="card p-6 text-center">
-                <div className="break-words font-mono text-base text-fg sm:text-lg">domain score = Σ units × AW × SM × ESM × S</div>
-                <div className="mt-2 break-words font-mono text-base text-fg sm:text-lg">IV = Σ domain score × k</div>
+        <div className="sc-main">
+          <section id="what" className="sc-sec">
+            <div className="card sc-lead">
+              <span className="medal">
+                <Icon name="seal" />
+              </span>
+              <div>
+                <b>Impact Value is Regen Bazaar&apos;s own index</b>
+                <span>Version v0.2, Community layer, tables {TABLES_VERSION_V02}. Used inside one impact area; areas are not compared.</span>
               </div>
-              <p>Screens lead with the domain score and physical units; the single IV is used for price, staking and the overall ranking.</p>
-            </Section>
+            </div>
+            <p className="hint">
+              <Icon name="alert" />
+              Weights marked &quot;assumption&quot; are our own judgement and wait for an expert review. Work registered with a carbon standard is declared
+              with its serial number, so it is not counted twice.
+            </p>
+          </section>
 
-            <Section id="extraction" title="Extraction: the AI reads, it never scores">
-              <p>
-                A language model reads the report and lists actions (type, quantity, unit). The creator checks and
-                corrects that list; the validator sees both. The score is a pure function of the numbers and the
-                published tables. Report text is treated as data, so instructions hidden in it are ignored.
-              </p>
-            </Section>
+          <section id="how" className="sc-sec">
+            <h2>How it works</h2>
+            <ol className="sc-steps">
+              {STEPS.map(([icon, title, text]) => (
+                <li key={title}>
+                  <span className="icbox">
+                    <Icon name={icon} />
+                  </span>
+                  <span>
+                    <b>{title}</b>
+                    {text}
+                  </span>
+                </li>
+              ))}
+            </ol>
+            <div className="card sc-formula">
+              <p>score in an area = Σ units × AW × SM × ESM × S</p>
+              <p>Impact Value = Σ area scores × k</p>
+              <p>price = Impact Value × rate × P × E</p>
+            </div>
+            <div className="card sc-card">
+              <Pairs
+                rows={[
+                  ["AW", "weight of the action, from its card"],
+                  ["SM", "area factor, small patches count less"],
+                  ["ESM", `sensitivity of the site, ${ESM_MIN} to ${ESM_MAX}`],
+                  ["S", "share that survived"],
+                  ["k", `area coefficient, all equal to ${k}`],
+                  ["P", `proof level factor, ${PROOF_FACTORS.P1} to ${PROOF_FACTORS.P4}`],
+                  ["E", "cost factor, 1 to 1.5"],
+                ]}
+              />
+            </div>
+            <p className="hint">
+              <Icon name="alert" />
+              A unit that cannot be converted scores 0 and is shown to the validator. Actions kept aside score 0 in this layer. One Environment point is
+              one tonne of CO2 equivalent.
+            </p>
+            <p className="hint">
+              <Icon name="check" />
+              Same report and same table version always give the same number. The AI reads the text and lists the actions; it never scores. The
+              creator checks that list, the validator sees both. Report text is treated as data, so instructions hidden in it are ignored.
+            </p>
+          </section>
 
-            <Section id="units" title="Units and conversions">
-              <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-                <table className="w-full text-sm">
-                  <tbody>
-                    {[
-                      ["Trees, mangroves", "hectares per monitored year, from the declared area or planting density; a count alone scores no carbon"],
-                      ["Hectares restored", `hectares per monitored year (at most ${MAX_CREDITED_YEARS} years)`],
-                      ["Tonnes, grams, pounds", "kg"],
-                      ["m², acres, rai", "ha (1 rai = 0.16 ha)"],
-                    ].map(([a, b]) => (
-                      <tr key={a} className="border-b border-line last:border-0">
-                        <td className="px-4 py-2 text-fg">{a}</td>
-                        <td className="px-4 py-2">{b}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <p>A unit that cannot be converted (for example &quot;bags&quot; for kg) scores 0 and is flagged for the validator.</p>
-            </Section>
+          <section id="weights" className="sc-sec">
+            <h2>
+              Weights <small>{total} actions, each with a card</small>
+            </h2>
+            <div className="chips">
+              {areas.map((d) => (
+                <Link key={d} href={`/methodology?area=${d}#weights`} scroll={false} className="chip" aria-current={d === area ? "true" : undefined}>
+                  <Icon name={AREA_ICON[d]} />
+                  {AREA_CHIP[d]}
+                </Link>
+              ))}
+            </div>
+            <div className="card sc-card">
+              {(byDomain.get(area) ?? []).map(([key, w]) => (
+                <Link key={key} href={`/methodology/cards/${key}`} className="kv">
+                  <Icon name={AREA_ICON[w.domain]} />
+                  <span>
+                    <b className="font-normal">{actionLabel(key)}</b>
+                    <span className="label">{STATUS_LABEL[w.aw.status]}</span>
+                  </span>
+                  <span className="v sc-val">
+                    {w.aw.value} <span>per {w.scoredUnit}</span>
+                    <Icon name="chev" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+            <p className="hint">
+              <Icon name="doc" />
+              Sourced: a cited table. Derived: our arithmetic on a cited table. Assumption: needs checking. Each card gives the definition, the anchor, the
+              calculation and the open questions.
+            </p>
+          </section>
 
-            <Section id="aw" title="Weights (AW), each with a justification card">
-              <p>
-                Environment is counted in tCO₂e-equivalent points (1 point = 1 tCO₂e). Every weight has a card with its
-                definition, anchor, calculation, sensitivity and open questions. Status:{" "}
-                <span className="text-ok">sourced</span> (a cited table), <span className="text-accent">derived</span> (our
-                arithmetic on a cited table), <span className="text-subtle">assumption</span> (needs checking).
-              </p>
-              {DOMAIN_KEYS.filter((d) => byDomain.has(d)).map((d) => (
-                <div key={d} className="mt-4">
-                  <div className="label-mono mb-2 !text-accent">{DOMAIN_LABEL[d]}</div>
-                  <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-                    <table className="w-full text-sm">
-                      <tbody>
-                        {(byDomain.get(d) ?? []).map(([key, w]) => (
-                          <tr key={key} className="border-b border-line last:border-0">
-                            <td className="px-4 py-2">
-                              <a href={`/methodology/cards/${key}`} className="capitalize text-fg hover:text-accent">
-                                {key.replace(/_/g, " ")}
-                              </a>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-2 text-right font-mono text-accent">{w.aw.value}</td>
-                            <td className="whitespace-nowrap px-4 py-2 text-subtle">per {w.scoredUnit}</td>
-                            <td className={`whitespace-nowrap px-4 py-2 text-right ${STATUS_CLASS[w.aw.status]}`}>{STATUS_LABEL[w.aw.status]}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
+          <section id="proof" className="sc-sec">
+            <h2>Proof levels</h2>
+            <div className="card sc-card">
+              {["Basic verification", "Independent confirmation"].map((g) => (
+                <div key={g}>
+                  <p className="sc-group">{g}</p>
+                  {PROOF_ROWS.filter((r) => r.group === g).map((r) => (
+                    <div key={r.level} className="kv">
+                      <span className="sc-n">{r.n}</span>
+                      <span>
+                        {r.name}
+                        <span className="label">{PROOF_REQUIREMENTS[r.level]}</span>
+                      </span>
+                      <span className="v">× {PROOF_FACTORS[r.level].toFixed(1)}</span>
+                    </div>
+                  ))}
                 </div>
               ))}
-            </Section>
+            </div>
+            <p className="hint">
+              <Icon name="shield" />
+              A validator sets the level. It changes the price, never the Impact Value. Text without proof is not listed. Our server keeps a copy of each
+              link with its date; automatic checks compare dates, numbers and place with the report and only raise flags. The factors are a pilot
+              hypothesis.
+            </p>
+          </section>
 
-            <details className="rounded-xl border border-line bg-surface p-4 text-sm text-muted">
-              <summary className="cursor-pointer text-fg">Kept aside: actions outside the Community layer</summary>
-              <p className="mt-2">
-                These need capital, a licence or professionals, so volunteers cannot deliver them for free. They stay in
-                the tables for a later layer and score 0 today.
-              </p>
-              <ul className="mt-2 ml-5 list-disc">
-                {parked.map(([k, w]) => (
-                  <li key={k}>
-                    <span className="capitalize">{k.replace(/_/g, " ")}</span>: {w.parked}
-                  </li>
-                ))}
-              </ul>
-            </details>
-
-            <Section id="multipliers" title="SM, ESM and S">
-              <p>
-                <b>SM, area factor</b> (area-based ecosystem actions only, on the report&apos;s total area for that action):{" "}
-                {AREA_FACTOR_TIERS.map((t) => `from ${t.minHa} ha ×${t.factor.value}`).join(" · ")}; ×1.0 when the site
-                joins existing habitat. Small isolated patches hold less biodiversity (Haddad et al. 2015); bigger sites
-                get no bonus per hectare. All other actions: ×1.0.
-              </p>
-              <p>
-                <b>ESM, environmental sensitivity</b> ({ESM_MIN} to {ESM_MAX}, environment only):
-                a validator checks the site coordinates on open maps (mangroves, reefs, forest) and sets it. Until then, 1.0.
-              </p>
-              <p>
-                <b>S, survival</b>: coral ×{ACTION_WEIGHTS_V02.coral_planted.s!.value} (Boström-Einarsson et al. 2020);
-                mangroves by the measured surviving share, ×{ACTION_WEIGHTS_V02.mangroves_planted.s!.value} by default
-                (proxy from Bourgeois et al. 2024).
-              </p>
-            </Section>
-
-            <Section id="k" title="Domain coefficients (k)">
-              <p>
-                The platform does not compare impact across categories at this stage: each category is scored in its own
-                physical units, and the six domain coefficients are all {Object.values(DOMAIN_K)[0].value}.
-              </p>
-            </Section>
-
-            <Section id="proof" title="Proof levels (P0 to P4)">
-              <div className="overflow-x-auto rounded-xl border border-line bg-surface">
-                <table className="w-full text-sm">
-                  <tbody>
-                    {(Object.keys(PROOF_REQUIREMENTS) as ProofLevel[]).map((l) => (
-                      <tr key={l} className="border-b border-line last:border-0">
-                        <td className="px-4 py-2 font-semibold text-fg">{l}</td>
-                        <td className="px-4 py-2">{PROOF_REQUIREMENTS[l]}</td>
-                        <td className="whitespace-nowrap px-4 py-2 text-right font-mono text-accent">
-                          {l === "P0" ? "not listed" : `P ${PROOF_FACTORS[l]}`}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+          <section id="price" className="sc-sec">
+            <h2>
+              Price <small>an example</small>
+            </h2>
+            <div className="card sc-card">
+              <div className="kv">
+                <Icon name="seal" />
+                <span>Impact Value, the main weight</span>
+                <span className="v">{EX_IV}</span>
               </div>
-              <p>
-                The server saves a copy of each link (hash and date), and automatic checks compare dates, numbers and place
-                with the report. They only raise flags. A person sets the level; it never changes the impact score. P
-                factors are a pilot hypothesis.
-              </p>
-            </Section>
+              <div className="kv">
+                <Icon name="wallet" />
+                <span>Rate per point, for now</span>
+                <span className="v">${PRICE_RATE_USD_PER_IV.value}</span>
+              </div>
+              <div className="kv">
+                <Icon name="shield" />
+                <span>Proof level 2</span>
+                <span className="v">× {PROOF_FACTORS.P2}</span>
+              </div>
+              <div className="kv">
+                <Icon name="clock" />
+                <span>Costs the creator declared, up to × 1.5</span>
+                <span className="v">× 1</span>
+              </div>
+              <div className="kv">
+                <Icon name="grid" />
+                <span>All 100 editions</span>
+                <span className="v">${exPrice.toFixed(2)}</span>
+              </div>
+            </div>
+            <p className="hint">
+              <Icon name="wallet" />
+              Costs can raise the price by half at most and never replace the impact: the creator can declare volunteer hours, the value of an hour and
+              money spent on materials, transport, equipment, food and paid services. The minimum wage shown to the validator is a reference. The cap of
+              one half belongs to this version and is not calibrated yet.
+            </p>
+            <p className="hint">
+              <Icon name="token" />
+              First sales are paid in a dollar stablecoin. On the Celo test network test CELO counts as $1 until a stablecoin is added. Impacts scored with
+              the earlier method keep Impact Value × {PRICE_RATE_PER_IV} in the sale currency.
+            </p>
+          </section>
 
-            <Section id="price" title="Price: impact first, costs as a coefficient">
-              <div className="card p-5 text-center font-mono text-fg">price (USD) = IV × rate × P × E</div>
-              <p>
-                The Impact Value sets the price. The rate is ${PRICE_RATE_USD_PER_IV.value} per IV point for now. P is the
-                proof level factor. E is the cost coefficient: the group can declare what the work took (volunteer hours,
-                the value of an hour, money spent on materials, transport, equipment, food and water, paid services), and
-                that raises the price of its impact by at most 50% (E from 1.0 to 1.5). Costs are never added as dollars
-                and never replace the impact: more impact means a higher price at the same cost.
-              </p>
-              <p>
-                A validator sees the country&apos;s statutory minimum hourly wage next to the declared value of an hour, as
-                a reference frame, not a limit. The 50% cap is set for this methodology version and is not calibrated yet.
-              </p>
-              <p>
-                First sales settle in a dollar stablecoin (USDG) at that price; resale prices are set by the seller. On the Celo test network
-                test CELO is counted as $1 until a stablecoin is added before mainnet. v0.1 reports keep IV ×{" "}
-                {PRICE_RATE_PER_IV} in the sale currency.
-              </p>
-            </Section>
+          <section id="detail" className="sc-sec">
+            <h2>More detail</h2>
+            <div className="card sc-card sc-discs">
+              <Disc icon="ruler" title="Units and conversions" meta="4 rules">
+                <Pairs
+                  rows={[
+                    ["Trees, mangroves", "hectares per monitored year, from the area or planting density; a count alone scores no carbon"],
+                    ["Hectares restored", `hectares per monitored year, ${MAX_CREDITED_YEARS} years at most`],
+                    ["Tonnes, grams, pounds", "kg"],
+                    ["m², acres, rai", "ha; 1 rai is 0.16 ha"],
+                  ]}
+                />
+                <p className="hint">
+                  <Icon name="alert" />A unit that cannot be converted, such as “bags” for kg, scores 0 and is shown to the validator.
+                </p>
+              </Disc>
+              <Disc icon="sliders" title="Area, sensitivity and survival factors" meta="SM, ESM, S">
+                <Pairs
+                  rows={[
+                    [
+                      "SM, area",
+                      `${AREA_FACTOR_TIERS.map((t) => `from ${t.minHa} ha × ${t.factor.value}`).join(", ")}; × 1 when the site joins existing habitat. Counted on the report's total area for that action, for area-based ecosystem actions only. Small isolated patches hold less biodiversity (Haddad et al. 2015); bigger sites get no bonus per hectare.`,
+                    ],
+                    ["ESM, sensitivity", `${ESM_MIN} to ${ESM_MAX}, environment only; a validator checks the site on open maps (mangroves, reefs, forest) and sets it. Until then, 1.`],
+                    [
+                      "S, survival",
+                      `coral × ${ACTION_WEIGHTS_V02.coral_planted.s!.value} (Boström-Einarsson et al. 2020); mangroves by the measured share, × ${ACTION_WEIGHTS_V02.mangroves_planted.s!.value} by default (from Bourgeois et al. 2024)`,
+                    ],
+                  ]}
+                />
+              </Disc>
+              <Disc icon="grid" title="Area coefficients" meta={`all equal to ${k}`}>
+                <p>
+                  Impact areas are not compared at this stage: each area is scored in its own physical units, and the six coefficients are all {k}.
+                </p>
+              </Disc>
+              <Disc icon="flag" title="Double counting and gaming" meta="8 rules">
+                <Ticks
+                  items={[
+                    "Lines of the same action are added up before scoring, so splitting a report changes nothing.",
+                    "Area and tree count of one planting: the area counts, the count is evidence.",
+                    "Work registered with a carbon standard (declared serial number) scores no carbon here.",
+                    "Recycled plastic adds only its carbon benefit when collection is also reported.",
+                    "Workshops score 0 when participants are counted; meals and family support for the same families count once.",
+                    "Volunteers are an input and score 0. Wildlife releases need justification and monitoring (IUCN/SSC 2013).",
+                    `One action is capped at ${MAX_ACTION_QUANTITY_V02.toLocaleString("en-US")} units; carbon at ${MAX_CREDITED_YEARS} monitored years.`,
+                    "Nothing the creator types raises a factor: sensitivity and proof level are set by a validator.",
+                  ]}
+                />
+              </Disc>
+              <Disc icon="globe" title="Alignment with IRIS+ and SDGs">
+                <p>
+                  Unit definitions are mapped to IRIS+ metric IDs (IRIS+ by the GIIN, cited with attribution) and follow the Five Dimensions of Impact. A UN
+                  goal tag means “contributes to”; the goals&apos; own indicators are country-level.
+                </p>
+              </Disc>
+              <Disc icon="clock" title="Versions and what changed" meta="v0.1 to v0.2">
+                <p>Every score keeps the methodology that produced it and is never rescored. Numbers of v0.1 and v0.2 are not compared.</p>
+                <Ticks
+                  items={[
+                    "Time bonus and population density removed",
+                    "Costs moved from the score to the price",
+                    "Small patches count less; bigger sites get no bonus",
+                    "Weights in physical units with sources; proof levels and double counting rules added",
+                  ]}
+                />
+                <p className="sc-formula sc-formula-in">v0.1 ({TABLES_VERSION}): IV = Σ AW × SM × TBV × ESM × PIM × ACDM</p>
+              </Disc>
+              <Disc icon="lock" title="Actions kept aside" meta={`${parked.length} actions`}>
+                <p>They need capital, a licence or professionals, so volunteers cannot deliver them for free. They stay in the tables for a later layer and score 0 today.</p>
+                <Pairs rows={parked.map(([key, w]) => [actionLabel(key), String(w.parked)])} />
+              </Disc>
+            </div>
+          </section>
 
-            <Section id="integrity" title="Double counting and anti-gaming">
-              <ul className="ml-4 list-disc space-y-1">
-                <li>Lines of the same action are added up before scoring, so splitting a report changes nothing.</li>
-                <li>Area and tree count of one planting: the area counts, the count is evidence.</li>
-                <li>Work already registered with a carbon standard (declared serial number) scores no carbon here, so it is not claimed twice.</li>
-                <li>Recycled plastic adds only its carbon benefit when collection is also reported.</li>
-                <li>Workshops score 0 when participants are counted; meals and family support for the same families count once.</li>
-                <li>Volunteers are an input and score 0. Wildlife releases need justification and monitoring (IUCN/SSC 2013).</li>
-                <li>One action is capped at {MAX_ACTION_QUANTITY_V02.toLocaleString("en-US")} units; carbon at {MAX_CREDITED_YEARS} monitored years.</li>
-                <li>Nothing the submitter types raises a multiplier: sensitivity and proof level are set by a validator.</li>
-              </ul>
-            </Section>
-
-            <Section id="alignment" title="Alignment">
-              <p>
-                Unit definitions are mapped to IRIS+ metric IDs (IRIS+ by the GIIN, cited with attribution) and structured
-                around the Five Dimensions of Impact. SDG tags mean &quot;contributes to&quot;; SDG indicators are
-                country-level.
-              </p>
-            </Section>
-
-            <Section id="versions" title="Versions">
-              <p>
-                Every score is stamped with the methodology that produced it and is never rescored. Reports scored before
-                v0.2 keep their v0.1 value ({TABLES_VERSION}: IV = Σ AW × SM × TBV × ESM × PIM × ACDM, seed weights). The two
-                scales differ, so v0.1 and v0.2 numbers should not be compared directly.
-              </p>
-              <p>
-                What changed and why: TBV (time bonus) and PIM (population density) removed; ACDM moved to price; SM changed
-                from a size bonus to a small-patch discount; weights moved to physical units with sources; proof levels and
-                double-counting rules added.
-              </p>
-            </Section>
-
-            <Section id="sources" title="Sources and data attribution">
-              <ul className="ml-4 list-disc space-y-1">
-                {SOURCES.map(([label, href]) => (
-                  <li key={href}>
-                    <a href={href} target="_blank" rel="noopener noreferrer" className="link">
-                      {label}
-                    </a>
-                  </li>
-                ))}
-              </ul>
-              <p>Open maps validators use to check the site (an automatic lookup is planned):</p>
-              <ul className="ml-4 list-disc space-y-1">
-                {DATA_LAYERS.map(([name, licence, href]) => (
-                  <li key={name}>
-                    <a href={href} target="_blank" rel="noopener noreferrer" className="link">
-                      {name}
-                    </a>{" "}
-                    ({licence})
-                  </li>
-                ))}
-              </ul>
-              <p className="text-sm">
-                Protected-area and species databases whose terms forbid commercial use (WDPA, IUCN Red List, KBA, IBAT) are
-                not queried.
-              </p>
-            </Section>
-          </div>
+          <section id="sources" className="sc-sec">
+            <h2>Sources</h2>
+            <div className="card sc-card sc-discs">
+              <Disc icon="doc" title="Scientific sources" meta={`${SOURCES.length} links`}>
+                <ul className="sc-links">
+                  {SOURCES.map(([label, href]) => (
+                    <li key={href}>
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="textlink">
+                        <Icon name="link" />
+                        <span>{label}</span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </Disc>
+              <Disc icon="globe" title="Open maps used to check a site" meta={`${DATA_LAYERS.length} layers`}>
+                <ul className="sc-links">
+                  {DATA_LAYERS.map(([name, licence, href]) => (
+                    <li key={name}>
+                      <a href={href} target="_blank" rel="noopener noreferrer" className="textlink">
+                        <Icon name="link" />
+                        <span>
+                          {name}, {licence}
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+                <p className="hint">
+                  <Icon name="lock" />
+                  Validators check the site on these maps; an automatic lookup is planned. Databases whose terms forbid commercial use (WDPA, IUCN Red
+                  List, KBA, IBAT) are not queried.
+                </p>
+              </Disc>
+            </div>
+          </section>
         </div>
       </div>
     </main>

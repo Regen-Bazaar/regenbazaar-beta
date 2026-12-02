@@ -1,0 +1,168 @@
+/* Guide (redesign phase 6): three tabs, steps as rows, words, test tokens by network. */
+.gd {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-block: 20px 32px;
+}
+.gd > h1 {
+  font-size: 1.875rem;
+}
+.gd-cols,
+.gd-main,
+.gd-two,
+.gd-col {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 20px;
+}
+.gd-tab-ic {
+  display: none;
+}
+.gd .sec > h2 {
+  font-size: 1.5rem;
+}
+.gd-lead {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+.gd-lead b {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 500;
+}
+.gd-lead div > span {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--rb-muted);
+}
+.gd-list {
+  padding: 4px 16px;
+}
+.gd-list li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 10px 0;
+  border-top: 1px solid var(--rb-line);
+}
+.gd-list li:first-child {
+  border-top: 0;
+}
+.gd-list b {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.gd-list li > span > span {
+  display: block;
+  font-size: 0.9375rem;
+  line-height: 1.35;
+  color: var(--rb-muted);
+  overflow-wrap: anywhere;
+}
+.gd-go {
+  width: 100%;
+}
+.gd-nets {
+  padding: 0 16px;
+}
+.gd-nets details + details {
+  border-top: 1px solid var(--rb-line);
+}
+.gd-nets summary {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 24px;
+  align-items: center;
+  gap: 10px;
+  min-height: 64px;
+  padding: 8px 0;
+  cursor: pointer;
+  list-style: none;
+}
+.gd-nets summary::-webkit-details-marker {
+  display: none;
+}
+.gd-nets summary b {
+  display: block;
+  font-size: 1.125rem;
+  font-weight: 500;
+  line-height: 1.25;
+}
+.gd-nets summary span span {
+  display: block;
+  font-size: 0.9375rem;
+  color: var(--rb-muted);
+}
+.gd-nets details[open] .gd-chev {
+  transform: rotate(180deg);
+}
+.gd-net-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 0 0 14px 38px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--rb-muted);
+}
+.gd-net-body b {
+  font-weight: 600;
+  color: var(--rb-fg);
+}
+@media (min-width: 1024px) {
+  .gd {
+    gap: 24px;
+    padding-block: 40px 56px;
+  }
+  .gd > h1 {
+    font-size: clamp(2.5rem, 4vw, 3.5rem);
+  }
+  .gd-cols {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    align-items: start;
+    gap: 32px;
+  }
+  .gd-tabs {
+    position: sticky;
+    top: calc(var(--rb-appbar-h) + 24px);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .gd-tabs > * {
+    display: flex;
+    justify-content: flex-start;
+    gap: 10px;
+    padding: 0 12px;
+    border-radius: var(--rb-r-ctl);
+  }
+  .gd-tabs > [aria-current="page"] {
+    background: var(--rb-raised);
+    color: var(--rb-fg);
+  }
+  .gd-tab-ic {
+    display: block;
+  }
+  .gd-two {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    gap: 32px;
+  }
+  .gd-go {
+    width: auto;
+    align-self: flex-start;
+  }
+}
