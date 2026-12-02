@@ -11,6 +11,7 @@ import { Ring } from "../ui/Ring";
 import { Emblem } from "../ui/Emblem";
 import { ErrorNote } from "../ErrorNote";
 import { RetireCard } from "./RetireCard";
+import { useNetwork } from "../NetworkProvider";
 import { ShareImpact } from "../profile/ShareImpact";
 import { areaIcon, areaName, fmtAmount, fmtDate, plural, unitIcon, updatedAgo, type CollectionItem, type Dated, type MyImpactData } from "./data";
 import type { Badge } from "@rb/impact-engine";
@@ -43,6 +44,7 @@ export function useMyImpact(wallet: string | undefined) {
 }
 
 export function MyImpact() {
+  const siteChainId = useNetwork().chain.id;
   const { address, isConnected } = useAccount();
   const { connectAny, isPending } = useConnectWallet();
   const [hint, setHint] = useState("");
@@ -104,7 +106,9 @@ export function MyImpact() {
   // Pieces still held first, then retired ones, then withdrawn.
   const counted = items.filter((i) => !i.own).sort((a, b) => Number(a.withdrawn) - Number(b.withdrawn) || Number(b.editionsHeld > 0) - Number(a.editionsHeld > 0));
   const withdrawn = counted.filter((i) => i.withdrawn);
-  const opened = counted.find((i) => key(i) === open) ?? counted.find((i) => !i.withdrawn && i.editionsHeld > 0) ?? null;
+  // Opened by default: a piece still held on the network the site shows (it can be retired from here), else any held piece.
+  const held = counted.filter((i) => !i.withdrawn && i.editionsHeld > 0);
+  const opened = counted.find((i) => key(i) === open) ?? held.find((i) => i.chainId === siteChainId) ?? held[0] ?? null;
   const ago = updatedAgo(data.updatedAt);
 
   if (counted.length === 0) {
