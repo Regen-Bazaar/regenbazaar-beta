@@ -98,8 +98,9 @@ const resolveV4 = (chainId: number) => (chainId === arbV4.chain.id ? arbV4 : und
 
 // ---- flag ---------------------------------------------------------------------------------------------------
 
-test("flag: Arbitrum Sepolia is on revision 4, the other networks on today's contracts", async () => {
-  for (const key of ["robinhood-testnet", "celo-sepolia"] as const) {
+test("flag: Arbitrum Sepolia and Celo Sepolia are on revision 4, Robinhood on today's contracts", async () => {
+  assert.equal(getNetwork("celo-sepolia").primarySaleVersion, 3);
+  for (const key of ["robinhood-testnet"] as const) {
     assert.equal(getNetwork(key).primarySaleVersion, 2, key);
     assert.equal(contractGenerationOf(getNetwork(key)), 3, key);
   }

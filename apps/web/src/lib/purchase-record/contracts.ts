@@ -47,6 +47,7 @@ const ARB_TRWI_V4_OLD = "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5"; // superse
 const ARB_TRWI_V4 = "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8";
 const RH_TRWI = "0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da";
 const CELO_TRWI = "0xA1A10570534681606eF67Bc8DDeda6061Dd8a8f0";
+const CELO_TRWI_V4 = "0xa46c092D014D8Fc79712f566F5b96BDfa3Af53A5"; // same address as the superseded Arbitrum set; another chain
 
 export const RECORDED_CHAINS: RecordedChain[] = [
   {
@@ -90,6 +91,8 @@ export const RECORDED_CHAINS: RecordedChain[] = [
       token(CELO_TRWI, 3, 27285071),
       sale("0x2b4A3aE4E69771cdf2Fd4e2075A7B3Ab2e0498B2", CELO_TRWI, 3, 27285071),
       sale("0x02f8F96aDFCBF07b4D028318eBD76bf8e4D24f76", CELO_TRWI, 3, 38014860),
+      token(CELO_TRWI_V4, 4, 42925248), // revision 4, deployed and switched 02.12.2026
+      sale("0x7F992AAbE7D6EB69363711CdDeaf8895646A0C69", CELO_TRWI_V4, 4, 42925248),
     ],
     currencies: [
       coin(ZERO, "CELO", 18),
