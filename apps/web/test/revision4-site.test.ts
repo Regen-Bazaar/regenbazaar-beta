@@ -90,7 +90,8 @@ async function insertListing(o: { generation?: number; proof?: string | null; be
 }
 const logLines = async (action: string) => (await db.select().from(schema.actionLog)).filter((r) => r.action === action);
 
-// Arbitrum Sepolia is on revision 4 since 02.12.2026; the other networks stay on 2.
+// Arbitrum Sepolia is on revision 4 since 02.12.2026; the other networks stay on 2 (Robinhood: TODAY).
+const TODAY = 46630;
 const arbV4 = getNetwork("arbitrum-sepolia");
 const arbV2 = { ...arbV4, primarySaleVersion: 2 as const }; // a version 2 copy, for the comparison tests
 const resolveV4 = (chainId: number) => (chainId === arbV4.chain.id ? arbV4 : undefined);
@@ -207,7 +208,7 @@ test("lift: only an admin lifts the limit, with a note, and it is logged once", 
 // ---- voucher route: today's networks unchanged, generations never mixed ---------------------------------------
 
 test("voucher: a listing on today's contracts still gets a v2 voucher (no limit applied)", async () => {
-  const l = await insertListing({ generation: 3 });
+  const l = await insertListing({ chainId: TODAY, generation: 3 });
   const res = await voucherRoute.GET(req(`/api/listings/${l.id}/voucher`), params(l.id));
   assert.equal(res.status, 200);
   const j = (await res.json()) as { version: number; voucher: Record<string, string> };
@@ -216,13 +217,13 @@ test("voucher: a listing on today's contracts still gets a v2 voucher (no limit 
 });
 
 test("voucher: a revision 4 listing is refused on a network still on today's contracts", async () => {
-  const l = await insertListing({ generation: 4 });
+  const l = await insertListing({ chainId: TODAY, generation: 4 });
   const res = await voucherRoute.GET(req(`/api/listings/${l.id}/voucher`), params(l.id));
   assert.equal(res.status, 409);
 });
 
 test("voucher: a withdrawn listing is refused", async () => {
-  const l = await insertListing({ generation: 3, withdrawnAt: new Date() });
+  const l = await insertListing({ chainId: TODAY, generation: 3, withdrawnAt: new Date() });
   assert.equal((await voucherRoute.GET(req(`/api/listings/${l.id}/voucher`), params(l.id))).status, 409);
 });
 
@@ -234,7 +235,7 @@ test("voucher: an amount of editions is a whole number from 1 to the impact's ed
   assert.equal(purchaseAmount("100", 100), 100);
   for (const bad of ["0", "101", "-1", "1.5", "2e1", "07", " 3", "3 ", "abc", "1;drop", "99999999"]) assert.equal(purchaseAmount(bad, 100), null, bad);
 
-  const l = await insertListing({ generation: 3 });
+  const l = await insertListing({ chainId: TODAY, generation: 3 });
   const get = (q: string) => voucherRoute.GET(req(`/api/listings/${l.id}/voucher${q}`), params(l.id));
   const one = (await (await get("")).json()) as { voucher: Record<string, string> };
   const five = await get("?amount=5");
@@ -432,7 +433,7 @@ test("currencies: a USD price converts exactly into 6- and 18-decimal coins; few
 });
 
 test("voucher: a today's-network listing ignores ?currency and signs exactly as before", async () => {
-  const l = await insertListing({ generation: 3 });
+  const l = await insertListing({ chainId: TODAY, generation: 3 });
   const res = await voucherRoute.GET(req(`/api/listings/${l.id}/voucher?currency=0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d`), params(l.id));
   assert.equal(res.status, 200);
   const j = (await res.json()) as { version: number; voucher: Record<string, string> };
