@@ -21,7 +21,7 @@ const ppAcma = localFont({
 });
 
 const DESCRIPTION =
-  "We turn verified real-world impact into a tradable asset class, for creators to tokenize impact and for buyers to purchase it. Testnet beta.";
+  "Buy impact that already happened: verified real-world work, sold as tRWI editions. The money goes straight to the people who created it. Test version, no real money.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
