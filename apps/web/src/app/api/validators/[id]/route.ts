@@ -4,6 +4,7 @@ import { users, validatorSessions } from "@rb/db/schema";
 import { getDb } from "../../../../lib/db";
 import { logAction } from "../../../../lib/action-log";
 import { requireActor } from "../../../../lib/validator-auth";
+import { checkTeamAction } from "../../../../lib/action-signature";
 
 export const runtime = "nodejs";
 
@@ -46,6 +47,8 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     return NextResponse.json({ ok: true });
   }
   if (body.remove === true) {
+    const signed = await checkTeamAction(a.actor, body.signed, { action: "validator_remove", userId: id, wallet: target.walletAddress });
+    if (!signed.ok) return signed.response;
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${ADMIN_LOCK})`);
       const [t] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
@@ -63,11 +66,14 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       objectId: id,
       before: { wallet: target.walletAddress, name: target.displayName, role: target.role, active: true },
       after: { active: false },
+      signed: signed.signed,
     });
     return NextResponse.json({ ok: true });
   }
   if (body.role === "validator" || body.role === "admin") {
     const newRole = body.role;
+    const signed = await checkTeamAction(a.actor, body.signed, { action: "role_change", userId: id, wallet: target.walletAddress, role: newRole });
+    if (!signed.ok) return signed.response;
     const result = await db.transaction(async (tx) => {
       await tx.execute(sql`select pg_advisory_xact_lock(${ADMIN_LOCK})`);
       const [t] = await tx.select().from(users).where(eq(users.id, id)).limit(1);
@@ -86,6 +92,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
       objectId: id,
       before: { role: target.role },
       after: { role: newRole },
+      signed: signed.signed,
     });
     return NextResponse.json({ ok: true });
   }

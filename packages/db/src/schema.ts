@@ -124,6 +124,8 @@ export const actionLog = pgTable(
     note: text("note"),
     result: varchar("result", { length: 10 }).notNull().default("done"), // done | failed
     error: text("error"),
+    // Team actions that move money or power: the admin's wallet signature { wallet, text, message, signature }.
+    signed: jsonb("signed"),
   },
   (t) => [index("action_log_created_idx").on(t.createdAt), index("action_log_actor_idx").on(t.actorId)],
 );

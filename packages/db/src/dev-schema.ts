@@ -176,7 +176,8 @@ CREATE TABLE IF NOT EXISTS "action_log" (
   "after" jsonb,
   "note" text,
   "result" varchar(10) DEFAULT 'done' NOT NULL,
-  "error" text
+  "error" text,
+  "signed" jsonb
 );
 CREATE INDEX IF NOT EXISTS "action_log_created_idx" ON "action_log" ("created_at");
 CREATE INDEX IF NOT EXISTS "action_log_actor_idx" ON "action_log" ("actor_id");
@@ -195,6 +196,7 @@ ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signed_decision" text;
 ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signed_by" varchar(42);
 ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "sign_message" text;
 ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signature" varchar(132);
+ALTER TABLE "action_log" ADD COLUMN IF NOT EXISTS "signed" jsonb;
 CREATE TABLE IF NOT EXISTS "withdrawal_requests" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "listing_id" uuid NOT NULL REFERENCES "listings"("id"),

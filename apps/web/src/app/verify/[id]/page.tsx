@@ -3,9 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useAccount } from "wagmi";
-import { stringToHex } from "viem";
-import { createSiweMessage } from "viem/siwe";
+import { useWalletSign } from "../../../components/useWalletSign";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../../components/ValidatorBar";
 import { ReviewPhotos } from "../../../components/verify/ReviewPhotos";
 import { EmptyCard, MarkChip, netName, shortWallet } from "../../../components/verify/parts";
@@ -21,7 +19,7 @@ import { describeLine } from "../../../lib/log-format";
 import { EMPTY_DRAFT, parseDraft, type DraftContent } from "../../../lib/review-draft";
 import { ClaimMarks, CostSection, FactTiles, ScoreSection, SiteSection, type ReviewChoice, type SubmissionV02 } from "../ReviewV02";
 import { Evidence, type StoredPage } from "../Evidence";
-import { APPROVE_STATEMENT, NONCE_TTL_MS, approvalDecision, approvalResource } from "../../../lib/validator-constants";
+import { APPROVE_STATEMENT, approvalDecision, approvalResource } from "../../../lib/validator-constants";
 import { Decision, levelName, type Counted, type PartnerOption } from "./Decision";
 
 type Sub = SubmissionV02 & {
@@ -80,7 +78,7 @@ const SECTIONS = [
 export default function ImpactPage() {
   const { id } = useParams<{ id: string }>();
   const me = useValidatorMe();
-  const { address, connector } = useAccount();
+  const { sign } = useWalletSign(me.user?.wallet);
   const [w, setW] = useState<Workspace | null>(null);
   const [status, setStatus] = useState<number | null>(null);
   const [partners, setPartners] = useState<PartnerOption[]>([]);
@@ -189,11 +187,6 @@ export default function ImpactPage() {
 
   async function signApproval(sub: Sub | undefined) {
     if (!sub) throw new Error("The impact is not loaded yet.");
-    const wallet = me.user?.wallet;
-    if (!address || !connector) throw new Error("Connect your validator wallet to sign the approval.");
-    if (wallet && address.toLowerCase() !== wallet.toLowerCase()) {
-      throw new Error(`Switch your wallet to ${shortWallet(wallet)}, the one you signed in with, to sign the approval.`);
-    }
     const listedOn = sub.chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(sub.chainId);
     if (!listedOn) throw new Error("This impact's network is not available.");
     const d = draftRef.current;
@@ -204,27 +197,7 @@ export default function ImpactPage() {
       partnerId: d.partnerId || null,
       creatorSignature: sub.submitSignature ?? null,
     });
-    const n = await fetch("/api/auth/nonce", { method: "POST" }).catch(() => null);
-    if (!n?.ok) throw new Error("Could not start signing. Nothing was sent; your draft is kept.");
-    const { nonce } = (await n.json()) as { nonce: string };
-    const now = new Date();
-    const message = createSiweMessage({
-      address,
-      chainId: listedOn.chain.id,
-      domain: window.location.host,
-      nonce,
-      uri: window.location.origin,
-      version: "1",
-      statement: APPROVE_STATEMENT,
-      issuedAt: now,
-      expirationTime: new Date(now.getTime() + NONCE_TTL_MS),
-      resources: [approvalResource(decisionText)],
-    });
-    // Asked directly, as at sign-in: wagmi's signMessage would make a WalletConnect wallet switch networks.
-    const provider = (await connector.getProvider()) as { request(args: { method: string; params: unknown[] }): Promise<unknown> };
-    const signature = (await provider.request({ method: "personal_sign", params: [stringToHex(message), address] }).catch(() => {
-      throw new Error("The approval was not signed in the wallet. Nothing was sent; your draft is kept.");
-    })) as string;
+    const { message, signature } = await sign({ statement: APPROVE_STATEMENT, resources: [approvalResource(decisionText)], chainId: listedOn.chain.id });
     return { decision: decisionText, message, signature };
   }
 

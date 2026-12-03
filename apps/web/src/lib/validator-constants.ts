@@ -32,3 +32,34 @@ export function approvalDecision(f: ApprovalFields): string {
 }
 
 export const approvalResource = (decision: string) => `${APPROVAL_RESOURCE_PREFIX}${keccak256(stringToBytes(decision))}`;
+
+// Team actions that move money or power: creating a partner (its payout address and share), adding a team member,
+// changing a role, removing a member, and approving the withdrawal of a token. The admin's wallet signs a Sign-In
+// with Ethereum message whose only resource is the hash of the action text below. Fixed key order, so the browser
+// and the server write the same text. Addresses are in lower case.
+export const ACTION_STATEMENT = "Confirm this team action on Regen Bazaar.";
+export const ACTION_RESOURCE_PREFIX = "urn:regenbazaar:action:";
+
+export type TeamAction =
+  | { action: "partner_create"; name: string; payoutAddress: string; feeBps: number }
+  | { action: "validator_add"; wallet: string; name: string; role: string }
+  | { action: "role_change"; userId: string; wallet: string; role: string }
+  | { action: "validator_remove"; userId: string; wallet: string }
+  | { action: "withdraw_approve"; requestId: string };
+
+export function teamActionText(a: TeamAction): string {
+  switch (a.action) {
+    case "partner_create":
+      return JSON.stringify({ v: 1, action: a.action, name: a.name, payoutAddress: a.payoutAddress.toLowerCase(), feeBps: a.feeBps });
+    case "validator_add":
+      return JSON.stringify({ v: 1, action: a.action, wallet: a.wallet.toLowerCase(), name: a.name, role: a.role });
+    case "role_change":
+      return JSON.stringify({ v: 1, action: a.action, userId: a.userId, wallet: a.wallet.toLowerCase(), role: a.role });
+    case "validator_remove":
+      return JSON.stringify({ v: 1, action: a.action, userId: a.userId, wallet: a.wallet.toLowerCase() });
+    case "withdraw_approve":
+      return JSON.stringify({ v: 1, action: a.action, requestId: a.requestId });
+  }
+}
+
+export const actionResource = (text: string) => `${ACTION_RESOURCE_PREFIX}${keccak256(stringToBytes(text))}`;

@@ -12,6 +12,7 @@ import { networkByChainId, type Network } from "./networks";
 import { contractGenerationOf } from "./revision4";
 import { siteUrl } from "./site";
 import type { Actor } from "./validator-auth";
+import type { SignedAction } from "./action-signature";
 
 type Hex = `0x${string}`;
 
@@ -85,7 +86,7 @@ export async function decideRequest(
   db: DB,
   actor: Actor,
   requestId: string,
-  input: { decision: unknown; note: unknown },
+  input: { decision: unknown; note: unknown; signed?: SignedAction | null },
   chain: ChainOps,
   resolve: (chainId: number) => Network | undefined = networkByChainId,
 ): Promise<Result> {
@@ -189,7 +190,7 @@ export async function decideRequest(
     // Release the lease for an immediate retry, unless a transaction may be out unrecorded: then keep it, so the
     // next attempt waits out the lease instead of sending the same step again.
     if (!unsavedSend) await db.update(withdrawalRequests).set({ claimedAt: null }).where(mine);
-    await logAction(db, actor, { action: "withdraw_approve", objectType: "listing", objectId: l.id, before: { requestId: r.id }, after: { withdrawTx, revokeTx }, note, error });
+    await logAction(db, actor, { action: "withdraw_approve", objectType: "listing", objectId: l.id, before: { requestId: r.id }, after: { withdrawTx, revokeTx }, note, error, signed: input.signed ?? null });
     return fail(502, `withdrawal not finished, retry: ${error}`);
   }
   const now = new Date();
@@ -212,6 +213,7 @@ export async function decideRequest(
     before: { requestId: r.id, active: l.active },
     after: { status: "approved", active: false, withdrawTx, revokeTx },
     note,
+    signed: input.signed ?? null,
   });
   return { status: 200, body: { ok: true, status: "approved", withdrawTx, revokeTx } };
 }
