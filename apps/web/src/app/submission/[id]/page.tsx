@@ -10,6 +10,8 @@ import { fmt, impactView } from "../../../lib/impact-view";
 import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, proofNumber, type Fact } from "../../../lib/impact-facts";
 import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
+import { canSeePrivateImpact } from "../../../lib/impact-access";
+import { NotPublic } from "../../../components/impact/NotPublic";
 import { BuyBlock } from "../../../components/impact/BuyBlock";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
 import { Emblem } from "../../../components/ui/Emblem";
@@ -59,6 +61,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const d = await loadImpact(id);
   if (!d) notFound();
+  if (!d.isPublic && !(await canSeePrivateImpact(id))) return <NotPublic />;
   const { s, NETWORK, listing, partner, otherNet, counts, lastReview } = d;
 
   const view = impactView(s);
@@ -152,7 +155,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           {state === "rejected" && (
             <span className="mark mark-bad">
               <Icon name="x" className="ic-sm" />
-              not verified
+              not approved
             </span>
           )}
         </div>
@@ -179,15 +182,15 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
     </Link>
   );
 
-  // Not public yet: the page is reachable by its link only (the creator gets it after sending).
+  // Not public yet: only the creator (signed in) and validators get here; everyone else got NotPublic above.
   if (state === "pending" || state === "rejected") {
     return (
       <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
         {head}
         {state === "pending" ? (
-          <Note title="Not on sale yet">A validator is checking the proof. The result will appear on this page.</Note>
+          <Note title="Not on sale yet">A validator is checking the proof before tokenization. The result will appear on this page.</Note>
         ) : (
-          <Note tone="bad" title="This impact was not verified">
+          <Note tone="bad" title="This impact was not approved for tokenization">
             {lastReview ? dateText(lastReview.createdAt) : ""}
             {lastReview?.note && <span className="quote mt-2 block !text-meta">“{lastReview.note}”</span>}
           </Note>
@@ -216,8 +219,8 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           <Icon name="lock" />
           <span>
             {state === "rejected"
-              ? "It is not listed and it is not for sale. The page opens only by its link."
-              : "It is not listed. Only people who have this link see the page until a validator verifies the impact."}
+              ? "It is not listed and it is not for sale. Only you and the validators see this page."
+              : "It is not listed. Only you and the validators see this page until it is tokenized."}
           </span>
         </p>
         <Link href="/my-impacts" className="btn btn-secondary">

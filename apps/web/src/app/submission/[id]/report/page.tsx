@@ -1,3 +1,5 @@
+import { canSeePrivateImpact } from "../../../../lib/impact-access";
+import { NotPublic } from "../../../../components/impact/NotPublic";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { actionLabel, type IVResultV02 } from "@rb/impact-engine";
@@ -17,6 +19,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   const d = await loadImpact(id);
   if (!d) notFound();
+  if (!d.isPublic && !(await canSeePrivateImpact(id))) return <NotPublic />;
   const { s } = d;
   const view = impactView(s);
   const iv02 = view.version === "v0.2" ? (s.ivResult as IVResultV02 | null) : null;
