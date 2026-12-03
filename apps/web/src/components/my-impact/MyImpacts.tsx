@@ -324,10 +324,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
           <div>
             <b>The validator asks for more proof</b>
             {r.notice.text && <p className="quote mt-2">“{r.notice.text}”</p>}
-            <p className="mt-2 text-label text-subtle">
-              Adding proof to a sent impact from this page is not built yet.{" "}
-              <FeedbackButton label="Send it to the team" icon={null} />
-            </p>
+            <p className="mt-2 text-label text-subtle">Add the proof to the report and send it again: you sign it with your payout wallet, and it goes back to the validator.</p>
           </div>
         </div>
       )}
@@ -343,7 +340,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
       {r.canResubmit && (
         <Link href={`/tokenize?edit=${r.submissionId}`} className="btn btn-secondary btn-block">
           <Icon name="text" />
-          Edit and send again
+          {r.notice?.kind === "asked" ? "Add proof and send again" : "Edit and send again"}
         </Link>
       )}
       {r.notice?.kind === "review" && (

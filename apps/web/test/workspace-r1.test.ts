@@ -21,6 +21,7 @@ const HOST = "app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signApproval } = await import("./sign-approval");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
 const signInRoute = await import("../src/app/api/auth/sign-in/route");
 const submissionsRoute = await import("../src/app/api/submissions/route");
@@ -59,7 +60,7 @@ async function addUser(role: "validator" | "admin", name: string = role) {
   const message = createSiweMessage({ address: account.address, chainId: 421614, domain: HOST, nonce, uri: ORIGIN, version: "1", statement: "Sign in to Regen Bazaar as validator", issuedAt: now, expirationTime: new Date(now.getTime() + 300_000) });
   const res = await signInRoute.POST(req("/api/auth/sign-in", { method: "POST", body: { message, signature: await account.signMessage({ message }) } }));
   assert.equal(res.status, 200);
-  return { id: u.id, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
+  return { id: u.id, account, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
 }
 
 async function wipe() {
@@ -344,7 +345,7 @@ test("a public reason is required for reject and for a request; approve needs no
   assert.deepEqual(rows.map((r) => [r.decision, r.note]).sort(), [["reject", "The photo shows another beach"], ["request_info", "Please add a dated photo"]]);
   const o2 = await org("f2");
   const t = await impact(o2.id);
-  assert.equal((await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: v.cookie, body: { submissionId: t.id, decision: "approve", proofLevel: "P1" } }))).status, 200);
+  assert.equal((await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: v.cookie, body: { submissionId: t.id, decision: "approve", proofLevel: "P1", approval: await signApproval(v.account, t, { proofLevel: "P1" }) } }))).status, 200);
 });
 
 test("internal notes stay internal: separate from the public reason, absent from every public address", async () => {
@@ -415,7 +416,7 @@ test("decided list: my decisions and all decisions; the timeline shows each step
   const vera = await addUser("validator", "Vera");
   const ben = await addUser("admin", "Ben");
   await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vera.cookie, body: { submissionId: s1.id, decision: "reject", note: "Evidence does not match" } }));
-  await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: ben.cookie, body: { submissionId: s2.id, decision: "approve", proofLevel: "P1" } }));
+  await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: ben.cookie, body: { submissionId: s2.id, decision: "approve", proofLevel: "P1", approval: await signApproval(ben.account, s2, { proofLevel: "P1" }) } }));
   await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: ben.cookie, body: { submissionId: s3.id, decision: "request_info", note: "Add a dated photo please" } }));
   const titles = async (q: string, u: { cookie: string }) => ((await json(await queueRoute.GET(req(`/api/review/queue?${q}`, { cookie: u.cookie })))).rows as any[]).map((r) => r.title).sort();
   assert.deepEqual(await titles("tab=decided&scope=all", vera), ["By Ben", "By Vera"]);

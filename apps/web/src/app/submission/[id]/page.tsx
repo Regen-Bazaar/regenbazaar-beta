@@ -12,7 +12,7 @@ import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
 import { canSeePrivateImpact } from "../../../lib/impact-access";
 import { viewerCreatorWallet } from "../../../lib/creator-viewer";
-import { canResubmit, sentAgainAt } from "../../../lib/resubmit";
+import { awaitsAnswer, canResubmit, sentAgainAt } from "../../../lib/resubmit";
 import { NotPublic } from "../../../components/impact/NotPublic";
 import { BuyBlock } from "../../../components/impact/BuyBlock";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
@@ -187,14 +187,23 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   // Not public yet: only the creator (signed in) and validators get here; everyone else got NotPublic above.
   if (state === "pending" || state === "rejected") {
     const db = await getDb();
-    const canEdit = state === "rejected" && (await canResubmit(db, id, await viewerCreatorWallet()));
-    const resentAt = state === "pending" && lastReview?.decision === "reject" ? await sentAgainAt(db, id) : null;
+    // A pending impact a validator asked more proof for: open until the creator sends it again.
+    const asked = state === "pending" && lastReview?.decision === "request_info" && (await awaitsAnswer(db, id));
+    const canEdit = (state === "rejected" || asked) && (await canResubmit(db, id, await viewerCreatorWallet()));
+    const resentAt = state === "pending" && !asked && (lastReview?.decision === "reject" || lastReview?.decision === "request_info") ? await sentAgainAt(db, id) : null;
     return (
       <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
         {head}
         {state === "pending" ? (
           <>
-            <Note title={resentAt ? `Sent again ${dateText(resentAt)}` : "Not on sale yet"}>A validator is checking the proof before tokenization. The result will appear on this page.</Note>
+            {asked && lastReview ? (
+              <Note title="The validator asks for more proof">
+                {dateText(lastReview.createdAt)}
+                {lastReview.note && <span className="quote mt-2 block !text-meta">“{lastReview.note}”</span>}
+              </Note>
+            ) : (
+              <Note title={resentAt ? `Sent again ${dateText(resentAt)}` : "Not on sale yet"}>A validator is checking the proof before tokenization. The result will appear on this page.</Note>
+            )}
             {resentAt && lastReview && (
               <p className="text-label text-subtle">
                 Earlier answer, {dateText(lastReview.createdAt)}
@@ -235,13 +244,15 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
               ? canEdit
                 ? "It is not listed and nobody else sees it. You can correct the report and send it again; your text and photos are kept."
                 : "It is not listed and it is not for sale. Only you and the validators see this page."
-              : "It is not listed. Only you and the validators see this page until it is tokenized."}
+              : canEdit
+                ? "It is not listed. Add the proof to the report and send it again; your text and photos are kept."
+                : "It is not listed. Only you and the validators see this page until it is tokenized."}
           </span>
         </p>
         {canEdit && (
           <Link href={`/tokenize?edit=${s.id}`} className="btn btn-primary">
             <Icon name="text" />
-            Edit and send again
+            {asked ? "Add proof and send again" : "Edit and send again"}
           </Link>
         )}
         <Link href="/my-impacts" className="btn btn-secondary">

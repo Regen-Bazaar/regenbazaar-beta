@@ -24,7 +24,8 @@ import { onchainEnabled, attestImpact, hasCode, ivToWei, type ImpactClaimV2Extra
 import { partnerShareError } from "../../../lib/partner-share";
 import { DEFAULT_NETWORK_KEY, NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, networkByChainId, usdPerUnit, type Network } from "../../../lib/networks";
 import type { DB } from "@rb/db";
-import { requireActor, type Actor } from "../../../lib/validator-auth";
+import { consumeNonce, requireActor, type Actor } from "../../../lib/validator-auth";
+import { checkApproval, type ApprovalCheck } from "../../../lib/approval-signature";
 import { attestationValidator, contractGenerationOf } from "../../../lib/revision4";
 import { logAction } from "../../../lib/action-log";
 import { siteUrl } from "../../../lib/site";
@@ -42,7 +43,9 @@ type Hex = `0x${string}`;
 
 // On approve (v2 lazy mint): pin metadata -> EAS attest (platform) -> register an off-chain primary
 // LISTING (no mint; the buyer lazily mints on redeem via a signed voucher). Returns the listing refs.
-async function registerListing(db: DB, net: Network, submissionId: string, partnerId: string | null, actor: Actor) {
+type SignedApproval = Extract<ApprovalCheck, { ok: true }> & { wallet: string };
+
+async function registerListing(db: DB, net: Network, submissionId: string, partnerId: string | null, actor: Actor, approval: SignedApproval | null) {
   // One report, one listing: if this impact is already listed on ANY network, never list it again
   // (re-approving is idempotent and a report is never mirrored onto a second chain).
   const [existing] = await db.select().from(listings).where(eq(listings.submissionId, submissionId)).limit(1);
@@ -82,6 +85,7 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     proofLevel,
     iris: ((s.frameworkTags as { iris?: string[] } | null)?.iris ?? []),
     creatorSignature: s.submittedBy && s.submitMessage && s.submitSignature ? { wallet: s.submittedBy, message: s.submitMessage, signature: s.submitSignature } : null,
+    validatorSignature: approval ? { wallet: approval.wallet, decision: approval.decision, message: approval.message, signature: approval.signature } : null,
   });
 
   const metadataURI = await pinJson(meta); // ipfs://<cid>
@@ -200,6 +204,27 @@ export async function POST(req: Request) {
   if (decision === "approve" && isV02 && !isListable(proofLevel ?? parseProofLevel(target.proofLevel))) {
     return NextResponse.json({ error: "set a proof level P1–P4 before approving (P0 is not listed)" }, { status: 422 });
   }
+  // An approval by a signed-in validator is signed with their wallet (no fee, nothing on-chain): the signature names
+  // exactly this decision and the creator's signature over the report, and goes into the token's metadata. Checked
+  // before anything changes. The shared access code has no wallet and cannot sign.
+  let approval: SignedApproval | null = null;
+  if (decision === "approve" && actor.via === "session") {
+    if (!actor.wallet) return NextResponse.json({ error: "sign the approval with your validator wallet" }, { status: 401 });
+    const listedOn = target.chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(target.chainId);
+    const checked = await checkApproval(body.approval, {
+      wallet: actor.wallet,
+      chainId: listedOn?.chain.id ?? -1,
+      submissionId,
+      proofLevel: proofLevel ?? parseProofLevel(target.proofLevel) ?? null,
+      esm,
+      partnerId: typeof body.partnerId === "string" ? body.partnerId : null,
+      creatorSignature: target.submitSignature ?? null,
+    });
+    if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 401 });
+    if (!(await consumeNonce(checked.nonce))) return NextResponse.json({ error: "this approval signature was already used or has expired; sign it again" }, { status: 401 });
+    approval = { ...checked, wallet: actor.wallet.toLowerCase() };
+  }
+
   if (isV02 && (proofLevel || esm !== null)) {
     const patch: Partial<typeof impactSubmissions.$inferInsert> = { updatedAt: new Date() };
     if (proofLevel) patch.proofLevel = proofLevel;
@@ -280,7 +305,13 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "could not delete the stored proof text; the impact was not rejected, try again" }, { status: 500 });
     }
   }
-  await db.insert(verifications).values({ submissionId, validatorId: actor.userId, decision, note: note || null });
+  await db.insert(verifications).values({
+    submissionId,
+    validatorId: actor.userId,
+    decision,
+    note: note || null,
+    ...(approval ? { signedDecision: approval.decision, signedBy: approval.wallet, signMessage: approval.message, signature: approval.signature } : {}),
+  });
   if (internalNote) {
     const [n] = await db
       .insert(reviewNotes)
@@ -305,7 +336,7 @@ export async function POST(req: Request) {
   if (onchainEnabled() && net) {
     let result;
     try {
-      result = await registerListing(db, net, submissionId, partnerId, actor);
+      result = await registerListing(db, net, submissionId, partnerId, actor, approval);
     } catch (e) {
       // Keep it in the queue so the reviewer sees the failure and can retry (re-approving is idempotent).
       const error = e instanceof Error ? e.message.slice(0, 300) : "listing failed";

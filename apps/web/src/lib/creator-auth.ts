@@ -22,9 +22,10 @@ export type CreatorCheck = { ok: true; wallet: string; nonce: string } | { ok: f
 
 /**
  * Checks a Sign-In with Ethereum message made on this site with the given statement (and exactly the given
- * resources), and its signature. Not the nonce store. Ordinary wallets only.
+ * resources), and its signature. Not the nonce store. Ordinary wallets only. Used for creator sign-in, a creator's
+ * report and a validator's approval.
  */
-async function checkSigned(message: string, signature: string, expected: { statement: string; resources?: string[] }, now: Date): Promise<CreatorCheck & { chainId?: number }> {
+export async function checkSigned(message: string, signature: string, expected: { statement: string; resources?: string[] }, now: Date): Promise<CreatorCheck & { chainId?: number }> {
   try {
     const parsed = parseSiweMessage(message);
     const { address, nonce, issuedAt, expirationTime, uri, chainId, version, statement, domain, resources } = parsed;
