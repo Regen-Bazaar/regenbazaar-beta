@@ -29,7 +29,7 @@ export default function PrivyProviders({ networkKey, queryClient, children }: { 
     <PrivyProvider
       appId={PRIVY_APP_ID}
       config={{
-        loginMethods: ["email", "google", "wallet"],
+        // Login methods (email, Google, wallets) are chosen in the Privy dashboard, so turning one on needs no deploy.
         appearance: { theme: "light", accentColor: "#1f5d3f", logo: "/apple-icon.png", landingHeader: "Sign in to Regen Bazaar", showWalletLoginFirst: false },
         // Everyone who signs in without a wallet gets one: an ordinary account whose key Privy keeps split, which the
         // person can export. Payouts and signatures use it like any wallet.
