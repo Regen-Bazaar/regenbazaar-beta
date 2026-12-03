@@ -222,10 +222,13 @@ test("My impacts offers sending again only for a rejected impact of the current 
   const w = fresh();
   const id = await impactOf(w);
   const old = await impactOf(w);
+  const v01 = await impactOf(w);
   await db.update(schema.impactSubmissions).set({ methodologyVersion: null }).where(eq(schema.impactSubmissions.id, old));
+  await db.update(schema.impactSubmissions).set({ methodologyVersion: "v0.1" }).where(eq(schema.impactSubmissions.id, v01));
   const rows = await creatorImpacts(db, w.toLowerCase());
   assert.equal(rows.find((r) => r.submissionId === id)?.canResubmit, true);
   assert.equal(rows.find((r) => r.submissionId === old)?.canResubmit, false);
+  assert.equal(rows.find((r) => r.submissionId === v01)?.canResubmit, false);
 });
 
 test("sending again needs the payout wallet's signature over the corrected report, on the impact's network", async () => {
