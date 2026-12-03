@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
+import { stringToHex } from "viem";
+import { createSiweMessage } from "viem/siwe";
 import {
   computeImpactValueV02,
   computePriceV02,
@@ -42,6 +44,9 @@ import {
 } from "../../lib/tokenize/form";
 import type { LinkState } from "../../lib/tokenize/links";
 import type { PhotoRef } from "../../lib/media-limits";
+import { SUBMIT_STATEMENT, reportResource } from "../../lib/creator-constants";
+import { NONCE_TTL_MS } from "../../lib/validator-constants";
+import { useConnectWallet } from "../../components/useConnectWallet";
 import "./tokenize.css";
 
 // Only Community-layer actions are offered; parked ones (need capital or professionals) are not scored.
@@ -49,9 +54,14 @@ const ruleBasedExtract = (text: string) => extractAll(text).filter((a) => isComm
 
 export default function Tokenize() {
   const NETWORK = useNetwork();
-  const { address } = useAccount();
+  const { address, connector } = useAccount();
+  const { connectAny, isPending: connecting } = useConnectWallet();
   const [f, setF] = useState<TokenizeForm>(EMPTY_FORM);
   const set = (patch: Partial<TokenizeForm>) => setF((cur) => ({ ...cur, ...patch }));
+  // The payout wallet is always the connected wallet: the report is signed with it before sending.
+  useEffect(() => {
+    setF((cur) => (cur.payoutWallet === (address ?? "") ? cur : { ...cur, payoutWallet: address ?? "" }));
+  }, [address, f.payoutWallet]);
   const [step, setStep] = useState(0);
   // Steps the creator has already tried to leave: their errors are shown from then on.
   const [tried, setTried] = useState<boolean[]>([]);
@@ -70,7 +80,7 @@ export default function Tokenize() {
   const [phase, setPhase] = useState<"loading" | "start" | "form" | "edit-error">("loading");
   // "Edit and send again" (/tokenize?edit=<id>): a rejected impact, filled from the server, sent back to the same row.
   // Nothing is saved on the device in this mode; the impact itself is the draft.
-  const [edit, setEdit] = useState<{ id: string; photos: KeptPhotos; network: string | null } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; photos: KeptPhotos; network: string | null; chainId: number | null } | null>(null);
   const [editError, setEditError] = useState<{ text: string; signIn: boolean } | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [canSave, setCanSave] = useState(true);
@@ -86,7 +96,7 @@ export default function Tokenize() {
       }
       fetch(`/api/submissions/${editId}/edit`, { cache: "no-store" })
         .then(async (r) => {
-          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: Partial<KeptPhotos>; network?: string | null; error?: string };
+          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: Partial<KeptPhotos>; network?: string | null; chainId?: number | null; error?: string };
           const form = r.ok ? sanitizeForm(b.form) : null;
           if (!form) {
             setEditError({ text: r.status === 401 ? "Sign in with your payout wallet to edit this impact." : (b.error ?? "This impact cannot be edited now."), signIn: r.status === 401 });
@@ -98,6 +108,7 @@ export default function Tokenize() {
             id: editId,
             photos: { count: typeof b.photos?.count === "number" ? b.photos.count : 0, datedAndPlaced: b.photos?.datedAndPlaced === true },
             network: typeof b.network === "string" ? b.network : null,
+            chainId: typeof b.chainId === "number" ? b.chainId : null,
           });
           setF(form);
           setReader("ai");
@@ -232,19 +243,56 @@ export default function Tokenize() {
     goTo(step + 1);
   }
 
+  // Sending = signing: the connected wallet signs a short message naming this site, the network and the hash of the
+  // exact report text sent. Nothing goes on-chain and it costs nothing; the server takes the payout wallet from the
+  // signature and keeps the signature with the report.
   async function send() {
-    if (problems.length || sending) return;
+    if (sending) return;
+    // Connecting comes first: without a wallet the form always lacks its payout wallet.
+    if (!address || !connector) {
+      if (!connectAny()) setSendError("No wallet found. Install a browser wallet or use a phone wallet.");
+      return;
+    }
+    if (problems.length) return;
     setSending(true);
     setSendError(null);
     try {
+      // A sending again goes to the same impact, on the network it was first sent on.
+      const report = JSON.stringify({ ...(edit ? toSubmitBody(f) : toSubmitBody(f, draftId.current)), payoutWallet: address });
+      const n = await fetch("/api/creator/nonce", { method: "POST" });
+      if (!n.ok) throw new Error(n.status === 429 ? "Too many attempts. Try again later." : "Our server did not answer.");
+      const { nonce } = (await n.json()) as { nonce: string };
+      const now = new Date();
+      const message = createSiweMessage({
+        address,
+        chainId: edit?.chainId ?? NETWORK.chain.id, // the network the report is listed on, not the one the wallet happens to be on
+        domain: window.location.host,
+        nonce,
+        uri: window.location.origin,
+        version: "1",
+        statement: SUBMIT_STATEMENT,
+        resources: [reportResource(report)],
+        issuedAt: now,
+        expirationTime: new Date(now.getTime() + NONCE_TTL_MS),
+      });
+      // Ask the wallet directly (as sign-in does): a signed message is valid whatever network the wallet is on.
+      const provider = (await connector.getProvider()) as { request(args: { method: string; params: unknown[] }): Promise<unknown> };
+      let signature: string;
+      try {
+        signature = (await provider.request({ method: "personal_sign", params: [stringToHex(message), address] })) as string;
+      } catch (e) {
+        const m = e instanceof Error ? e.message : "";
+        throw new Error(/user (rejected|denied)|rejected/i.test(m) ? "You closed the request in your wallet. Nothing was sent." : "Your wallet did not sign. Try again.");
+      }
+      const signedBody = JSON.stringify({ report, message, signature });
       if (edit) {
-        const res = await fetch(`/api/submissions/${edit.id}/edit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f)) });
+        const res = await fetch(`/api/submissions/${edit.id}/edit`, { method: "POST", headers: { "content-type": "application/json" }, body: signedBody });
         const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
         if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
         window.location.assign(`/submission/${edit.id}`);
         return;
       }
-      const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f, draftId.current)) });
+      const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: signedBody });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
       setSent({ id: data.id, title: f.title.trim(), area: (f.domain || d.iv.primaryDomain || "") as ImpactDomain | "", sdgs: sdgNumbers(d.iv.frameworkTags.sdg) });
@@ -414,8 +462,14 @@ export default function Tokenize() {
                   Next: {STEPS[step + 1]}
                 </button>
               ) : (
-                <button type="button" className="btn btn-primary" onClick={send} disabled={sending || problems.length > 0}>
-                  {sending ? "Sending…" : edit || sendError ? "Send again" : "Send for verification"}
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={send}
+                  disabled={sending || connecting || (address ? problems.length > 0 : problems.some((p) => p.field !== "payoutWallet"))}
+                >
+                  <Icon name={address ? "sign" : "wallet"} />
+                  {!address ? (connecting ? "Connecting…" : "Connect wallet to sign") : sending ? "Confirm in your wallet…" : edit || sendError ? "Sign and send again" : "Sign and send for verification"}
                 </button>
               )}
             </div>

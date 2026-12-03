@@ -4,16 +4,16 @@ import { impactSubmissions, organizations } from "@rb/db/schema";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { getAddress } from "viem";
 import type { DB } from "@rb/db";
-import { getDb, getDemoOrgId } from "../../../lib/db";
-import { authenticate } from "../../../lib/validator-auth";
+import { getDb } from "../../../lib/db";
+import { authenticate, consumeNonce, readCookie, sameOrigin } from "../../../lib/validator-auth";
+import { NOT_SIGNED, readSignedReport } from "../../../lib/signed-report";
 import { clientIp, rateLimit } from "../../../lib/rate-limit";
 import { findDuplicates } from "../../../lib/duplicates";
-import { currentNetwork } from "../../../lib/network-server";
+import { getNetwork, NETWORK_COOKIE } from "../../../lib/networks";
 import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
 import { attachPhotos } from "../../../lib/media";
-import { parseSubmitBody } from "../../../lib/submit-body";
 
 export const runtime = "nodejs";
 
@@ -21,8 +21,9 @@ const PUBLIC_STATUSES = ["verified", "tokenized"];
 const PER_IP_PER_HOUR = 5;
 const GLOBAL_PER_HOUR = 60;
 
-// An organisation is identified by its payout wallet (the address paid on every sale). No auth yet: a new
-// wallet creates an unverified org; an existing wallet reuses its org (name is not overwritten).
+// An organisation is identified by its payout wallet (the address paid on every sale). The wallet is the one that
+// signed the report, so it is proven: a new wallet creates an unverified org; an existing wallet reuses its org
+// (name is not overwritten).
 async function findOrCreateOrg(db: DB, name: string, wallet: `0x${string}`): Promise<string> {
   const [existing] = await db
     .select()
@@ -60,7 +61,8 @@ export async function GET(req: Request) {
     .orderBy(desc(impactSubmissions.createdAt))
     .limit(100);
   // Public callers get the place rounded to about one kilometre; exact coordinates stay with validators.
-  if (!admin) return NextResponse.json(rows.map((r) => ({ ...r, location: publicLocation(r.location) })));
+  // The signed report text is never public either (it holds the exact place); the signature and wallet are.
+  if (!admin) return NextResponse.json(rows.map(({ submitReport: _private, ...r }) => ({ ...r, location: publicLocation(r.location) })));
   // Validators also get double-counting hints against everything already submitted, and who gets paid.
   const all = await db.select().from(impactSubmissions).orderBy(desc(impactSubmissions.createdAt)).limit(2000);
   const orgIds = [...new Set(rows.map((r) => r.orgId))];
@@ -87,15 +89,23 @@ export async function POST(req: Request) {
   if (!rateLimit(`sub:${clientIp(req)}`, PER_IP_PER_HOUR, 3_600_000) || !rateLimit("sub:all", GLOBAL_PER_HOUR, 3_600_000)) {
     return NextResponse.json({ error: "too many submissions, please try again later" }, { status: 429 });
   }
-  let body: Record<string, unknown>;
-  try {
-    body = (await req.json()) as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: "invalid json" }, { status: 400 });
-  }
-  const checked = parseSubmitBody(body);
-  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 422 });
-  const { title, description, payoutWallet, orgName, domain, context, location, proofLinks, registry, cost, photos, mediaUris, actions } = checked.value;
+  // Sending needs the payout wallet's signature (POST { report, message, signature }): `report` is the report as
+  // JSON text, and the signed message names its hash, so the wallet signed exactly what is read here. The payout
+  // wallet is the signer, never a typed address: nobody can send a report paid to a wallet they do not hold, or
+  // into another creator's organisation.
+  if (!sameOrigin(req)) return NextResponse.json({ error: NOT_SIGNED }, { status: 403 });
+  // One report, one network: the report is listed only on the network selected when it was submitted, and the
+  // signature names that network (the same cookie currentNetwork() reads).
+  const chainId = getNetwork(readCookie(req, NETWORK_COOKIE) ?? undefined).chain.id;
+  const read = await readSignedReport(req, chainId);
+  if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
+  const { signed, report, message, signature } = read;
+  const { title, description, orgName, domain, context, location, proofLinks, registry, cost, photos, mediaUris, actions } = read.body;
+  if (!orgName) return NextResponse.json({ error: "the creator name is required" }, { status: 422 });
+  const payoutWallet = getAddress(signed.wallet);
+
+  // Used once: a signature cannot send the same report twice. Spent only after every field check.
+  if (!(await consumeNonce(signed.nonce))) return NextResponse.json({ error: "this signature was already used or has expired; sign it again" }, { status: 401 });
 
   const recorder = createRunRecorder();
   const verdict = await moderate([`Organisation: ${orgName}`, `Title: ${title}`, description, ...mediaUris, ...proofLinks].join("\n"), { onRun: recorder.onRun });
@@ -108,10 +118,8 @@ export async function POST(req: Request) {
   }
 
   const db = await getDb();
-  const orgId = payoutWallet ? await findOrCreateOrg(db, orgName, getAddress(payoutWallet)) : await getDemoOrgId(db);
+  const orgId = await findOrCreateOrg(db, orgName, payoutWallet);
   const extractor = llmConfigured() ? createDeepSeekExtractor({ onRun: recorder.onRun }) : undefined;
-  // One report, one network: the report is listed only on the network selected when it was submitted.
-  const chainId = (await currentNetwork()).chain.id;
 
   try {
     const { submission, iv } = await processSubmission(
@@ -129,6 +137,7 @@ export async function POST(req: Request) {
         registry,
         cost,
         declaredActions: actions,
+        signed: { wallet: signed.wallet, report, message, signature },
       },
       { extractor },
     );

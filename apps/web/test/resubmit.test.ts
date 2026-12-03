@@ -3,12 +3,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { createSiweMessage } from "viem/siwe";
 import { and, count, eq } from "drizzle-orm";
 
 process.env.PGLITE_DIR = "memory://";
 process.env.IPFS_API_URL = "http://127.0.0.1:1";
 
 const ORIGIN = "https://app.regenbazaar.com";
+const HOST = "app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
@@ -16,9 +18,37 @@ const { createCreatorSession, CREATOR_COOKIE } = await import("../src/lib/creato
 const { exampleForm, toSubmitBody, fullDescription } = await import("../src/lib/tokenize/form");
 const { formOf } = await import("../src/lib/resubmit");
 const editRoute = await import("../src/app/api/submissions/[id]/edit/route");
+const { issueNonce } = await import("../src/lib/validator-auth");
+const { SUBMIT_STATEMENT, reportResource } = await import("../src/lib/creator-constants");
 
 const db = await getDb();
-const fresh = () => privateKeyToAccount(generatePrivateKey()).address; // checksummed, as stored for organisations
+const accounts = new Map<string, ReturnType<typeof privateKeyToAccount>>();
+const fresh = () => {
+  const a = privateKeyToAccount(generatePrivateKey());
+  accounts.set(a.address.toLowerCase(), a);
+  return a.address; // checksummed, as stored for organisations
+};
+
+/** The corrected report as the form sends it: signed by its payout wallet (or `signer`), for `chainId`. */
+async function signed(body: Record<string, unknown>, o: { signer?: string; chainId?: number } = {}) {
+  const account = accounts.get(String(o.signer ?? body.payoutWallet).toLowerCase());
+  assert.ok(account, "a wallet made by fresh()");
+  const report = JSON.stringify(body);
+  const now = new Date();
+  const message = createSiweMessage({
+    address: account.address,
+    chainId: o.chainId ?? 421614,
+    domain: HOST,
+    nonce: await issueNonce(),
+    uri: ORIGIN,
+    version: "1",
+    statement: SUBMIT_STATEMENT,
+    resources: [reportResource(report)],
+    issuedAt: now,
+    expirationTime: new Date(now.getTime() + 300_000),
+  });
+  return { report, message, signature: await account.signMessage({ message }) };
+}
 
 function req(id: string, o: { method?: string; cookie?: string; body?: unknown; origin?: string } = {}) {
   const headers: Record<string, string> = {};
@@ -30,7 +60,8 @@ function req(id: string, o: { method?: string; cookie?: string; body?: unknown; 
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const cookieFor = async (wallet: string) => `${CREATOR_COOKIE}=${await createCreatorSession(db, wallet)}`;
 const get = (id: string, cookie?: string) => editRoute.GET(req(id, { cookie }), params(id));
-const post = (id: string, body: unknown, cookie?: string, origin?: string) => editRoute.POST(req(id, { method: "POST", body, cookie, origin }), params(id));
+const post = async (id: string, body: Record<string, unknown>, cookie?: string, origin?: string) =>
+  editRoute.POST(req(id, { method: "POST", body: await signed(body), cookie, origin }), params(id));
 
 let n = 0;
 async function impactOf(wallet: string, status: "rejected" | "pending_verification" | "tokenized" = "rejected") {
@@ -182,6 +213,24 @@ test("My impacts offers sending again only for a rejected impact of the current 
   assert.equal(rows.find((r) => r.submissionId === old)?.canResubmit, false);
 });
 
+test("sending again needs the payout wallet's signature over the corrected report, on the impact's network", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  const cookie = await cookieFor(w);
+  const raw = (body: unknown) => editRoute.POST(req(id, { method: "POST", body, cookie }), params(id));
+  assert.equal((await raw(corrected(w))).status, 401, "the old unsigned body");
+  const env = await signed(corrected(w));
+  assert.equal((await raw({ ...env, report: JSON.stringify({ ...corrected(w), title: "Changed after signing" }) })).status, 401);
+  assert.equal((await raw(await signed(corrected(w), { chainId: 11155111 }))).status, 401, "another network");
+  assert.equal((await row(id)).status, "rejected");
+  assert.equal((await raw(env)).status, 200);
+  const s = await row(id);
+  assert.equal(s.submittedBy, w.toLowerCase());
+  assert.equal(s.submitMessage, env.message);
+  assert.equal(s.submitSignature, env.signature);
+  assert.equal(s.submitReport, env.report);
+});
+
 test("photos kept with the impact count toward the expected level in the edit preview", async () => {
   const { expectedLevel } = await import("../src/lib/tokenize/form");
   const w = fresh();
@@ -194,4 +243,18 @@ test("photos kept with the impact count toward the expected level in the edit pr
   assert.equal(expectedLevel(b.form), 1, "one link alone");
   assert.equal(expectedLevel(b.form, new Set(), b.photos), 2, "one link and a kept photo with date and place");
   assert.equal(expectedLevel(b.form, new Set(), { count: 2, datedAndPlaced: false }), 1);
+});
+
+test("an impact from before networks is sent again only with a signature for the default network", async () => {
+  const { DEFAULT_NETWORK_KEY, getNetwork } = await import("../src/lib/networks");
+  const w = fresh();
+  const id = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ chainId: null }).where(eq(schema.impactSubmissions.id, id));
+  const cookie = await cookieFor(w);
+  const raw = async (chainId: number) => editRoute.POST(req(id, { method: "POST", body: await signed(corrected(w), { chainId }), cookie }), params(id));
+  const fallback = getNetwork(DEFAULT_NETWORK_KEY).chain.id;
+  assert.equal((await raw(fallback === 1 ? 10 : 1)).status, 401);
+  const b = (await (await get(id, cookie)).json()) as { chainId: number };
+  assert.equal(b.chainId, fallback, "the edit form names the network to sign for");
+  assert.equal((await raw(fallback)).status, 200);
 });

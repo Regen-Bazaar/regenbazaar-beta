@@ -3,6 +3,7 @@ import { getDb } from "../../../../../lib/db";
 import { creatorSessionWallet } from "../../../../../lib/creator-auth";
 import { rateLimit } from "../../../../../lib/rate-limit";
 import { editForm, resubmit } from "../../../../../lib/resubmit";
+import { readSignedReport } from "../../../../../lib/signed-report";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   return NextResponse.json(r.body, { status: r.status, headers: noStore });
 }
 
-// POST /api/submissions/<id>/edit — "Edit and send again": the corrected impact goes back to the validators.
+// POST /api/submissions/<id>/edit { report, message, signature } — "Edit and send again": the corrected impact goes
+// back to the validators. Needs creator sign-in and, like a first sending, the payout wallet's signature over the
+// exact corrected report.
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = await getDb();
@@ -29,14 +32,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!rateLimit(`resub:${wallet}`, PER_WALLET_PER_HOUR, 3_600_000)) {
     return NextResponse.json({ error: "too many attempts, please try again later" }, { status: 429 });
   }
-  let body: Record<string, unknown>;
-  try {
-    const parsed: unknown = await req.json();
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("not an object");
-    body = parsed as Record<string, unknown>;
-  } catch {
-    return NextResponse.json({ error: "invalid json" }, { status: 400 });
-  }
-  const r = await resubmit(db, id, wallet, body);
+  const read = await readSignedReport(req, null); // the network is held to the impact's own in resubmit
+  if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
+  const r = await resubmit(db, id, wallet, read);
   return NextResponse.json(r.body, { status: r.status });
 }

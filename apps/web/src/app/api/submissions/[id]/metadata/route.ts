@@ -41,6 +41,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     domainScores: (s.domainScores ?? []) as DomainScoreV02[],
     proofLevel: parseProofLevel(s.proofLevel),
     iris: (s.frameworkTags as { iris?: string[] } | null)?.iris ?? [],
+    creatorSignature: s.submittedBy && s.submitMessage && s.submitSignature ? { wallet: s.submittedBy, message: s.submitMessage, signature: s.submitSignature } : null,
   });
 
   return NextResponse.json(meta);

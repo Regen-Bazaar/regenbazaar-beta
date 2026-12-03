@@ -66,6 +66,10 @@ CREATE TABLE IF NOT EXISTS "impact_submissions" (
   "proof_level" varchar(2),
   "domain_scores" jsonb,
   "registry_declaration" jsonb,
+  "submitted_by" varchar(42),
+  "submit_report" text,
+  "submit_message" text,
+  "submit_signature" varchar(132),
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );
@@ -179,6 +183,10 @@ ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "first_sale_at" timestamp with t
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_at" timestamp with time zone;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_by" uuid REFERENCES "users"("id");
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_creator_at" timestamp with time zone;
+ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar(42);
+ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
+ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;
+ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_signature" varchar(132);
 CREATE TABLE IF NOT EXISTS "withdrawal_requests" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "listing_id" uuid NOT NULL REFERENCES "listings"("id"),

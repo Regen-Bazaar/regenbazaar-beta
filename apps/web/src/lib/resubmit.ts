@@ -1,15 +1,17 @@
 // "Edit and send again": a creator corrects a rejected impact and sends it for tokenization once more.
 // The same row is edited in place (same id, never a second report, so never a second listing); the earlier
 // decisions (verifications) and the action log stay as they are. Only the creator whose wallet sent the impact
-// (creator sign-in) may do it, and only while the impact is rejected and not listed.
+// (creator sign-in) may do it, and only while the impact is rejected and not listed. The corrected report is signed by
+// that wallet like a first sending, and the new signature replaces the old one.
 import { and, desc, eq } from "drizzle-orm";
 import { createDeepSeekExtractor, llmConfigured, moderate, prepareSubmissionV02 } from "@rb/pipeline";
 import { actionLog, impactSubmissions, listings, media, organizations, reviewState } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { COST_CATEGORIES, type CostDeclaration } from "@rb/impact-engine";
 import { createRunRecorder } from "./ai-runs";
-import { parseSubmitBody } from "./submit-body";
-import { networkByChainId } from "./networks";
+import type { SignedReport } from "./signed-report";
+import { consumeNonce } from "./validator-auth";
+import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "./networks";
 import { OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
 
 type Sub = typeof impactSubmissions.$inferSelect;
@@ -34,6 +36,9 @@ async function ownRejected(db: DB, id: string, wallet: string): Promise<{ s: Sub
   if (row.s.methodologyVersion !== "v0.2") return { status: 409, body: { error: "this impact was scored by an older method and cannot be sent again; send it as a new impact" } };
   return row;
 }
+
+/** The network an impact is listed on: the one it was sent on, or the default for an impact from before networks. */
+const listedChainId = (s: Sub) => s.chainId ?? getNetwork(DEFAULT_NETWORK_KEY).chain.id;
 
 const isResult = (x: unknown): x is EditResult => !!x && typeof x === "object" && "status" in x && "body" in x;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -88,20 +93,31 @@ export async function editForm(db: DB, id: string, wallet: string): Promise<Edit
   if (isResult(own)) return own;
   const kept = await db.select({ takenAt: media.takenAt, lat: media.lat, lon: media.lon }).from(media).where(eq(media.submissionId, id));
   const network = own.s.chainId == null ? null : (networkByChainId(own.s.chainId)?.chain.name ?? null);
-  return { status: 200, body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: { count: kept.length, datedAndPlaced: kept.some((p) => p.takenAt !== null && p.lat !== null && p.lon !== null) }, network } };
+  return {
+    status: 200,
+    body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: { count: kept.length, datedAndPlaced: kept.some((p) => p.takenAt !== null && p.lat !== null && p.lon !== null) }, network, chainId: listedChainId(own.s) },
+  };
 }
 
-/** POST: score the corrected impact and put it back in the validators' queue. */
-export async function resubmit(db: DB, id: string, wallet: string, raw: Record<string, unknown>): Promise<EditResult> {
+/**
+ * POST: score the corrected impact and put it back in the validators' queue. `read` is the signed report
+ * (readSignedReport, network not yet checked); `wallet` is the signed-in creator.
+ */
+export async function resubmit(db: DB, id: string, wallet: string, read: Extract<SignedReport, { ok: true }>): Promise<EditResult> {
   const own = await ownRejected(db, id, wallet);
   if (isResult(own)) return own;
-  const checked = parseSubmitBody(raw);
-  if (!checked.ok) return { status: 422, body: { error: checked.error } };
-  const b = checked.value;
+  const b = read.body;
+  const raw = read.raw;
   // The organisation and its payout wallet stay as first sent; the name is not overwritten either.
-  if (b.payoutWallet && b.payoutWallet.toLowerCase() !== own.orgWallet.toLowerCase()) {
-    return { status: 422, body: { error: "the payout wallet cannot change when an impact is sent again" } };
+  if (read.signed.wallet !== own.orgWallet.toLowerCase() || (b.payoutWallet && b.payoutWallet.toLowerCase() !== own.orgWallet.toLowerCase())) {
+    return { status: 422, body: { error: "the payout wallet cannot change when an impact is sent again: sign with the wallet that sent it" } };
   }
+  // The impact stays on the network it was first sent on (an old impact without one is listed on the default
+  // network, as approval and the catalogue do), and the signature names that network.
+  if (read.signed.chainId !== listedChainId(own.s)) {
+    return { status: 401, body: { error: "the signature was made for another network; sign it again on the impact's network" } };
+  }
+  if (!(await consumeNonce(read.signed.nonce))) return { status: 401, body: { error: "this signature was already used or has expired; sign it again" } };
 
   const recorder = createRunRecorder();
   const verdict = await moderate([`Organisation: ${own.orgName}`, `Title: ${b.title}`, b.description, ...b.mediaUris, ...b.proofLinks].join("\n"), { onRun: recorder.onRun });
@@ -113,7 +129,7 @@ export async function resubmit(db: DB, id: string, wallet: string, raw: Record<s
   let prepared;
   try {
     prepared = await prepareSubmissionV02(
-      { title: b.title, description: b.description, domain: b.domain, context: b.context, mediaUris: b.mediaUris, location: b.location, proofLinks: b.proofLinks, registry: b.registry, cost: b.cost, declaredActions: b.actions },
+      { title: b.title, description: b.description, domain: b.domain, context: b.context, mediaUris: b.mediaUris, location: b.location, proofLinks: b.proofLinks, registry: b.registry, cost: b.cost, declaredActions: b.actions, signed: { wallet: read.signed.wallet, report: read.report, message: read.message, signature: read.signature } },
       { extractor },
     );
   } catch {

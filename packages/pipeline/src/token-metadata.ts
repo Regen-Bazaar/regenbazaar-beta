@@ -29,6 +29,9 @@ export interface TokenMetadataInput {
   domainScores?: DomainScoreV02[] | null;
   proofLevel?: ProofLevel | null;
   iris?: string[] | null;
+  // The creator's signature when sending the report: their payout wallet signed a message naming this site and the
+  // hash of the report text. Anyone can check the wallet signed it; the report text itself stays private.
+  creatorSignature?: { wallet: string; message: string; signature: string } | null;
 }
 
 export interface TokenAttribute {
@@ -59,6 +62,7 @@ export interface TokenMetadata {
     domainScores?: { domain: string; score: number; physical: { amount: number; unit: string }[] }[];
     proofLevel?: ProofLevel;
     iris?: string[];
+    creatorSignature?: { wallet: string; message: string; signature: string; scheme: "eip-4361 personal_sign" };
   };
 }
 
@@ -129,6 +133,7 @@ export function buildTokenMetadata(input: TokenMetadataInput): TokenMetadata {
         ? { period: { start: input.periodStart ?? undefined, end: input.periodEnd ?? undefined } }
         : {}),
       ...(input.easUID ? { easUID: input.easUID } : {}),
+      ...(input.creatorSignature ? { creatorSignature: { ...input.creatorSignature, scheme: "eip-4361 personal_sign" as const } } : {}),
       ...(v02
         ? {
             methodologyVersion: "v0.2",

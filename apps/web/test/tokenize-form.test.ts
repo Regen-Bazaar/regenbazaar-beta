@@ -21,12 +21,12 @@ test("the example with a wallet has nothing to fix, and its body passes the serv
 test("the example without a connected wallet asks for one and invents none", () => {
   const f = exampleForm();
   assert.equal(f.payoutWallet, "");
-  assert.deepEqual(fixList(checkForm(f)), [{ step: 0, fix: "Add a payout wallet" }]);
+  assert.deepEqual(fixList(checkForm(f)), [{ step: 0, fix: "Connect your payout wallet" }]);
 });
 
 test("an empty form lists the text, title, creator, wallet and a link", () => {
   const fixes = fixList(checkForm(EMPTY_FORM)).map((x) => x.fix);
-  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Add a payout wallet", "Place the pin on the map", "Add a public link as proof"]);
+  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Connect your payout wallet", "Place the pin on the map", "Add a public link as proof"]);
 });
 
 test("field checks: text without numbers, wallet, dates, coordinates, costs without currency", () => {

@@ -141,7 +141,8 @@ export function removeDraft(store: Store, id: string): void {
 
 /** A form with nothing typed is not worth a draft. */
 export function isEmptyForm(f: TokenizeForm): boolean {
-  return JSON.stringify(f) === JSON.stringify(EMPTY_FORM);
+  // The payout wallet fills in by itself from the connected wallet: it alone does not make a draft.
+  return JSON.stringify({ ...f, payoutWallet: "" }) === JSON.stringify(EMPTY_FORM);
 }
 
 export function newDraftId(): string {
