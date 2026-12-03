@@ -8,8 +8,8 @@ import { actionLog, impactSubmissions, listings, media, organizations, reviewSta
 import type { DB } from "@rb/db";
 import { COST_CATEGORIES, type CostDeclaration } from "@rb/impact-engine";
 import { createRunRecorder } from "./ai-runs";
-import { logAction } from "./action-log";
 import { parseSubmitBody } from "./submit-body";
+import { networkByChainId } from "./networks";
 import { OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
 
 type Sub = typeof impactSubmissions.$inferSelect;
@@ -87,7 +87,8 @@ export async function editForm(db: DB, id: string, wallet: string): Promise<Edit
   const own = await ownRejected(db, id, wallet);
   if (isResult(own)) return own;
   const [{ n }] = await db.select({ n: count() }).from(media).where(eq(media.submissionId, id));
-  return { status: 200, body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: Number(n) } };
+  const network = own.s.chainId == null ? null : (networkByChainId(own.s.chainId)?.chain.name ?? null);
+  return { status: 200, body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: Number(n), network } };
 }
 
 /** POST: score the corrected impact and put it back in the validators' queue. */
@@ -120,36 +121,48 @@ export async function resubmit(db: DB, id: string, wallet: string, raw: Record<s
     return { status: 500, body: { error: "processing failed" } };
   }
   const { values, iv } = prepared;
-  // Only from "rejected": a second click or a validator's decision in between changes nothing.
-  const changed = await db
-    .update(impactSubmissions)
-    .set({ ...values, domain: values.domain ?? null, proofChecks: null, updatedAt: new Date() })
-    .where(and(eq(impactSubmissions.id, id), eq(impactSubmissions.status, "rejected")))
-    .returning({ id: impactSubmissions.id });
-  await recorder.flush(db, changed.length ? id : null);
-  if (!changed.length) return { status: 409, body: { error: "this impact was already sent again" } };
-  // The proof pages are read again for the new links and text (their stored text was erased on rejection).
-  await db
-    .update(reviewState)
-    .set({
-      proofStatus: "none",
-      state: "waiting",
-      openedBy: null,
-      openedByName: null,
-      openedAt: null,
-      // Place names a validator typed belong to the old point; a moved pin starts without them.
-      ...(JSON.stringify(own.s.location ?? null) === JSON.stringify(values.location ?? null) ? {} : { placeNames: [] }),
-      updatedAt: new Date(),
-    })
-    .where(eq(reviewState.submissionId, id));
-  await logAction(db, null, {
-    action: "resubmit",
-    objectType: "impact",
-    objectId: id,
-    wallet,
-    before: { status: own.s.status, impactValue: own.s.ivValue, links: Array.isArray(own.s.proofLinks) ? own.s.proofLinks.length : 0 },
-    after: { status: "pending_verification", impactValue: values.ivValue, links: b.proofLinks.length },
+  // The form has no gallery field: links kept only in the gallery (sent through the API) stay unless a new list is given.
+  if (raw.mediaUris === undefined) {
+    const oldLinks = Array.isArray(own.s.proofLinks) ? (own.s.proofLinks as unknown[]) : [];
+    const extra = (Array.isArray(own.s.mediaUris) ? (own.s.mediaUris as unknown[]) : []).filter((u): u is string => typeof u === "string" && !oldLinks.includes(u));
+    values.mediaUris = [...new Set([...values.mediaUris, ...extra])].slice(0, 5);
+  }
+  // One transaction: the impact, its review state and the log line change together or not at all. Only from
+  // "rejected": a second click or a validator's decision in between changes nothing (409).
+  const changed = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(impactSubmissions)
+      .set({ ...values, domain: values.domain ?? null, proofChecks: null, updatedAt: new Date() })
+      .where(and(eq(impactSubmissions.id, id), eq(impactSubmissions.status, "rejected")))
+      .returning({ id: impactSubmissions.id });
+    if (!rows.length) return false;
+    // A new round: proof pages are read again (their stored text was erased on rejection) and the impact opens afresh.
+    await tx
+      .update(reviewState)
+      .set({
+        proofStatus: "none",
+        state: "waiting",
+        openedBy: null,
+        openedByName: null,
+        openedAt: null,
+        // Place names a validator typed belong to the old point; a moved pin starts without them.
+        ...(JSON.stringify(own.s.location ?? null) === JSON.stringify(values.location ?? null) ? {} : { placeNames: [] }),
+        updatedAt: new Date(),
+      })
+      .where(eq(reviewState.submissionId, id));
+    // Written here, not through logAction (which never fails): the "Sent again" note depends on this line.
+    await tx.insert(actionLog).values({
+      actorWallet: wallet,
+      action: "resubmit",
+      objectType: "impact",
+      objectId: id,
+      before: { status: own.s.status, impactValue: own.s.ivValue, links: Array.isArray(own.s.proofLinks) ? own.s.proofLinks.length : 0 },
+      after: { status: "pending_verification", impactValue: values.ivValue, links: b.proofLinks.length },
+    });
+    return true;
   });
+  await recorder.flush(db, changed ? id : null);
+  if (!changed) return { status: 409, body: { error: "this impact was already sent again" } };
   return { status: 200, body: { id, status: "pending_verification", impactValue: iv.impactValue } };
 }
 

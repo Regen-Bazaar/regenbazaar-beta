@@ -34,10 +34,13 @@ const post = (id: string, body: unknown, cookie?: string, origin?: string) => ed
 
 let n = 0;
 async function impactOf(wallet: string, status: "rejected" | "pending_verification" | "tokenized" = "rejected") {
-  const [org] = await db
-    .insert(schema.organizations)
-    .values({ walletAddress: wallet, name: "Green Coast Community", slug: `gcc-${++n}-${wallet.slice(2, 8).toLowerCase()}` })
-    .returning();
+  const [found] = await db.select().from(schema.organizations).where(eq(schema.organizations.walletAddress, wallet));
+  const [org] = found
+    ? [found]
+    : await db
+        .insert(schema.organizations)
+        .values({ walletAddress: wallet, name: "Green Coast Community", slug: `gcc-${++n}-${wallet.slice(2, 8).toLowerCase()}` })
+        .returning();
   const [s] = await db
     .insert(schema.impactSubmissions)
     .values({
@@ -158,4 +161,23 @@ test("the payout wallet cannot change on the way back", async () => {
   const res = await post(id, corrected(fresh()), await cookieFor(w));
   assert.equal(res.status, 422);
   assert.equal((await row(id)).status, "rejected");
+});
+
+test("gallery links kept only in the gallery stay when the form sends none", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ mediaUris: ["https://example.org/gallery/1"] }).where(eq(schema.impactSubmissions.id, id));
+  assert.equal((await post(id, corrected(w), await cookieFor(w))).status, 200);
+  assert.deepEqual((await row(id)).mediaUris, ["https://example.org/gallery/1"]);
+});
+
+test("My impacts offers sending again only for a rejected impact of the current method", async () => {
+  const { creatorImpacts } = await import("../src/lib/creator-screen");
+  const w = fresh();
+  const id = await impactOf(w);
+  const old = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ methodologyVersion: null }).where(eq(schema.impactSubmissions.id, old));
+  const rows = await creatorImpacts(db, w.toLowerCase());
+  assert.equal(rows.find((r) => r.submissionId === id)?.canResubmit, true);
+  assert.equal(rows.find((r) => r.submissionId === old)?.canResubmit, false);
 });

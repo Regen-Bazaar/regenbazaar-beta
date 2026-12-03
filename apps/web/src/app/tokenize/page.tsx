@@ -68,7 +68,7 @@ export default function Tokenize() {
   const [phase, setPhase] = useState<"loading" | "start" | "form" | "edit-error">("loading");
   // "Edit and send again" (/tokenize?edit=<id>): a rejected impact, filled from the server, sent back to the same row.
   // Nothing is saved on the device in this mode; the impact itself is the draft.
-  const [edit, setEdit] = useState<{ id: string; photos: number } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; photos: number; network: string | null } | null>(null);
   const [editError, setEditError] = useState<{ text: string; signIn: boolean } | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [canSave, setCanSave] = useState(true);
@@ -84,7 +84,7 @@ export default function Tokenize() {
       }
       fetch(`/api/submissions/${editId}/edit`, { cache: "no-store" })
         .then(async (r) => {
-          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: number; error?: string };
+          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: number; network?: string | null; error?: string };
           const form = r.ok ? sanitizeForm(b.form) : null;
           if (!form) {
             setEditError({ text: r.status === 401 ? "Sign in with your payout wallet to edit this impact." : (b.error ?? "This impact cannot be edited now."), signIn: r.status === 401 });
@@ -92,7 +92,7 @@ export default function Tokenize() {
             return;
           }
           draftId.current = editId;
-          setEdit({ id: editId, photos: typeof b.photos === "number" ? b.photos : 0 });
+          setEdit({ id: editId, photos: typeof b.photos === "number" ? b.photos : 0, network: typeof b.network === "string" ? b.network : null });
           setF(form);
           setReader("ai");
           setPhase("form");
@@ -390,7 +390,7 @@ export default function Tokenize() {
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
             {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} keptPhotos={edit?.photos} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={edit?.network ?? NETWORK.chain.name} networkFixed={!!edit?.network} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (

@@ -340,7 +340,7 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
           </div>
         </div>
       )}
-      {r.notice?.kind === "rejected" && !l && (
+      {r.canResubmit && (
         <Link href={`/tokenize?edit=${r.submissionId}`} className="btn btn-secondary btn-block">
           <Icon name="text" />
           Edit and send again

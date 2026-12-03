@@ -24,6 +24,8 @@ export interface CreatorImpactRow {
   track: Record<TrackStep, TrackMark>;
   /** What the creator should know now, newest first: a validator's question, a refusal, a review request. */
   notice: { kind: "asked" | "rejected" | "review"; date: Date; text: string | null } | null;
+  /** Rejected, not listed and scored by the current method: "Edit and send again" is offered. */
+  canResubmit: boolean;
   listing: null | {
     id: string;
     chainId: number;
@@ -139,7 +141,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
         : asked && last
           ? { kind: "asked", date: last.createdAt, text: last.note }
           : null;
-    out.push({ submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, listing });
+    out.push({ submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, canResubmit: rejected && !listing && s.methodologyVersion === "v0.2", listing });
   }
   return out;
 }
