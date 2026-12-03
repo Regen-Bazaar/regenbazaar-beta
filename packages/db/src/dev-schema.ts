@@ -79,6 +79,10 @@ CREATE TABLE IF NOT EXISTS "verifications" (
   "validator_id" uuid REFERENCES "users"("id"),
   "decision" "verification_decision" NOT NULL,
   "note" text,
+  "signed_decision" text,
+  "signed_by" varchar(42),
+  "sign_message" text,
+  "signature" varchar(132),
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 CREATE TABLE IF NOT EXISTS "attestations" (
@@ -187,6 +191,10 @@ ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_signature" varchar(132);
+ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signed_decision" text;
+ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signed_by" varchar(42);
+ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "sign_message" text;
+ALTER TABLE "verifications" ADD COLUMN IF NOT EXISTS "signature" varchar(132);
 CREATE TABLE IF NOT EXISTS "withdrawal_requests" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "listing_id" uuid NOT NULL REFERENCES "listings"("id"),

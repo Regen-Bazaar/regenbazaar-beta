@@ -177,6 +177,13 @@ export const verifications = pgTable("verifications", {
   validatorId: uuid("validator_id").references(() => users.id),
   decision: verificationDecision("decision").notNull(),
   note: text("note"),
+  // An approval signed by the validator's wallet (null for other decisions, the shared access code, and approvals
+  // from before signing was required): the decision text, the wallet, the Sign-In with Ethereum message naming the
+  // decision's hash, and the signature.
+  signedDecision: text("signed_decision"),
+  signedBy: varchar("signed_by", { length: 42 }),
+  signMessage: text("sign_message"),
+  signature: varchar("signature", { length: 132 }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 

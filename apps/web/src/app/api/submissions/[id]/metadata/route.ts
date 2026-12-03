@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
-import { impactSubmissions } from "@rb/db/schema";
+import { and, desc, eq, isNotNull } from "drizzle-orm";
+import { impactSubmissions, verifications } from "@rb/db/schema";
 import { buildTokenMetadata } from "@rb/pipeline";
 import { parseProofLevel, type DomainScoreV02, type ExtractedAction, type FrameworkTags } from "@rb/impact-engine";
 import { getDb } from "../../../../../lib/db";
@@ -23,6 +23,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: "not found" }, { status: 404 });
   }
 
+  // The signed approval it was listed on, if a validator signed one.
+  const [v] = await db
+    .select()
+    .from(verifications)
+    .where(and(eq(verifications.submissionId, s.id), eq(verifications.decision, "approve"), isNotNull(verifications.signature)))
+    .orderBy(desc(verifications.createdAt))
+    .limit(1);
+
   const c = (s.context ?? {}) as { regionCode?: string; country?: string; periodStart?: string; periodEnd?: string };
   const meta = buildTokenMetadata({
     title: s.title,
@@ -42,6 +50,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     proofLevel: parseProofLevel(s.proofLevel),
     iris: (s.frameworkTags as { iris?: string[] } | null)?.iris ?? [],
     creatorSignature: s.submittedBy && s.submitMessage && s.submitSignature ? { wallet: s.submittedBy, message: s.submitMessage, signature: s.submitSignature } : null,
+    validatorSignature: v?.signedBy && v.signedDecision && v.signMessage && v.signature ? { wallet: v.signedBy, decision: v.signedDecision, message: v.signMessage, signature: v.signature } : null,
   });
 
   return NextResponse.json(meta);
