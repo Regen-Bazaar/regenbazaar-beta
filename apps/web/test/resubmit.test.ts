@@ -244,3 +244,17 @@ test("photos kept with the impact count toward the expected level in the edit pr
   assert.equal(expectedLevel(b.form, new Set(), b.photos), 2, "one link and a kept photo with date and place");
   assert.equal(expectedLevel(b.form, new Set(), { count: 2, datedAndPlaced: false }), 1);
 });
+
+test("an impact from before networks is sent again only with a signature for the default network", async () => {
+  const { DEFAULT_NETWORK_KEY, getNetwork } = await import("../src/lib/networks");
+  const w = fresh();
+  const id = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ chainId: null }).where(eq(schema.impactSubmissions.id, id));
+  const cookie = await cookieFor(w);
+  const raw = async (chainId: number) => editRoute.POST(req(id, { method: "POST", body: await signed(corrected(w), { chainId }), cookie }), params(id));
+  const fallback = getNetwork(DEFAULT_NETWORK_KEY).chain.id;
+  assert.equal((await raw(fallback === 1 ? 10 : 1)).status, 401);
+  const b = (await (await get(id, cookie)).json()) as { chainId: number };
+  assert.equal(b.chainId, fallback, "the edit form names the network to sign for");
+  assert.equal((await raw(fallback)).status, 200);
+});

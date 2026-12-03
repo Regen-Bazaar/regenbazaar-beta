@@ -10,6 +10,7 @@ process.env.PGLITE_DIR = "memory://";
 process.env.VALIDATOR_AUTH = "personal";
 process.env.IPFS_API_URL = "http://127.0.0.1:1";
 delete process.env.DEEPSEEK_API_KEY;
+delete process.env.ANTHROPIC_API_KEY;
 
 const ORIGIN = "https://app.regenbazaar.com";
 const HOST = "app.regenbazaar.com";

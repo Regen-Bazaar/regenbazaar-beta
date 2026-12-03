@@ -11,7 +11,7 @@ import { COST_CATEGORIES, type CostDeclaration } from "@rb/impact-engine";
 import { createRunRecorder } from "./ai-runs";
 import type { SignedReport } from "./signed-report";
 import { consumeNonce } from "./validator-auth";
-import { networkByChainId } from "./networks";
+import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "./networks";
 import { OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
 
 type Sub = typeof impactSubmissions.$inferSelect;
@@ -36,6 +36,9 @@ async function ownRejected(db: DB, id: string, wallet: string): Promise<{ s: Sub
   if (row.s.methodologyVersion !== "v0.2") return { status: 409, body: { error: "this impact was scored by an older method and cannot be sent again; send it as a new impact" } };
   return row;
 }
+
+/** The network an impact is listed on: the one it was sent on, or the default for an impact from before networks. */
+const listedChainId = (s: Sub) => s.chainId ?? getNetwork(DEFAULT_NETWORK_KEY).chain.id;
 
 const isResult = (x: unknown): x is EditResult => !!x && typeof x === "object" && "status" in x && "body" in x;
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -92,7 +95,7 @@ export async function editForm(db: DB, id: string, wallet: string): Promise<Edit
   const network = own.s.chainId == null ? null : (networkByChainId(own.s.chainId)?.chain.name ?? null);
   return {
     status: 200,
-    body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: { count: kept.length, datedAndPlaced: kept.some((p) => p.takenAt !== null && p.lat !== null && p.lon !== null) }, network, chainId: own.s.chainId ?? null },
+    body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: { count: kept.length, datedAndPlaced: kept.some((p) => p.takenAt !== null && p.lat !== null && p.lon !== null) }, network, chainId: listedChainId(own.s) },
   };
 }
 
@@ -109,8 +112,9 @@ export async function resubmit(db: DB, id: string, wallet: string, read: Extract
   if (read.signed.wallet !== own.orgWallet.toLowerCase() || (b.payoutWallet && b.payoutWallet.toLowerCase() !== own.orgWallet.toLowerCase())) {
     return { status: 422, body: { error: "the payout wallet cannot change when an impact is sent again: sign with the wallet that sent it" } };
   }
-  // The impact stays on the network it was first sent on, and the signature names that network.
-  if (own.s.chainId != null && read.signed.chainId !== own.s.chainId) {
+  // The impact stays on the network it was first sent on (an old impact without one is listed on the default
+  // network, as approval and the catalogue do), and the signature names that network.
+  if (read.signed.chainId !== listedChainId(own.s)) {
     return { status: 401, body: { error: "the signature was made for another network; sign it again on the impact's network" } };
   }
   if (!(await consumeNonce(read.signed.nonce))) return { status: 401, body: { error: "this signature was already used or has expired; sign it again" } };

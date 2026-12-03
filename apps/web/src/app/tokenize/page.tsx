@@ -247,11 +247,13 @@ export default function Tokenize() {
   // exact report text sent. Nothing goes on-chain and it costs nothing; the server takes the payout wallet from the
   // signature and keeps the signature with the report.
   async function send() {
-    if (problems.length || sending) return;
+    if (sending) return;
+    // Connecting comes first: without a wallet the form always lacks its payout wallet.
     if (!address || !connector) {
       if (!connectAny()) setSendError("No wallet found. Install a browser wallet or use a phone wallet.");
       return;
     }
+    if (problems.length) return;
     setSending(true);
     setSendError(null);
     try {
