@@ -253,14 +253,21 @@ export function registryOf(f: Pick<TokenizeForm, "registry" | "serial">): { stan
   return { standard: f.registry, serial: f.serial.trim() || undefined };
 }
 
+/** Photos already attached to an impact that is sent again: not in the form, but they still count as proof. */
+export interface KeptPhotos {
+  count: number;
+  datedAndPlaced: boolean; // at least one carries both a date and a place
+}
+export const NO_KEPT_PHOTOS: KeptPhotos = { count: 0, datedAndPlaced: false };
+
 /**
  * Expected evidence level before a validator looks: one link that opens gives 1; two or more, or one link and a
  * photo that carries both a date and a place, give 2. Links our server could not open (`closed`) are not counted.
  * The validator decides.
  */
-export function expectedLevel(f: Pick<TokenizeForm, "links" | "photos">, closed: ReadonlySet<string> = new Set()): 0 | 1 | 2 {
+export function expectedLevel(f: Pick<TokenizeForm, "links" | "photos">, closed: ReadonlySet<string> = new Set(), kept: KeptPhotos = NO_KEPT_PHOTOS): 0 | 1 | 2 {
   const n = f.links.filter((l) => !closed.has(l)).length;
-  const datedAndPlaced = f.photos.some((p) => p.takenAt && p.hasPlace);
+  const datedAndPlaced = kept.datedAndPlaced || f.photos.some((p) => p.takenAt && p.hasPlace);
   return n >= 2 || (n === 1 && datedAndPlaced) ? 2 : n === 1 ? 1 : 0;
 }
 

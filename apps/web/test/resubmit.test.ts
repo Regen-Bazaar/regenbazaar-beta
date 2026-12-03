@@ -103,7 +103,7 @@ test("the creator gets the rejected impact back as a filled form", async () => {
   const id = await impactOf(w);
   const res = await get(id, await cookieFor(w));
   assert.equal(res.status, 200);
-  const b = (await res.json()) as { form: Record<string, unknown>; photos: number };
+  const b = (await res.json()) as { form: Record<string, unknown>; photos: { count: number; datedAndPlaced: boolean } };
   assert.equal(b.form.title, "Reef cleanup, Koh Tao");
   assert.equal(b.form.description, "We collected 200 kg of plastic.");
   assert.equal(b.form.otherActions, "we painted a sign");
@@ -112,7 +112,7 @@ test("the creator gets the rejected impact back as a filled form", async () => {
   assert.equal(b.form.currency, "THB");
   assert.equal(b.form.hours, "40");
   assert.deepEqual(b.form.spent, { transport: "900" });
-  assert.equal(b.photos, 0);
+  assert.deepEqual(b.photos, { count: 0, datedAndPlaced: false });
 });
 
 test("the form sent again rebuilds the same text", async () => {
@@ -229,4 +229,18 @@ test("sending again needs the payout wallet's signature over the corrected repor
   assert.equal(s.submitMessage, env.message);
   assert.equal(s.submitSignature, env.signature);
   assert.equal(s.submitReport, env.report);
+});
+
+test("photos kept with the impact count toward the expected level in the edit preview", async () => {
+  const { expectedLevel } = await import("../src/lib/tokenize/form");
+  const w = fresh();
+  const id = await impactOf(w);
+  const file = { originalFile: "o.jpg", publicFile: "p.jpg", mime: "image/jpeg", bytes: 10, consent: true };
+  await db.insert(schema.media).values({ submissionId: id, ...file, takenAt: new Date("2026-09-10"), lat: "10.1", lon: "99.8" });
+  await db.insert(schema.media).values({ submissionId: id, ...file, position: 1 });
+  const b = (await (await get(id, await cookieFor(w))).json()) as { form: { links: string[]; photos: [] }; photos: { count: number; datedAndPlaced: boolean } };
+  assert.deepEqual(b.photos, { count: 2, datedAndPlaced: true });
+  assert.equal(expectedLevel(b.form), 1, "one link alone");
+  assert.equal(expectedLevel(b.form, new Set(), b.photos), 2, "one link and a kept photo with date and place");
+  assert.equal(expectedLevel(b.form, new Set(), { count: 2, datedAndPlaced: false }), 1);
 });
