@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAccount } from "wagmi";
 import {
@@ -20,7 +21,7 @@ import { Stepper } from "../../components/tokenize/parts";
 import { StepActions, StepCost, StepProof, StepWhat, StepWhere } from "../../components/tokenize/Steps";
 import { DraftStart } from "../../components/tokenize/Drafts";
 import { Note } from "../../components/ui/Note";
-import { canStore, isEmptyForm, loadDrafts, newDraftId, removeDraft, saveDraft, savedText, type Draft } from "../../lib/tokenize/draft";
+import { canStore, isEmptyForm, loadDrafts, newDraftId, removeDraft, sanitizeForm, saveDraft, savedText, type Draft } from "../../lib/tokenize/draft";
 import { HowCounted, ReviewStep, Sent, Summary, WhatNext, type Derived } from "../../components/tokenize/Review";
 import { fmt } from "../../lib/impact-view";
 import { sdgNumbers } from "../../lib/sdg";
@@ -64,12 +65,44 @@ export default function Tokenize() {
   const [previewOpen, setPreviewOpen] = useState(false);
 
   // Drafts: kept in this browser only (lib/tokenize/draft.ts). "start" shows the drafts found on opening.
-  const [phase, setPhase] = useState<"loading" | "start" | "form">("loading");
+  const [phase, setPhase] = useState<"loading" | "start" | "form" | "edit-error">("loading");
+  // "Edit and send again" (/tokenize?edit=<id>): a rejected impact, filled from the server, sent back to the same row.
+  // Nothing is saved on the device in this mode; the impact itself is the draft.
+  const [edit, setEdit] = useState<{ id: string; photos: number; network: string | null } | null>(null);
+  const [editError, setEditError] = useState<{ text: string; signIn: boolean } | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [canSave, setCanSave] = useState(true);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const draftId = useRef<string>("");
   useEffect(() => {
+    const editId = new URLSearchParams(window.location.search).get("edit");
+    if (editId !== null) {
+      if (!/^[0-9a-f-]{36}$/i.test(editId)) {
+        setEditError({ text: "This link does not name an impact.", signIn: false });
+        setPhase("edit-error");
+        return;
+      }
+      fetch(`/api/submissions/${editId}/edit`, { cache: "no-store" })
+        .then(async (r) => {
+          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: number; network?: string | null; error?: string };
+          const form = r.ok ? sanitizeForm(b.form) : null;
+          if (!form) {
+            setEditError({ text: r.status === 401 ? "Sign in with your payout wallet to edit this impact." : (b.error ?? "This impact cannot be edited now."), signIn: r.status === 401 });
+            setPhase("edit-error");
+            return;
+          }
+          draftId.current = editId;
+          setEdit({ id: editId, photos: typeof b.photos === "number" ? b.photos : 0, network: typeof b.network === "string" ? b.network : null });
+          setF(form);
+          setReader("ai");
+          setPhase("form");
+        })
+        .catch(() => {
+          setEditError({ text: "Our server did not answer. Try again in a minute.", signIn: false });
+          setPhase("edit-error");
+        });
+      return;
+    }
     const ok = canStore(typeof window === "undefined" ? null : window.localStorage);
     setCanSave(ok);
     const found = ok ? loadDrafts(window.localStorage) : [];
@@ -79,7 +112,7 @@ export default function Tokenize() {
   }, []);
   // Saving happens by itself a moment after each change. An untouched form is not a draft.
   useEffect(() => {
-    if (phase !== "form" || !canSave || isEmptyForm(f)) return;
+    if (phase !== "form" || !canSave || edit || isEmptyForm(f)) return;
     const t = setTimeout(() => {
       const at = new Date().toISOString();
       if (saveDraft(window.localStorage, { id: draftId.current, savedAt: at, step, form: f })) setSavedAt(at);
@@ -89,7 +122,7 @@ export default function Tokenize() {
       }
     }, 600);
     return () => clearTimeout(t);
-  }, [f, step, phase, canSave]);
+  }, [f, step, phase, canSave, edit]);
   const [copied, setCopied] = useState(false);
   const changePhotos = useCallback((fn: (cur: PhotoRef[]) => PhotoRef[]) => setF((cur) => ({ ...cur, photos: fn(cur.photos) })), []);
 
@@ -196,6 +229,13 @@ export default function Tokenize() {
     setSending(true);
     setSendError(null);
     try {
+      if (edit) {
+        const res = await fetch(`/api/submissions/${edit.id}/edit`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f)) });
+        const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
+        if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
+        window.location.assign(`/submission/${edit.id}`);
+        return;
+      }
       const res = await fetch("/api/submissions", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(toSubmitBody(f, draftId.current)) });
       const data = (await res.json().catch(() => ({}))) as { id?: string; error?: string };
       if (!res.ok || !data.id) throw new Error(data.error ?? "Our server did not answer.");
@@ -220,8 +260,19 @@ export default function Tokenize() {
     return (
       <main className="page-wrap py-8 md:py-12">
         <div className="tk-head">
-          <h1>Tokenize impact</h1>
+          <h1>{phase === "edit-error" ? "Edit and send again" : "Tokenize impact"}</h1>
         </div>
+        {phase === "edit-error" && editError && (
+          <div className="tk-side tk-narrow">
+            <Note tone="bad" title="This impact cannot be opened for editing">
+              {editError.text}
+            </Note>
+            <Link href="/my-impacts" className="btn btn-secondary">
+              <Icon name="grid" />
+              {editError.signIn ? "Sign in on My impacts" : "See my impacts"}
+            </Link>
+          </div>
+        )}
         {phase === "start" && (
           <DraftStart
             drafts={drafts}
@@ -259,24 +310,29 @@ export default function Tokenize() {
   return (
     <main className="page-wrap py-8 md:py-12">
       <div className="tk-head">
-        <h1>Tokenize impact</h1>
-        <button
-          type="button"
-          className="textlink"
-          onClick={() => {
-            setF(exampleForm(address));
-            setReader("ai");
-            setTried([]);
-          }}
-        >
-          Fill example
-        </button>
+        <h1>{edit ? "Edit and send again" : "Tokenize impact"}</h1>
+        {!edit && (
+          <button
+            type="button"
+            className="textlink"
+            onClick={() => {
+              setF(exampleForm(address));
+              setReader("ai");
+              setTried([]);
+            }}
+          >
+            Fill example
+          </button>
+        )}
       </div>
 
       <div className="tk-cols">
         <div className="tk-side" ref={top} style={{ scrollMarginTop: "calc(var(--rb-appbar-h) + 16px)" }}>
-          <Stepper step={step} saved={canSave && savedAt ? `Draft saved ${savedText(savedAt)} on this device` : undefined} />
-          {!canSave && (
+          <Stepper step={step} saved={!edit && canSave && savedAt ? `Draft saved ${savedText(savedAt)} on this device` : undefined} />
+          {edit && step === 0 && (
+            <Note title="Correct what the validator pointed out">Your changes are sent when you press Send again on the last step. Until then the impact stays as it was.</Note>
+          )}
+          {!canSave && !edit && (
             <>
               <Note title="This device does not let us save your draft">Finish in one go, or keep a copy of your text.</Note>
               {f.description.trim() && (
@@ -332,9 +388,9 @@ export default function Tokenize() {
               />
             )}
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
-            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} />}
+            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} keptPhotos={edit?.photos} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={NETWORK.chain.name} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={canSave && savedAt !== null} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={edit?.network ?? NETWORK.chain.name} networkFixed={!!edit?.network} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (
@@ -351,7 +407,7 @@ export default function Tokenize() {
                 </button>
               ) : (
                 <button type="button" className="btn btn-primary" onClick={send} disabled={sending || problems.length > 0}>
-                  {sending ? "Sending…" : sendError ? "Send again" : "Send for verification"}
+                  {sending ? "Sending…" : edit || sendError ? "Send again" : "Send for verification"}
                 </button>
               )}
             </div>

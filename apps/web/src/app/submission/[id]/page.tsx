@@ -11,6 +11,8 @@ import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, pro
 import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
 import { canSeePrivateImpact } from "../../../lib/impact-access";
+import { viewerCreatorWallet } from "../../../lib/creator-viewer";
+import { canResubmit, sentAgainAt } from "../../../lib/resubmit";
 import { NotPublic } from "../../../components/impact/NotPublic";
 import { BuyBlock } from "../../../components/impact/BuyBlock";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
@@ -184,11 +186,22 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
 
   // Not public yet: only the creator (signed in) and validators get here; everyone else got NotPublic above.
   if (state === "pending" || state === "rejected") {
+    const db = await getDb();
+    const canEdit = state === "rejected" && (await canResubmit(db, id, await viewerCreatorWallet()));
+    const resentAt = state === "pending" && lastReview?.decision === "reject" ? await sentAgainAt(db, id) : null;
     return (
       <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
         {head}
         {state === "pending" ? (
-          <Note title="Not on sale yet">A validator is checking the proof before tokenization. The result will appear on this page.</Note>
+          <>
+            <Note title={resentAt ? `Sent again ${dateText(resentAt)}` : "Not on sale yet"}>A validator is checking the proof before tokenization. The result will appear on this page.</Note>
+            {resentAt && lastReview && (
+              <p className="text-label text-subtle">
+                Earlier answer, {dateText(lastReview.createdAt)}
+                {lastReview.note && <span className="quote mt-1 block">“{lastReview.note}”</span>}
+              </p>
+            )}
+          </>
         ) : (
           <Note tone="bad" title="This impact was not approved for tokenization">
             {lastReview ? dateText(lastReview.createdAt) : ""}
@@ -219,10 +232,18 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
           <Icon name="lock" />
           <span>
             {state === "rejected"
-              ? "It is not listed and it is not for sale. Only you and the validators see this page."
+              ? canEdit
+                ? "It is not listed and nobody else sees it. You can correct the report and send it again; your text and photos are kept."
+                : "It is not listed and it is not for sale. Only you and the validators see this page."
               : "It is not listed. Only you and the validators see this page until it is tokenized."}
           </span>
         </p>
+        {canEdit && (
+          <Link href={`/tokenize?edit=${s.id}`} className="btn btn-primary">
+            <Icon name="text" />
+            Edit and send again
+          </Link>
+        )}
         <Link href="/my-impacts" className="btn btn-secondary">
           <Icon name="grid" />
           See my impacts

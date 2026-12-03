@@ -1,19 +1,8 @@
 import { NextResponse } from "next/server";
-import {
-  processSubmission,
-  createDeepSeekExtractor,
-  llmConfigured,
-  moderate,
-  parseContextV02,
-  parseCost,
-  parseDomain,
-  parseLocation,
-  parseProofLinks,
-  parseRegistry,
-} from "@rb/pipeline";
+import { processSubmission, createDeepSeekExtractor, llmConfigured, moderate } from "@rb/pipeline";
 import { impactSubmissions, organizations } from "@rb/db/schema";
 import { desc, eq, inArray, sql } from "drizzle-orm";
-import { getAddress, isAddress } from "viem";
+import { getAddress } from "viem";
 import type { DB } from "@rb/db";
 import { getDb, getDemoOrgId } from "../../../lib/db";
 import { authenticate } from "../../../lib/validator-auth";
@@ -23,14 +12,11 @@ import { currentNetwork } from "../../../lib/network-server";
 import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
-import { galleryLinks } from "../../../lib/tokenize/links";
-import { attachPhotos, parsePhotoAttach } from "../../../lib/media";
+import { attachPhotos } from "../../../lib/media";
+import { parseSubmitBody } from "../../../lib/submit-body";
 
 export const runtime = "nodejs";
 
-const MAX_TITLE = 200;
-const MAX_DESCRIPTION = 5000;
-const MAX_MEDIA = 5;
 const PUBLIC_STATUSES = ["verified", "tokenized"];
 const PER_IP_PER_HOUR = 5;
 const GLOBAL_PER_HOUR = 60;
@@ -107,54 +93,12 @@ export async function POST(req: Request) {
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
-  if (typeof body.title !== "string" || typeof body.description !== "string") {
-    return NextResponse.json({ error: "title and description are required" }, { status: 422 });
-  }
-  // Caps keep LLM cost and prompt size bounded for this unauthenticated endpoint.
-  const title = body.title.trim().slice(0, MAX_TITLE);
-  const description = body.description.trim();
-  if (!title || !description) return NextResponse.json({ error: "title and description are required" }, { status: 422 });
-  if (description.length > MAX_DESCRIPTION) {
-    return NextResponse.json({ error: `description is limited to ${MAX_DESCRIPTION} characters` }, { status: 422 });
-  }
-  const payoutWallet = typeof body.payoutWallet === "string" ? body.payoutWallet.trim() : "";
-  const orgName = typeof body.orgName === "string" ? body.orgName.trim().slice(0, 100) : "";
-  if (payoutWallet && !isAddress(payoutWallet)) {
-    return NextResponse.json({ error: "payout wallet is not a valid EVM address" }, { status: 422 });
-  }
-  if (payoutWallet && !orgName) {
-    return NextResponse.json({ error: "organisation name is required with a payout wallet" }, { status: 422 });
-  }
-  // Domain and scoring context must match the engine's tables; unknown values used to crash scoring (500).
-  const domain = parseDomain(body.domain);
-  if (!domain.ok) return NextResponse.json({ error: domain.error }, { status: 422 });
-  const context = parseContextV02(body.context);
-  if (!context.ok) return NextResponse.json({ error: context.error }, { status: 422 });
-  const location = parseLocation(body.location);
-  if (!location.ok) return NextResponse.json({ error: location.error }, { status: 422 });
-  const proofLinks = parseProofLinks(body.proofLinks);
-  if (!proofLinks.ok) return NextResponse.json({ error: proofLinks.error }, { status: 422 });
-  const registry = parseRegistry(body.registry);
-  if (!registry.ok) return NextResponse.json({ error: registry.error }, { status: 422 });
-  const cost = parseCost(body.cost);
-  if (!cost.ok) return NextResponse.json({ error: cost.error }, { status: 422 });
-  // Photos uploaded while drafting wait in a holding area; here they are only named, to be attached after scoring.
-  const photos = parsePhotoAttach(body.photos);
-  if (!photos.ok) return NextResponse.json({ error: photos.error }, { status: 422 });
-
-  // Evidence links: plain http(s) URLs only (rendered as links, never embedded).
-  const givenMedia = Array.isArray(body.mediaUris)
-    ? (body.mediaUris as unknown[])
-        .filter((u): u is string => typeof u === "string" && /^https?:\/\/\S{3,300}$/i.test(u.trim()))
-        .map((u) => u.trim())
-        .slice(0, MAX_MEDIA)
-    : [];
-  // The form sends one list. Without a separate media list, links to photo and video pages among the proof links
-  // fill the gallery; every link still goes through the proof checks.
-  const mediaUris = body.mediaUris === undefined ? galleryLinks(proofLinks.value).slice(0, MAX_MEDIA) : givenMedia;
+  const checked = parseSubmitBody(body);
+  if (!checked.ok) return NextResponse.json({ error: checked.error }, { status: 422 });
+  const { title, description, payoutWallet, orgName, domain, context, location, proofLinks, registry, cost, photos, mediaUris, actions } = checked.value;
 
   const recorder = createRunRecorder();
-  const verdict = await moderate([`Organisation: ${orgName}`, `Title: ${title}`, description, ...mediaUris, ...proofLinks.value].join("\n"), { onRun: recorder.onRun });
+  const verdict = await moderate([`Organisation: ${orgName}`, `Title: ${title}`, description, ...mediaUris, ...proofLinks].join("\n"), { onRun: recorder.onRun });
   if (!verdict.allowed) {
     await recorder.flush(await getDb(), null);
     return NextResponse.json(
@@ -176,21 +120,21 @@ export async function POST(req: Request) {
         orgId,
         title,
         description,
-        domain: domain.value,
-        context: context.value,
+        domain,
+        context,
         mediaUris,
         chainId,
-        location: location.value,
-        proofLinks: proofLinks.value,
-        registry: registry.value,
-        cost: cost.value,
-        declaredActions: Array.isArray(body.actions) ? (body.actions as unknown[]).slice(0, 40) : undefined,
+        location,
+        proofLinks,
+        registry,
+        cost,
+        declaredActions: actions,
       },
       { extractor },
     );
     await recorder.flush(db, submission.id);
     // A photo that fails to attach never loses the submission: the creator sees the count and the validator the rest.
-    const photosAttached = photos.value ? await attachPhotos(db, submission.id, photos.value).catch(() => 0) : 0;
+    const photosAttached = photos ? await attachPhotos(db, submission.id, photos).catch(() => 0) : 0;
     return NextResponse.json(
       {
         id: submission.id,

@@ -35,6 +35,7 @@ const ACTION_TEXT: Record<string, string> = {
   edition_limit_lift: "Edition limit lifted",
   photo_hide: "Photo hidden",
   photo_show: "Photo shown again",
+  resubmit: "Edited and sent again by the creator",
 };
 
 export const actionTitle = (a: string) => ACTION_TEXT[a] ?? a.replace(/_/g, " ");
