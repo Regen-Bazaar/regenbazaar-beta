@@ -31,7 +31,8 @@ export type LogAction =
   | "photo_hide"
   | "photo_show"
   | "creator_stop_sales"
-  | "creator_resume_sales";
+  | "creator_resume_sales"
+  | "resubmit";
 
 export type LogEntry = {
   action: LogAction;

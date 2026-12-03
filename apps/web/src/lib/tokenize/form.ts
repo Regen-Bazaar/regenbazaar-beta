@@ -19,7 +19,7 @@ export const MAX_LINKS = 10;
 export const MAX_OTHER_ACTIONS = 500;
 /** Registries that issue carbon units: only these take a serial number. */
 export const CARBON_STANDARDS: readonly string[] = ["verra", "gold_standard", "plan_vivo"];
-const OTHER_PREFIX = "Also, in the creator's words: ";
+export const OTHER_PREFIX = "Also, in the creator's words: ";
 
 /** The text as it is sent: the creator's description, then the actions they described in their own words. */
 export function fullDescription(f: Pick<TokenizeForm, "description" | "otherActions">): string {

@@ -1,0 +1,159 @@
+// "Edit and send again" for a rejected impact: real route handlers against an in-memory Postgres (PGlite).
+// Only the creator's own wallet, only from "rejected", the same row (no second report), the review history kept.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { and, count, eq } from "drizzle-orm";
+
+process.env.PGLITE_DIR = "memory://";
+process.env.IPFS_API_URL = "http://127.0.0.1:1";
+
+const ORIGIN = "https://app.regenbazaar.com";
+
+const { getDb } = await import("../src/lib/db");
+const schema = await import("@rb/db/schema");
+const { createCreatorSession, CREATOR_COOKIE } = await import("../src/lib/creator-auth");
+const { exampleForm, toSubmitBody, fullDescription } = await import("../src/lib/tokenize/form");
+const { formOf } = await import("../src/lib/resubmit");
+const editRoute = await import("../src/app/api/submissions/[id]/edit/route");
+
+const db = await getDb();
+const fresh = () => privateKeyToAccount(generatePrivateKey()).address; // checksummed, as stored for organisations
+
+function req(id: string, o: { method?: string; cookie?: string; body?: unknown; origin?: string } = {}) {
+  const headers: Record<string, string> = {};
+  if (o.body !== undefined) headers["content-type"] = "application/json";
+  if (o.cookie) headers.cookie = o.cookie;
+  if ((o.method ?? "GET") !== "GET") headers.origin = o.origin ?? ORIGIN;
+  return new Request(`${ORIGIN}/api/submissions/${id}/edit`, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+}
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+const cookieFor = async (wallet: string) => `${CREATOR_COOKIE}=${await createCreatorSession(db, wallet)}`;
+const get = (id: string, cookie?: string) => editRoute.GET(req(id, { cookie }), params(id));
+const post = (id: string, body: unknown, cookie?: string, origin?: string) => editRoute.POST(req(id, { method: "POST", body, cookie, origin }), params(id));
+
+let n = 0;
+async function impactOf(wallet: string, status: "rejected" | "pending_verification" | "tokenized" = "rejected") {
+  const [org] = await db
+    .insert(schema.organizations)
+    .values({ walletAddress: wallet, name: "Green Coast Community", slug: `gcc-${++n}-${wallet.slice(2, 8).toLowerCase()}` })
+    .returning();
+  const [s] = await db
+    .insert(schema.impactSubmissions)
+    .values({
+      orgId: org.id,
+      title: "Reef cleanup, Koh Tao",
+      description: "We collected 200 kg of plastic.\n\nAlso, in the creator's words: we painted a sign",
+      status,
+      methodologyVersion: "v0.2",
+      chainId: 421614,
+      ivValue: "12.0000",
+      proofLevel: "P1",
+      proofLinks: ["https://example.org/old-post"],
+      proofChecks: [{ url: "https://example.org/old-post", flags: [] }],
+      extractedActions: [{ actionType: "waste_collected_kg", quantity: 200, unit: "kg" }],
+      context: { country: "TH", periodStart: "2026-09-01", periodEnd: "2026-09-30", cost: { currency: "THB", volunteerHours: 40, hourlyValue: 60, spent: { transport: 900 } } },
+      location: { lat: 10.1, lon: 99.8 },
+      registryDeclaration: { standard: "none" },
+    })
+    .returning();
+  await db.insert(schema.verifications).values({ submissionId: s.id, decision: "reject", note: "The photos carry dates from 2024, outside the period you gave." });
+  await db.insert(schema.reviewState).values({ submissionId: s.id, proofStatus: "done" });
+  return s.id;
+}
+const row = async (id: string) => (await db.select().from(schema.impactSubmissions).where(eq(schema.impactSubmissions.id, id)))[0];
+const corrected = (wallet: string) => toSubmitBody({ ...exampleForm(wallet), title: "Reef cleanup, Koh Tao (corrected dates)", links: ["https://example.org/new-post"] });
+
+test("the creator gets the rejected impact back as a filled form", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  const res = await get(id, await cookieFor(w));
+  assert.equal(res.status, 200);
+  const b = (await res.json()) as { form: Record<string, unknown>; photos: number };
+  assert.equal(b.form.title, "Reef cleanup, Koh Tao");
+  assert.equal(b.form.description, "We collected 200 kg of plastic.");
+  assert.equal(b.form.otherActions, "we painted a sign");
+  assert.equal(b.form.actionsFromText, b.form.description);
+  assert.deepEqual(b.form.links, ["https://example.org/old-post"]);
+  assert.equal(b.form.currency, "THB");
+  assert.equal(b.form.hours, "40");
+  assert.deepEqual(b.form.spent, { transport: "900" });
+  assert.equal(b.photos, 0);
+});
+
+test("the form sent again rebuilds the same text", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  const f = formOf(await row(id), "Green Coast Community", w);
+  assert.equal(fullDescription(f), (await row(id)).description);
+});
+
+test("no sign-in, another wallet or a foreign site cannot edit or resend", async () => {
+  const owner = fresh();
+  const id = await impactOf(owner);
+  assert.equal((await get(id)).status, 401);
+  const other = await cookieFor(fresh());
+  assert.equal((await get(id, other)).status, 404);
+  assert.equal((await post(id, corrected(owner), other)).status, 404);
+  assert.equal((await post(id, corrected(owner), await cookieFor(owner), "https://evil.example")).status, 401);
+  assert.equal((await row(id)).status, "rejected");
+  assert.equal((await row(id)).title, "Reef cleanup, Koh Tao");
+});
+
+test("sending again puts the same impact back in the queue and keeps its review history", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  const [{ n: before }] = await db.select({ n: count() }).from(schema.impactSubmissions);
+  const res = await post(id, corrected(w), await cookieFor(w));
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const s = await row(id);
+  assert.equal(s.status, "pending_verification");
+  assert.equal(s.title, "Reef cleanup, Koh Tao (corrected dates)");
+  assert.deepEqual(s.proofLinks, ["https://example.org/new-post"]);
+  assert.equal(s.proofLevel, null, "the proof level is set again by a validator");
+  assert.equal(s.proofChecks, null, "old link checks do not stay with new links");
+  assert.equal(s.chainId, 421614, "the network stays as first sent");
+  const [{ n: after }] = await db.select({ n: count() }).from(schema.impactSubmissions);
+  assert.equal(after, before, "no second report");
+  const reviews = await db.select().from(schema.verifications).where(eq(schema.verifications.submissionId, id));
+  assert.equal(reviews.length, 1);
+  assert.equal(reviews[0].decision, "reject");
+  assert.match(reviews[0].note ?? "", /2024/);
+  const [st] = await db.select().from(schema.reviewState).where(eq(schema.reviewState.submissionId, id));
+  assert.equal(st.proofStatus, "none", "the new proof links are read again");
+  const log = await db.select().from(schema.actionLog).where(and(eq(schema.actionLog.objectId, id), eq(schema.actionLog.action, "resubmit")));
+  assert.equal(log.length, 1);
+  assert.equal(log[0].actorWallet, w.toLowerCase());
+  assert.deepEqual((log[0].after as { status: string }).status, "pending_verification");
+});
+
+test("only a rejected impact can be sent again, and only once per rejection", async () => {
+  const w = fresh();
+  const cookie = await cookieFor(w);
+  const id = await impactOf(w);
+  assert.equal((await post(id, corrected(w), cookie)).status, 200);
+  const again = await post(id, corrected(w), cookie);
+  assert.equal(again.status, 409);
+  assert.equal((await get(id, cookie)).status, 409);
+
+  const pending = await impactOf(fresh(), "pending_verification");
+  const pw = (await db.select({ w: schema.organizations.walletAddress }).from(schema.organizations).innerJoin(schema.impactSubmissions, eq(schema.impactSubmissions.orgId, schema.organizations.id)).where(eq(schema.impactSubmissions.id, pending)))[0].w;
+  assert.equal((await post(pending, corrected(pw), await cookieFor(pw))).status, 409);
+  assert.equal((await row(pending)).title, "Reef cleanup, Koh Tao");
+});
+
+test("a listed impact is never sent again", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  await db.insert(schema.listings).values({ submissionId: id, chainId: 421614, tokenId: String(900000 + n), totalIvWei: "1", maxEditions: 10, pricePerEdition: "1", currency: "0x0000000000000000000000000000000000000000", beneficiary: w.toLowerCase(), easUid: `0x${"2".repeat(64)}`, metadataUri: "ipfs://x" });
+  assert.equal((await post(id, corrected(w), await cookieFor(w))).status, 409);
+  assert.equal((await row(id)).status, "rejected");
+});
+
+test("the payout wallet cannot change on the way back", async () => {
+  const w = fresh();
+  const id = await impactOf(w);
+  const res = await post(id, corrected(fresh()), await cookieFor(w));
+  assert.equal(res.status, 422);
+  assert.equal((await row(id)).status, "rejected");
+});
