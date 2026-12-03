@@ -8,6 +8,7 @@ import { and, count, eq } from "drizzle-orm";
 
 process.env.PGLITE_DIR = "memory://";
 process.env.IPFS_API_URL = "http://127.0.0.1:1";
+process.env.VALIDATOR_AUTH = "personal";
 
 const ORIGIN = "https://app.regenbazaar.com";
 const HOST = "app.regenbazaar.com";
@@ -257,4 +258,26 @@ test("an impact from before networks is sent again only with a signature for the
   const b = (await (await get(id, cookie)).json()) as { chainId: number };
   assert.equal(b.chainId, fallback, "the edit form names the network to sign for");
   assert.equal((await raw(fallback)).status, 200);
+});
+
+test("the validators' queue takes a resent impact from the moment it was sent again", async () => {
+  const { createSession, SESSION_COOKIE } = await import("../src/lib/validator-auth");
+  const queueRoute = await import("../src/app/api/review/queue/route");
+  const [u] = await db.insert(schema.users).values({ walletAddress: fresh().toLowerCase(), role: "admin", displayName: "Q" }).returning();
+  const cookie = `${SESSION_COOKIE}=${await createSession(u.id)}`;
+  const w = fresh();
+  const resent = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ createdAt: new Date("2026-01-01") }).where(eq(schema.impactSubmissions.id, resent));
+  const waiting = await impactOf(fresh(), "pending_verification");
+  await db.update(schema.impactSubmissions).set({ createdAt: new Date("2026-06-01") }).where(eq(schema.impactSubmissions.id, waiting));
+  assert.equal((await post(resent, corrected(w), await cookieFor(w))).status, 200);
+  const res = await queueRoute.GET(new Request(`${ORIGIN}/api/review/queue?tab=waiting`, { headers: { cookie } }));
+  assert.equal(res.status, 200);
+  const { rows } = (await res.json()) as { rows: { id: string; sentAgain: boolean; sentAt: string; createdAt: string }[] };
+  const ids = rows.map((r) => r.id);
+  assert.ok(ids.indexOf(waiting) < ids.indexOf(resent), "the one waiting since June goes before the one sent again today");
+  const r = rows.find((x) => x.id === resent)!;
+  assert.equal(r.sentAgain, true);
+  assert.ok(new Date(r.sentAt) > new Date(r.createdAt));
+  assert.equal(rows.find((x) => x.id === waiting)!.sentAgain, false);
 });
