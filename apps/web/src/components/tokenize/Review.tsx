@@ -16,13 +16,14 @@ export interface Derived {
   costUsd: CostInUsd | null;
   price: PriceResultV02 | null;
   level: number;
+  photos: number; // photos in the form plus those already attached to an impact sent again
 }
 
 const short = (a: string) => (a.length > 12 ? `${a.slice(0, 6)}…${a.slice(-4)}` : a);
 
-function proofText(f: TokenizeForm, level: number): string {
+function proofText(f: TokenizeForm, level: number, photos: number): string {
   const parts = [
-    f.photos.length ? `${f.photos.length} ${f.photos.length === 1 ? "photo" : "photos"}` : "",
+    photos ? `${photos} ${photos === 1 ? "photo" : "photos"}` : "",
     f.links.length ? `${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : "",
   ].filter(Boolean);
   if (parts.length === 0) return "no links yet";
@@ -84,7 +85,7 @@ export function Summary({ f, d, full, seed }: { f: TokenizeForm; d: Derived; ful
           )}
           <div>
             {full && period && <Kv icon="calendar" label="Period" value={period} />}
-            {full && <Kv icon="camera" label="Proof" value={proofText(f, d.level)} />}
+            {full && <Kv icon="camera" label="Proof" value={proofText(f, d.level, d.photos)} />}
             {full && d.costUsd && <Kv icon="clock" label="What it took" value={`≈ $${fmt(d.costUsd.totalUsd, 0)}`} />}
             <Kv icon="seal" label="Impact Value, our index" value={fmt(d.iv.impactValue)} />
             {full && (

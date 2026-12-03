@@ -33,6 +33,8 @@ import {
   checkForm,
   exampleForm,
   expectedLevel,
+  NO_KEPT_PHOTOS,
+  type KeptPhotos,
   problemsOfStep,
   registryOf,
   toSubmitBody,
@@ -68,7 +70,7 @@ export default function Tokenize() {
   const [phase, setPhase] = useState<"loading" | "start" | "form" | "edit-error">("loading");
   // "Edit and send again" (/tokenize?edit=<id>): a rejected impact, filled from the server, sent back to the same row.
   // Nothing is saved on the device in this mode; the impact itself is the draft.
-  const [edit, setEdit] = useState<{ id: string; photos: number; network: string | null } | null>(null);
+  const [edit, setEdit] = useState<{ id: string; photos: KeptPhotos; network: string | null } | null>(null);
   const [editError, setEditError] = useState<{ text: string; signIn: boolean } | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [canSave, setCanSave] = useState(true);
@@ -84,7 +86,7 @@ export default function Tokenize() {
       }
       fetch(`/api/submissions/${editId}/edit`, { cache: "no-store" })
         .then(async (r) => {
-          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: number; network?: string | null; error?: string };
+          const b = (await r.json().catch(() => ({}))) as { form?: unknown; photos?: Partial<KeptPhotos>; network?: string | null; error?: string };
           const form = r.ok ? sanitizeForm(b.form) : null;
           if (!form) {
             setEditError({ text: r.status === 401 ? "Sign in with your payout wallet to edit this impact." : (b.error ?? "This impact cannot be edited now."), signIn: r.status === 401 });
@@ -92,7 +94,11 @@ export default function Tokenize() {
             return;
           }
           draftId.current = editId;
-          setEdit({ id: editId, photos: typeof b.photos === "number" ? b.photos : 0, network: typeof b.network === "string" ? b.network : null });
+          setEdit({
+            id: editId,
+            photos: { count: typeof b.photos?.count === "number" ? b.photos.count : 0, datedAndPlaced: b.photos?.datedAndPlaced === true },
+            network: typeof b.network === "string" ? b.network : null,
+          });
           setF(form);
           setReader("ai");
           setPhase("form");
@@ -189,15 +195,17 @@ export default function Tokenize() {
       registry: f.registry && f.registry !== "none" ? registryOf(f) : undefined,
     });
     const cost = buildCost(f);
-    const level = expectedLevel(f, closed);
+    const kept = edit?.photos ?? NO_KEPT_PHOTOS;
+    const level = expectedLevel(f, closed, kept);
     return {
       scored,
       iv,
       costUsd: cost ? costToUsd(cost) : null,
       price: level > 0 ? computePriceV02(iv.impactValue, level >= 2 ? "P2" : "P1", cost) : null,
       level,
+      photos: f.photos.length + kept.count,
     };
-  }, [f, closed]);
+  }, [f, closed, edit]);
 
   const problems = useMemo(() => checkForm(f), [f]);
   const here = problemsOfStep(problems, step);
@@ -388,7 +396,7 @@ export default function Tokenize() {
               />
             )}
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
-            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} keptPhotos={edit?.photos} />}
+            {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} keptPhotos={edit?.photos.count} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
             {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={edit?.network ?? NETWORK.chain.name} networkFixed={!!edit?.network} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} />}
           </div>
@@ -449,7 +457,7 @@ export default function Tokenize() {
             <span>
               <b>
                 {actionsCount} {actionsCount === 1 ? "action" : "actions"}
-                {f.photos.length > 0 ? `, ${f.photos.length} ${f.photos.length === 1 ? "photo" : "photos"}` : ""}
+                {d.photos > 0 ? `, ${d.photos} ${d.photos === 1 ? "photo" : "photos"}` : ""}
                 {f.links.length > 0 ? `, ${f.links.length} ${f.links.length === 1 ? "link" : "links"}` : ""}
               </b>
               <span className="tk-label">IV {fmt(d.iv.impactValue)}</span>
