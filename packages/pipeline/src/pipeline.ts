@@ -50,6 +50,9 @@ export interface SubmissionInput {
   // reading is stored next to them so a validator sees every edit.
   declaredActions?: unknown;
   cost?: CostDeclaration | null; // what the work took (validated by parseCost); drives the price
+  // The creator's proof of sending, checked by the caller: the signing payout wallet, the exact report text, the
+  // message naming its hash, and the signature.
+  signed?: { wallet: string; report: string; message: string; signature: string };
 }
 
 export interface SubmissionLocation {
@@ -375,6 +378,10 @@ export async function processSubmission(db: DB, input: SubmissionInput, opts: Pr
         mediaUris: input.mediaUris ?? [],
         chainId: input.chainId ?? null,
         methodologyVersion: "v0.1",
+        submittedBy: input.signed?.wallet ?? null,
+        submitReport: input.signed?.report ?? null,
+        submitMessage: input.signed?.message ?? null,
+        submitSignature: input.signed?.signature ?? null,
       })
       .returning();
     return { submission, iv };
@@ -421,6 +428,10 @@ export async function processSubmission(db: DB, input: SubmissionInput, opts: Pr
       proofLinks: input.proofLinks ?? [],
       registryDeclaration: input.registry ?? null,
       proofLevel: null, // set by a validator only
+      submittedBy: input.signed?.wallet ?? null,
+        submitReport: input.signed?.report ?? null,
+      submitMessage: input.signed?.message ?? null,
+      submitSignature: input.signed?.signature ?? null,
     })
     .returning();
 

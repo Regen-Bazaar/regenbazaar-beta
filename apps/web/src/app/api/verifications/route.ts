@@ -81,6 +81,7 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     domainScores,
     proofLevel,
     iris: ((s.frameworkTags as { iris?: string[] } | null)?.iris ?? []),
+    creatorSignature: s.submittedBy && s.submitMessage && s.submitSignature ? { wallet: s.submittedBy, message: s.submitMessage, signature: s.submitSignature } : null,
   });
 
   const metadataURI = await pinJson(meta); // ipfs://<cid>

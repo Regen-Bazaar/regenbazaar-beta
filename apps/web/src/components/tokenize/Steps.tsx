@@ -25,6 +25,21 @@ import { isGalleryLink, type LinkState } from "../../lib/tokenize/links";
 import { Photos } from "./Photos";
 import type { PhotoRef } from "../../lib/media-limits";
 import { DOMAIN_ICON, DecimalInput, Field, Hint, actionIcon, countryName, invalid } from "./parts";
+import { useConnectWallet } from "../useConnectWallet";
+
+function ConnectWalletLink() {
+  const { connectAny, isPending } = useConnectWallet();
+  const [none, setNone] = useState(false);
+  return (
+    <>
+      <button type="button" className="textlink self-start" disabled={isPending} onClick={() => setNone(!connectAny())}>
+        <Icon name="wallet" />
+        {isPending ? "Connecting…" : "Connect wallet"}
+      </button>
+      {none && <span className="text-label text-subtle">No wallet found. Install a browser wallet or use a phone wallet.</span>}
+    </>
+  );
+}
 
 export interface StepProps {
   f: TokenizeForm;
@@ -84,25 +99,20 @@ export function StepWhat({ f, set, err, saleSymbol, connected }: StepProps & { s
           label={`Payout wallet, receives ${saleSymbol}`}
           icon="wallet"
           error={err("payoutWallet")}
-          hint="Every sale pays this wallet directly, in the same transaction. Use a regular wallet, not a multisig."
+          hint="Every sale pays this wallet directly, in the same transaction. It is the wallet you connect: you sign the report with it before sending, so nobody can send a report paid to a wallet they do not hold. Use a regular wallet, not a multisig."
         >
           <input
             id="wallet"
-            value={f.payoutWallet}
-            onChange={(e) => set({ payoutWallet: e.target.value.trim() })}
-            placeholder="0x…"
+            value={connected ?? ""}
+            readOnly
+            placeholder="Connect your wallet"
             autoComplete="off"
             spellCheck={false}
             className="field"
             {...invalid("wallet", err("payoutWallet"))}
           />
         </Field>
-        {connected && f.payoutWallet !== connected && (
-          <button type="button" className="textlink self-start" onClick={() => set({ payoutWallet: connected })}>
-            <Icon name="wallet" />
-            Use my connected wallet
-          </button>
-        )}
+        {!connected && <ConnectWalletLink />}
       </fieldset>
     </>
   );

@@ -66,6 +66,10 @@ CREATE TABLE IF NOT EXISTS "impact_submissions" (
   "proof_level" varchar(2),
   "domain_scores" jsonb,
   "registry_declaration" jsonb,
+  "submitted_by" varchar(42),
+  "submit_report" text,
+  "submit_message" text,
+  "submit_signature" varchar(132),
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL
 );

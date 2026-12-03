@@ -245,10 +245,17 @@ export function ReviewStep({
         <Icon name="globe" />
         <span>Listed on {networkName} only. One impact is never listed on two networks. To choose another network, use the network button at the top before sending.</span>
       </p>
+      <p className="hint">
+        <Icon name="sign" />
+        <span>
+          To send, you sign the report with your payout wallet: a short message, no fee, nothing goes on-chain. Check that it names{" "}
+          <b>{typeof window === "undefined" ? "this site" : window.location.host}</b>. The signature proves the report comes from the wallet that gets paid.
+        </span>
+      </p>
       {sending && (
         <p className="tk-wait" role="status">
           <Icon name="spin" />
-          Sending to the validators. Keep this page open for a few seconds.
+          Confirm in your wallet, then we send to the validators. Keep this page open for a few seconds.
         </p>
       )}
     </>

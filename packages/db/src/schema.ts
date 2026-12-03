@@ -156,6 +156,13 @@ export const impactSubmissions = pgTable(
     proofLevel: varchar("proof_level", { length: 2 }), // P0..P4, set by a validator only
     domainScores: jsonb("domain_scores"), // DomainScoreV02[]
     registryDeclaration: jsonb("registry_declaration"), // { standard, serial? }
+    // The creator's proof of sending (null = sent before signing was required): the payout wallet that signed,
+    // the exact report text sent (never public: it holds the exact place), the Sign-In with Ethereum message naming
+    // that text's hash, and the signature.
+    submittedBy: varchar("submitted_by", { length: 42 }),
+    submitReport: text("submit_report"),
+    submitMessage: text("submit_message"),
+    submitSignature: varchar("submit_signature", { length: 132 }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
