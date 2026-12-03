@@ -15,20 +15,31 @@ const walletConnect = [
   "https://api.web3modal.org",
 ].join(" ");
 
+// Email and social sign-in (Privy), only when its app id is set: its auth iframe and API, its RPC for the
+// embedded wallet, and the Cloudflare check it shows on sign-in (Privy's documented CSP).
+const privy = process.env.NEXT_PUBLIC_PRIVY_APP_ID
+  ? {
+      script: "https://challenges.cloudflare.com",
+      connect: "https://auth.privy.io https://*.rpc.privy.systems https://explorer-api.walletconnect.com",
+      frame: "https://auth.privy.io https://challenges.cloudflare.com",
+    }
+  : { script: "", connect: "", frame: "" };
+
 // Permissive enough not to break Next/RSC, strict enough to add real defense.
 // img-src allows https: so externally-hosted impact evidence images render.
 const csp = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+  `script-src 'self' 'unsafe-inline' 'unsafe-eval' ${privy.script}`.trim(),
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data: https://fonts.reown.com",
   // tiles.openfreemap.org: map style, tiles, fonts and icons of the place map (no key, no account).
-  `connect-src 'self' ${rpcOrigins.join(" ")} ${walletConnect} https://tiles.openfreemap.org`,
+  `connect-src 'self' ${rpcOrigins.join(" ")} ${walletConnect} https://tiles.openfreemap.org ${privy.connect}`.trim(),
   // The map draws in a worker served by this site (public/vendor).
   "worker-src 'self'",
   // WalletConnect domain verification runs in an iframe
-  "frame-src https://verify.walletconnect.org https://verify.walletconnect.com",
+  `frame-src https://verify.walletconnect.org https://verify.walletconnect.com ${privy.frame}`.trim(),
+  `child-src https://verify.walletconnect.org https://verify.walletconnect.com ${privy.frame}`.trim(),
   "frame-ancestors 'self'",
   "base-uri 'self'",
   "form-action 'self'",
