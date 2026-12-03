@@ -7,6 +7,7 @@ import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "../../../lib/
 import { MAX_PARTNER_FEE_BPS, bpsToPercent } from "../../../lib/partner-share";
 import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, useValidatorMe } from "../../../components/ValidatorBar";
+import { useWalletSign } from "../../../components/useWalletSign";
 import { SplitBar } from "../../../components/impact/parts";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon } from "../../../components/ui/Icon";
@@ -52,6 +53,7 @@ function hasSold(l: PartnerListing): boolean | null {
 export default function Partners() {
   const [token, setToken] = useState("");
   const me = useValidatorMe();
+  const { signAction } = useWalletSign(me.user?.wallet);
   const [denied, setDenied] = useState(false);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -248,10 +250,20 @@ export default function Partners() {
           onSubmit={async (e) => {
             e.preventDefault();
             if (!formOk) return;
-            const ok = await call("new", "/api/partners", {
-              method: "POST",
-              body: JSON.stringify({ name: name.trim(), payoutAddress: address.trim(), feeBps: bps }),
-            });
+            // The payout wallet and share never change after this: the admin's wallet signs them.
+            const fields = { name: name.trim(), payoutAddress: address.trim(), feeBps: bps };
+            let signed: Awaited<ReturnType<typeof signAction>> | undefined;
+            if (me.mode === "personal") {
+              try {
+                setBusy("new");
+                signed = await signAction({ action: "partner_create", ...fields });
+              } catch (err) {
+                setBusy("");
+                setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+                return;
+              }
+            }
+            const ok = await call("new", "/api/partners", { method: "POST", body: JSON.stringify({ ...fields, signed }) });
             if (ok) {
               setName("");
               setAddress("");

@@ -4,6 +4,7 @@ import { desc, eq, isNotNull } from "drizzle-orm";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
+import { checkTeamAction } from "../../../lib/action-signature";
 import { partnerShareError } from "../../../lib/partner-share";
 import { soldEditions, soldOf } from "../../../lib/editions-sold";
 
@@ -67,6 +68,9 @@ export async function POST(req: Request) {
   const feeBps = typeof body.feeBps === "number" ? body.feeBps : NaN;
   const bad = partnerShareError({ name, payoutAddress, feeBps });
   if (bad) return NextResponse.json({ error: bad }, { status: 422 });
+  // The payout address and share are fixed for the partner's lifetime: the admin's wallet signs them.
+  const signed = await checkTeamAction(a.actor, body.signed, { action: "partner_create", name, payoutAddress, feeBps });
+  if (!signed.ok) return signed.response;
 
   const db = await getDb();
   const [created] = await db.insert(partners).values({ name, payoutAddress, feeBps }).returning();
@@ -75,6 +79,7 @@ export async function POST(req: Request) {
     objectType: "partner",
     objectId: created.id,
     after: { name, payoutAddress, feeBps },
+    signed: signed.signed,
   });
   return NextResponse.json({ ...created, listings: [] }, { status: 201 });
 }

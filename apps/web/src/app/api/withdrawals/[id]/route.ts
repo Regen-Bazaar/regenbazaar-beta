@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "../../../../lib/db";
 import { requireActor } from "../../../../lib/validator-auth";
 import { decideRequest } from "../../../../lib/withdrawals";
+import { checkTeamAction } from "../../../../lib/action-signature";
 import { isStepDone, sendRevoke, sendWithdraw, waitForTx } from "../../../../lib/onchain";
 
 export const runtime = "nodejs";
@@ -19,6 +20,13 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
-  const r = await decideRequest(await getDb(), a.actor, id, { decision: body.decision, note: body.note }, { sendWithdraw, sendRevoke, waitForTx, isDone: isStepDone });
+  // Approving takes the token off sale and revokes its attestation: the admin's wallet signs it. Rejecting changes nothing.
+  let signed = null;
+  if (body.decision === "approve") {
+    const check = await checkTeamAction(a.actor, body.signed, { action: "withdraw_approve", requestId: id.toLowerCase() });
+    if (!check.ok) return check.response;
+    signed = check.signed;
+  }
+  const r = await decideRequest(await getDb(), a.actor, id, { decision: body.decision, note: body.note, signed }, { sendWithdraw, sendRevoke, waitForTx, isDone: isStepDone });
   return NextResponse.json(r.body, { status: r.status });
 }

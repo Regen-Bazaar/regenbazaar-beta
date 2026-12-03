@@ -18,6 +18,7 @@ const DAY = 24 * 3600 * 1000;
 
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signTeamAction } = await import("./sign-approval");
 const { getNetwork } = await import("../src/lib/networks");
 const { editionLimit, editionLimitError, limitFactsFor, EDITION_LIMIT } = await import("../src/lib/edition-limit");
 const { attestationValidator, contractGenerationOf } = await import("../src/lib/revision4");
@@ -286,9 +287,14 @@ test("withdraw routes: no session is refused; a reviewer cannot approve; everyth
   const filed = await withdrawalsRoute.POST(req("/api/withdrawals", { method: "POST", cookie: vc, body: { listingId: l.id, reason: "a false claim here" } }));
   assert.equal(filed.status, 409, "switched off on primarySaleVersion 2");
   const [r] = await db.insert(schema.withdrawalRequests).values({ listingId: l.id, reason: "a false claim here" }).returning();
-  const decide = (cookie: string) => withdrawalRoute.POST(req(`/api/withdrawals/${r.id}`, { method: "POST", cookie, body: { decision: "approve" } }), params(r.id));
+  const decide = (cookie: string, signed?: unknown) => withdrawalRoute.POST(req(`/api/withdrawals/${r.id}`, { method: "POST", cookie, body: { decision: "approve", signed } }), params(r.id));
   assert.equal((await decide(vc)).status, 403, "a reviewer cannot approve");
-  assert.equal((await decide(await signIn(a.account))).status, 409, "admin approve is off on today's contracts");
+  const ac = await signIn(a.account);
+  assert.equal((await decide(ac)).status, 401, "an approval needs the admin's wallet signature");
+  const other = privateKeyToAccount(generatePrivateKey());
+  assert.equal((await decide(ac, await signTeamAction(other, { action: "withdraw_approve", requestId: r.id }))).status, 401, "another wallet's signature");
+  assert.equal((await decide(ac, await signTeamAction(a.account, { action: "withdraw_approve", requestId: "00000000-0000-4000-8000-000000000000" }))).status, 401, "a signature for another request");
+  assert.equal((await decide(ac, await signTeamAction(a.account, { action: "withdraw_approve", requestId: r.id }))).status, 409, "admin approve is off on today's contracts");
   const [still] = await db.select().from(schema.withdrawalRequests).where(eq(schema.withdrawalRequests.id, r.id));
   assert.equal(still.status, "open");
   const [listing] = await db.select().from(schema.listings).where(eq(schema.listings.id, l.id));
@@ -344,7 +350,8 @@ test("withdraw: admin approval withdraws on-chain, revokes, closes the listing a
   await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4);
   const [r] = await db.select().from(schema.withdrawalRequests);
   const chain = fakeChain();
-  const res = await decideRequest(db, a.actor, r.id, { decision: "approve", note: "confirmed with the creator" }, chain.ops, resolveV4);
+  const signed = { wallet: a.actor.wallet, text: "t", message: "m", signature: "0x1" };
+  const res = await decideRequest(db, a.actor, r.id, { decision: "approve", note: "confirmed with the creator", signed }, chain.ops, resolveV4);
   assert.equal(res.status, 200);
   assert.deepEqual(chain.calls, { withdraw: 1, revoke: 1 });
   const [after] = await db.select().from(schema.withdrawalRequests);
@@ -358,6 +365,7 @@ test("withdraw: admin approval withdraws on-chain, revokes, closes the listing a
   const lines = await logLines("withdraw_approve");
   assert.equal(lines.length, 1);
   assert.equal(lines[0].result, "done");
+  assert.deepEqual(lines[0].signed, signed, "the admin's signature is kept on the log line");
   assert.equal((await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4)).status, 409, "already withdrawn");
 });
 

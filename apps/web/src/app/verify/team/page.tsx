@@ -6,6 +6,8 @@ import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, sharedHeaders, useValidatorMe } from "../../../components/ValidatorBar";
 import { Icon } from "../../../components/ui/Icon";
 import { Sheet } from "../../../components/ui/Sheet";
+import { useWalletSign } from "../../../components/useWalletSign";
+import type { TeamAction } from "../../../lib/validator-constants";
 import { EmptyCard, SkeletonRows, dateTime, shortWallet } from "../../../components/verify/parts";
 
 type Member = { id: string; wallet: string; name: string | null; role: "validator" | "admin"; active: boolean; removedAt: string | null; createdAt: string };
@@ -15,6 +17,7 @@ const roleLabel = (r: string) => (r === "admin" ? "Admin" : "Validator");
 
 export default function Team() {
   const me = useValidatorMe();
+  const { signAction } = useWalletSign(me.user?.wallet);
   const [rows, setRows] = useState<Member[] | null>(null);
   const [last, setLast] = useState<LastAction>({});
   const [status, setStatus] = useState<number | null>(null);
@@ -50,16 +53,18 @@ export default function Team() {
     void load();
   }, [load]);
 
-  async function call(key: string, url: string, method: string, body: unknown): Promise<boolean> {
+  // Adding a member, changing a role and removing a member are signed by the admin's wallet (personal sign-in).
+  async function call(key: string, url: string, method: string, body: Record<string, unknown>, action?: TeamAction): Promise<boolean> {
     setBusy(key);
     setError("");
     let ok = false;
     try {
+      if (action && me.mode === "personal") body = { ...body, signed: await signAction(action) };
       const res = await fetch(url, { method, headers: { "content-type": "application/json", ...sharedHeaders() }, body: JSON.stringify(body) });
       ok = res.ok;
       if (!res.ok) setError(((await res.json().catch(() => ({}))) as { error?: string }).error ?? "failed");
-    } catch {
-      setError("Request failed. Check the connection and try again.");
+    } catch (e) {
+      setError(e instanceof Error && e.message && !(e instanceof TypeError) ? e.message : "Request failed. Check the connection and try again.");
     } finally {
       setBusy("");
     }
@@ -161,7 +166,7 @@ export default function Team() {
               e.preventDefault();
               if (name.trim().length < 2) return setError("Write a name of 2 to 80 characters.");
               if (!isAddress(wallet.trim())) return setError("Enter a full 0x wallet address.");
-              void call("add", "/api/validators", "POST", { wallet: wallet.trim(), name: name.trim(), role }).then((ok) => ok && (setWallet(""), setName("")));
+              void call("add", "/api/validators", "POST", { wallet: wallet.trim(), name: name.trim(), role }, { action: "validator_add", wallet: wallet.trim(), name: name.trim(), role }).then((ok) => ok && (setWallet(""), setName("")));
             }}
           >
             <label>
@@ -216,7 +221,7 @@ export default function Team() {
                       className="btn btn-danger"
                       disabled={!!busy}
                       onClick={async () => {
-                        if (await call(`x${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { remove: true })) setEdit(null);
+                        if (await call(`x${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { remove: true }, { action: "validator_remove", userId: edit.id, wallet: edit.wallet })) setEdit(null);
                       }}
                     >
                       <Icon name="trash" />
@@ -232,7 +237,7 @@ export default function Team() {
                     className="btn btn-primary"
                     disabled={!!busy || editRole === edit.role}
                     onClick={async () => {
-                      if (await call(`r${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { role: editRole })) setEdit(null);
+                      if (await call(`r${edit.id}`, `/api/validators/${edit.id}`, "PATCH", { role: editRole }, { action: "role_change", userId: edit.id, wallet: edit.wallet, role: editRole })) setEdit(null);
                     }}
                   >
                     Save

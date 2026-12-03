@@ -19,6 +19,8 @@ const HOST = "app.regenbazaar.com";
 
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signTeamAction } = await import("./sign-approval");
+type TeamAction = import("../src/lib/validator-constants").TeamAction;
 const { signApproval } = await import("./sign-approval");
 const { createFirstAdmin } = await import("@rb/db/first-admin");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
@@ -90,8 +92,36 @@ async function signInWith(account: ReturnType<typeof privateKeyToAccount>, messa
 async function signIn(u: { account: ReturnType<typeof privateKeyToAccount> }) {
   const res = await signInWith(u.account, await messageFor(u.account));
   assert.equal(res.status, 200);
+  accountOf.set(cookieOf(res), u.account);
   return cookieOf(res);
 }
+
+// Team actions an admin signs with their wallet (the team and partner pages do this): the helpers sign with the
+// account behind the cookie, so each test still checks what it did before. No cookie, no signature.
+const accountOf = new Map<string, ReturnType<typeof privateKeyToAccount>>();
+type Opts = { method?: string; cookie?: string; body?: Record<string, unknown>; origin?: string | null; headers?: Record<string, string> };
+async function withSignature(o: Opts, action: TeamAction | null): Promise<Opts> {
+  const account = o.cookie ? accountOf.get(o.cookie) : undefined;
+  if (!account || !action || !o.body) return o;
+  return { ...o, body: { ...o.body, signed: await signTeamAction(account, action) } };
+}
+const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+const addMember = async (o: Opts) =>
+  validatorsRoute.POST(req("/api/validators", await withSignature(o, { action: "validator_add", wallet: str(o.body?.wallet), name: str(o.body?.name), role: str(o.body?.role) })));
+const addPartner = async (o: Opts) =>
+  partnersRoute.POST(req("/api/partners", await withSignature(o, { action: "partner_create", name: str(o.body?.name), payoutAddress: str(o.body?.payoutAddress), feeBps: Number(o.body?.feeBps) })));
+async function patchMember(id: string, o: Opts) {
+  const [t] = await db.select().from(schema.users).where(eq(schema.users.id, id)).limit(1);
+  const action: TeamAction | null = !t
+    ? null
+    : o.body?.remove === true
+      ? { action: "validator_remove", userId: id, wallet: t.walletAddress }
+      : typeof o.body?.role === "string"
+        ? { action: "role_change", userId: id, wallet: t.walletAddress, role: o.body.role }
+        : null;
+  return validatorRoute.PATCH(req(`/api/validators/${id}`, await withSignature(o, action)), params(id));
+}
+
 const logLines = async (action?: string) => {
   const rows = await db.select().from(schema.actionLog);
   return action ? rows.filter((r) => r.action === action) : rows;
@@ -190,11 +220,11 @@ test("sign-in: wallet addresses are compared in lower case; the same wallet cann
   const adminCookie = await signIn(admin);
   const w = privateKeyToAccount(generatePrivateKey());
   const upper = `0x${w.address.slice(2).toUpperCase()}`;
-  const add = await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: adminCookie, body: { wallet: upper, name: "Upper", role: "validator" } }));
+  const add = await addMember({ method: "POST", cookie: adminCookie, body: { wallet: upper, name: "Upper", role: "validator" } });
   assert.equal(add.status, 201);
   const [row] = await db.select().from(schema.users).where(eq(schema.users.walletAddress, w.address.toLowerCase()));
   assert.equal(row.walletAddress, w.address.toLowerCase());
-  const again = await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: adminCookie, body: { wallet: w.address, name: "Mixed", role: "validator" } }));
+  const again = await addMember({ method: "POST", cookie: adminCookie, body: { wallet: w.address, name: "Mixed", role: "validator" } });
   assert.equal(again.status, 409);
   assert.equal((await signInWith(w, await messageFor(w))).status, 200); // checksum-case wallet signs in
 });
@@ -226,12 +256,12 @@ test("no session: every guarded entry point refuses; the old x-admin-token heade
       ["POST proof", await proofRoute.POST(req(`/api/submissions/${subId}/proof`, { method: "POST", headers, body: {} }), params(subId))],
       ["POST verifications", await verificationsRoute.POST(req("/api/verifications", { method: "POST", headers, body: { submissionId: subId, decision: "reject", note: "does not match the evidence" } }))],
       ["GET partners", await partnersRoute.GET(req("/api/partners", { headers }))],
-      ["POST partners", await partnersRoute.POST(req("/api/partners", { method: "POST", headers, body: { name: "P", payoutAddress: "0x" + "1".repeat(40), feeBps: 100 } }))],
+      ["POST partners", await addPartner({ method: "POST", headers, body: { name: "P", payoutAddress: "0x" + "1".repeat(40), feeBps: 100 } })],
       ["PATCH partner", await partnerRoute.PATCH(req(`/api/partners/${ZERO_UUID}`, { method: "PATCH", headers, body: { active: false } }), params(ZERO_UUID))],
       ["DELETE listing partner", await listingPartnerRoute.DELETE(req(`/api/listings/${ZERO_UUID}/partner`, { method: "DELETE", headers }), params(ZERO_UUID))],
       ["GET validators", await validatorsRoute.GET(req("/api/validators", { headers }))],
-      ["POST validators", await validatorsRoute.POST(req("/api/validators", { method: "POST", headers, body: { wallet: "0x" + "2".repeat(40), name: "Eve", role: "admin" } }))],
-      ["PATCH validator", await validatorRoute.PATCH(req(`/api/validators/${ZERO_UUID}`, { method: "PATCH", headers, body: { remove: true } }), params(ZERO_UUID))],
+      ["POST validators", await addMember({ method: "POST", headers, body: { wallet: "0x" + "2".repeat(40), name: "Eve", role: "admin" } })],
+      ["PATCH validator", await patchMember(ZERO_UUID, { method: "PATCH", headers, body: { remove: true } })],
       ["GET action-log", await logRoute.GET(req("/api/action-log", { headers }))],
     ];
     for (const [name, res] of calls) {
@@ -268,8 +298,8 @@ test("roles: a reviewer cannot do admin actions; an admin can", async () => {
   const ac = await signIn(adm);
   const partnerBody = { name: "Partner", payoutAddress: "0x" + "1".repeat(40), feeBps: 500 };
 
-  assert.equal((await partnersRoute.POST(req("/api/partners", { method: "POST", cookie: rc, body: partnerBody }))).status, 403);
-  const created = await partnersRoute.POST(req("/api/partners", { method: "POST", cookie: ac, body: partnerBody }));
+  assert.equal((await addPartner({ method: "POST", cookie: rc, body: partnerBody })).status, 403);
+  const created = await addPartner({ method: "POST", cookie: ac, body: partnerBody });
   assert.equal(created.status, 201);
   const pid = ((await created.json()) as { id: string }).id;
 
@@ -282,10 +312,10 @@ test("roles: a reviewer cannot do admin actions; an admin can", async () => {
 
   const newWallet = privateKeyToAccount(generatePrivateKey()).address;
   const add = { wallet: newWallet, name: "Newcomer", role: "validator" };
-  assert.equal((await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: rc, body: add }))).status, 403);
+  assert.equal((await addMember({ method: "POST", cookie: rc, body: add })).status, 403);
   assert.equal((await validatorsRoute.GET(req("/api/validators", { cookie: rc }))).status, 403);
-  assert.equal((await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: ac, body: add }))).status, 201);
-  assert.equal((await validatorRoute.PATCH(req(`/api/validators/${adm.id}`, { method: "PATCH", cookie: rc, body: { role: "validator" } }), params(adm.id))).status, 403);
+  assert.equal((await addMember({ method: "POST", cookie: ac, body: add })).status, 201);
+  assert.equal((await patchMember(adm.id, { method: "PATCH", cookie: rc, body: { role: "validator" } })).status, 403);
 
   // a reviewer can read the partner list, run a review, and read only their own log lines
   assert.equal((await partnersRoute.GET(req("/api/partners", { cookie: rc }))).status, 200);
@@ -323,7 +353,7 @@ test("removed validator: next request to every guarded entry point is refused, a
   const before = await partnersRoute.GET(req("/api/partners", { cookie: vc }));
   assert.equal(before.status, 200);
 
-  const rm = await validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { remove: true } }), params(v.id));
+  const rm = await patchMember(v.id, { method: "PATCH", cookie: ac, body: { remove: true } });
   assert.equal(rm.status, 200);
 
   const after: [string, Response][] = [
@@ -348,8 +378,8 @@ test("removed validator can be added again and then signs in", async () => {
   const adm = await addUser("admin");
   const v = await addUser("validator");
   const ac = await signIn(adm);
-  await validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { remove: true } }), params(v.id));
-  const re = await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: ac, body: { wallet: v.account.address, name: "Back", role: "validator" } }));
+  await patchMember(v.id, { method: "PATCH", cookie: ac, body: { remove: true } });
+  const re = await addMember({ method: "POST", cookie: ac, body: { wallet: v.account.address, name: "Back", role: "validator" } });
   assert.equal(re.status, 201);
   assert.equal((await signInWith(v.account, await messageFor(v.account))).status, 200);
 });
@@ -359,7 +389,7 @@ test("ending someone's sessions refuses their cookie but not their next sign-in"
   const v = await addUser("validator");
   const ac = await signIn(adm);
   const vc = await signIn(v);
-  await validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { endSessions: true } }), params(v.id));
+  await patchMember(v.id, { method: "PATCH", cookie: ac, body: { endSessions: true } });
   assert.equal((await partnersRoute.GET(req("/api/partners", { cookie: vc }))).status, 401);
   assert.equal((await signInWith(v.account, await messageFor(v.account))).status, 200);
 });
@@ -376,7 +406,7 @@ test("an expired session is refused", async () => {
 test("last admin: cannot be removed or demoted; can be once a second admin exists", async () => {
   const a1 = await addUser("admin", "One");
   const c1 = await signIn(a1);
-  const patch = (id: string, body: unknown) => validatorRoute.PATCH(req(`/api/validators/${id}`, { method: "PATCH", cookie: c1, body }), params(id));
+  const patch = (id: string, body: Record<string, unknown>) => patchMember(id, { method: "PATCH", cookie: c1, body });
   assert.equal((await patch(a1.id, { remove: true })).status, 409);
   assert.equal((await patch(a1.id, { role: "validator" })).status, 409);
   const [still] = await db.select().from(schema.users).where(eq(schema.users.id, a1.id));
@@ -387,7 +417,7 @@ test("last admin: cannot be removed or demoted; can be once a second admin exist
   assert.equal((await patch(a1.id, { role: "validator" })).status, 200);
   // a1 is now a reviewer, so a2 is the last admin and cannot remove themselves
   const c2 = await signIn(a2);
-  assert.equal((await validatorRoute.PATCH(req(`/api/validators/${a2.id}`, { method: "PATCH", cookie: c2, body: { remove: true } }), params(a2.id))).status, 409);
+  assert.equal((await patchMember(a2.id, { method: "PATCH", cookie: c2, body: { remove: true } })).status, 409);
 });
 
 // ---- first admin --------------------------------------------------------------------------------------------
@@ -395,10 +425,10 @@ test("last admin: cannot be removed or demoted; can be once a second admin exist
 test("first admin: no route creates one without an admin session; the server command does, once, and logs it", async () => {
   const w = privateKeyToAccount(generatePrivateKey()).address;
   const body = { wallet: w, name: "Mallory", role: "admin" };
-  assert.equal((await validatorsRoute.POST(req("/api/validators", { method: "POST", body }))).status, 401);
+  assert.equal((await addMember({ method: "POST", body })).status, 401);
   const rev = await addUser("validator");
-  assert.equal((await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: await signIn(rev), body }))).status, 403);
-  assert.equal((await validatorsRoute.POST(req("/api/validators", { method: "POST", headers: { "x-admin-token": process.env.ADMIN_TOKEN! }, body }))).status, 401);
+  assert.equal((await addMember({ method: "POST", cookie: await signIn(rev), body })).status, 403);
+  assert.equal((await addMember({ method: "POST", headers: { "x-admin-token": process.env.ADMIN_TOKEN! }, body })).status, 401);
   assert.equal((await db.select().from(schema.users).where(eq(schema.users.walletAddress, w.toLowerCase()))).length, 0);
 
   await db.execute(sql`delete from validator_sessions`);
@@ -427,13 +457,13 @@ test("action log: approve, proof level, partner actions each write exactly one l
   const [decision] = await db.select().from(schema.verifications).where(eq(schema.verifications.submissionId, subId));
   assert.equal(decision.validatorId, adm.id); // the decision row now names the validator
 
-  const created = await partnersRoute.POST(req("/api/partners", { method: "POST", cookie: ac, body: { name: "DeCleanup", payoutAddress: "0x" + "1".repeat(40), feeBps: 500 } }));
+  const created = await addPartner({ method: "POST", cookie: ac, body: { name: "DeCleanup", payoutAddress: "0x" + "1".repeat(40), feeBps: 500 } });
   const pid = ((await created.json()) as { id: string }).id;
   await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: ac, body: { active: false } }), params(pid));
   await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: ac, body: { active: true } }), params(pid));
   const listing = await insertListing(pid);
   await listingPartnerRoute.DELETE(req(`/api/listings/${listing}/partner`, { method: "DELETE", cookie: ac }), params(listing));
-  await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: ac, body: { wallet: privateKeyToAccount(generatePrivateKey()).address, name: "Zed", role: "validator" } }));
+  await addMember({ method: "POST", cookie: ac, body: { wallet: privateKeyToAccount(generatePrivateKey()).address, name: "Zed", role: "validator" } });
 
   const count = async (a: string) => (await logLines(a)).length;
   for (const a of ["partner_create", "partner_pause", "partner_resume", "partner_detach", "validator_add"]) assert.equal(await count(a), 1, a);
@@ -563,8 +593,8 @@ test("two admins removing each other at once leave one active admin", async () =
   const c1 = await signIn(a1);
   const c2 = await signIn(a2);
   const [r1, r2] = await Promise.all([
-    validatorRoute.PATCH(req(`/api/validators/${a2.id}`, { method: "PATCH", cookie: c1, body: { remove: true } }), params(a2.id)),
-    validatorRoute.PATCH(req(`/api/validators/${a1.id}`, { method: "PATCH", cookie: c2, body: { remove: true } }), params(a1.id)),
+    patchMember(a2.id, { method: "PATCH", cookie: c1, body: { remove: true } }),
+    patchMember(a1.id, { method: "PATCH", cookie: c2, body: { remove: true } }),
   ]);
   assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
   const active = (await db.select().from(schema.users)).filter((u) => u.active && u.role === "admin");
@@ -577,15 +607,15 @@ test("removal ends the sessions, and re-adding the wallet does not bring the old
   const v = await addUser("validator");
   const ac = await signIn(adm);
   const vc = await signIn(v);
-  await validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { remove: true } }), params(v.id));
-  await validatorsRoute.POST(req("/api/validators", { method: "POST", cookie: ac, body: { wallet: v.account.address, name: "Back", role: "validator" } }));
+  await patchMember(v.id, { method: "PATCH", cookie: ac, body: { remove: true } });
+  await addMember({ method: "POST", cookie: ac, body: { wallet: v.account.address, name: "Back", role: "validator" } });
   assert.equal((await partnersRoute.GET(req("/api/partners", { cookie: vc }))).status, 401);
 });
 
 test("detaching a partner twice writes one log line; the action log pages without skipping lines that share a time", async () => {
   const adm = await addUser("admin");
   const ac = await signIn(adm);
-  const pid = ((await (await partnersRoute.POST(req("/api/partners", { method: "POST", cookie: ac, body: { name: "P2", payoutAddress: "0x" + "1".repeat(40), feeBps: 100 } }))).json()) as { id: string }).id;
+  const pid = ((await (await addPartner({ method: "POST", cookie: ac, body: { name: "P2", payoutAddress: "0x" + "1".repeat(40), feeBps: 100 } })).json()) as { id: string }).id;
   const listing = await insertListing(pid);
   const del = () => listingPartnerRoute.DELETE(req(`/api/listings/${listing}/partner`, { method: "DELETE", cookie: ac }), params(listing));
   assert.equal((await del()).status, 200);
@@ -613,13 +643,13 @@ test("removal and session revocation are one transaction: if revocation fails, t
   await signIn(v);
   await db.execute(sql`alter table validator_sessions rename to validator_sessions_x`);
   try {
-    await assert.rejects(() => validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { remove: true } }), params(v.id)));
+    await assert.rejects(() => patchMember(v.id, { method: "PATCH", cookie: ac, body: { remove: true } }));
   } finally {
     await db.execute(sql`alter table validator_sessions_x rename to validator_sessions`);
   }
   const [row] = await db.select().from(schema.users).where(eq(schema.users.id, v.id));
   assert.equal(row.active, true);
-  assert.equal((await validatorRoute.PATCH(req(`/api/validators/${v.id}`, { method: "PATCH", cookie: ac, body: { remove: true } }), params(v.id))).status, 200);
+  assert.equal((await patchMember(v.id, { method: "PATCH", cookie: ac, body: { remove: true } })).status, 200);
 });
 
 test("two admins demoting each other at once leave one active admin", async () => {
@@ -628,8 +658,8 @@ test("two admins demoting each other at once leave one active admin", async () =
   const c1 = await signIn(a1);
   const c2 = await signIn(a2);
   const [r1, r2] = await Promise.all([
-    validatorRoute.PATCH(req(`/api/validators/${a2.id}`, { method: "PATCH", cookie: c1, body: { role: "validator" } }), params(a2.id)),
-    validatorRoute.PATCH(req(`/api/validators/${a1.id}`, { method: "PATCH", cookie: c2, body: { role: "validator" } }), params(a1.id)),
+    patchMember(a2.id, { method: "PATCH", cookie: c1, body: { role: "validator" } }),
+    patchMember(a1.id, { method: "PATCH", cookie: c2, body: { role: "validator" } }),
   ]);
   assert.deepEqual([r1.status, r2.status].sort(), [200, 409]);
   assert.equal((await db.select().from(schema.users)).filter((u) => u.active && u.role === "admin").length, 1);

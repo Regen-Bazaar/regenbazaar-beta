@@ -44,6 +44,8 @@ export type LogEntry = {
   error?: string | null; // set = the action failed
   // For lines without a signed-in actor (e.g. a refused sign-in): the wallet that tried.
   wallet?: string | null;
+  // The actor's wallet signature on this action (team actions that move money or power).
+  signed?: { wallet: string; text: string; message: string; signature: string } | null;
 };
 
 /** Writes exactly one line. A failing log write never undoes or hides the action itself: it is reported on stderr. */
@@ -61,6 +63,7 @@ export async function logAction(db: DB, actor: Actor | null, e: LogEntry): Promi
       note: e.note ? e.note.slice(0, 2000) : null,
       result: e.error ? "failed" : "done",
       error: e.error ? e.error.slice(0, 500) : null,
+      signed: e.signed ?? null,
     });
   } catch (err) {
     console.error("action_log write failed", e.action, err instanceof Error ? err.message : err);
