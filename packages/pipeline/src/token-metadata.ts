@@ -32,6 +32,9 @@ export interface TokenMetadataInput {
   // The creator's signature when sending the report: their payout wallet signed a message naming this site and the
   // hash of the report text. Anyone can check the wallet signed it; the report text itself stays private.
   creatorSignature?: { wallet: string; message: string; signature: string } | null;
+  // The validator's signature on the approval: their wallet signed a message naming this site and the hash of the
+  // decision text (impact, proof level, ESM, partner, the creator's signature). The decision text is public.
+  validatorSignature?: { wallet: string; decision: string; message: string; signature: string } | null;
 }
 
 export interface TokenAttribute {
@@ -63,6 +66,7 @@ export interface TokenMetadata {
     proofLevel?: ProofLevel;
     iris?: string[];
     creatorSignature?: { wallet: string; message: string; signature: string; scheme: "eip-4361 personal_sign" };
+    validatorSignature?: { wallet: string; decision: string; message: string; signature: string; scheme: "eip-4361 personal_sign" };
   };
 }
 
@@ -134,6 +138,7 @@ export function buildTokenMetadata(input: TokenMetadataInput): TokenMetadata {
         : {}),
       ...(input.easUID ? { easUID: input.easUID } : {}),
       ...(input.creatorSignature ? { creatorSignature: { ...input.creatorSignature, scheme: "eip-4361 personal_sign" as const } } : {}),
+      ...(input.validatorSignature ? { validatorSignature: { ...input.validatorSignature, scheme: "eip-4361 personal_sign" as const } } : {}),
       ...(v02
         ? {
             methodologyVersion: "v0.2",

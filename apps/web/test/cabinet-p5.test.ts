@@ -21,6 +21,7 @@ const HOST = "app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signApproval } = await import("./sign-approval");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
 const signInRoute = await import("../src/app/api/auth/sign-in/route");
 const verificationsRoute = await import("../src/app/api/verifications/route");
@@ -55,7 +56,7 @@ async function addUser(role: "validator" | "admin", name: string = role) {
   const message = createSiweMessage({ address: account.address, chainId: 421614, domain: HOST, nonce, uri: ORIGIN, version: "1", statement: "Sign in to Regen Bazaar as validator", issuedAt: now, expirationTime: new Date(now.getTime() + 300_000) });
   const res = await signInRoute.POST(req("/api/auth/sign-in", { method: "POST", body: { message, signature: await account.signMessage({ message }) } }));
   assert.equal(res.status, 200);
-  return { id: u.id, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
+  return { id: u.id, account, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
 }
 
 async function wipe() {
@@ -250,7 +251,7 @@ test("draft: an approval that failed to list keeps the draft for the next try", 
   await db.update(schema.reviewDrafts).set({ updatedAt: new Date(Date.now() - 60_000) });
   process.env.OPERATOR_PRIVATE_KEY = "0x" + "11".repeat(32); // on-chain path on; IPFS is unreachable, so listing fails
   try {
-    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: a.cookie, body: { submissionId: s.id, decision: "approve", proofLevel: "P1" } }));
+    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: a.cookie, body: { submissionId: s.id, decision: "approve", proofLevel: "P1", approval: await signApproval(a.account, s, { proofLevel: "P1" }) } }));
     assert.equal(res.status, 502);
   } finally {
     delete process.env.OPERATOR_PRIVATE_KEY;

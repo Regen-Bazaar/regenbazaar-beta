@@ -19,6 +19,7 @@ const HOST = "app.regenbazaar.com";
 
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signApproval } = await import("./sign-approval");
 const { createFirstAdmin } = await import("@rb/db/first-admin");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
 const signInRoute = await import("../src/app/api/auth/sign-in/route");
@@ -415,7 +416,7 @@ test("action log: approve, proof level, partner actions each write exactly one l
   const adm = await addUser("admin", "Adam");
   const ac = await signIn(adm);
   const subId = await pendingSubmission();
-  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: ac, body: { submissionId: subId, decision: "approve", note: "looks right" } }));
+  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: ac, body: { submissionId: subId, decision: "approve", note: "looks right", approval: await signApproval(adm.account, { id: subId }) } }));
   assert.equal(res.status, 200);
   const lines = await logLines("approve");
   assert.equal(lines.length, 1);
@@ -466,7 +467,7 @@ test("action log: a failed approval writes one line with the error", async () =>
   const subId = await pendingSubmission();
   process.env.OPERATOR_PRIVATE_KEY = "0x" + "11".repeat(32); // on-chain path on; IPFS is unreachable, so listing fails
   try {
-    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vc, body: { submissionId: subId, decision: "approve" } }));
+    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vc, body: { submissionId: subId, decision: "approve", approval: await signApproval(v.account, { id: subId }) } }));
     assert.equal(res.status, 502);
   } finally {
     delete process.env.OPERATOR_PRIVATE_KEY;

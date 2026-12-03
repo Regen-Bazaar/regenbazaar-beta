@@ -1,11 +1,12 @@
-// "Edit and send again": a creator corrects a rejected impact and sends it for tokenization once more.
+// "Edit and send again": a creator corrects a rejected impact and sends it for tokenization once more, or answers
+// a validator's request for more proof the same way (the impact is still waiting, the request is not answered yet).
 // The same row is edited in place (same id, never a second report, so never a second listing); the earlier
 // decisions (verifications) and the action log stay as they are. Only the creator whose wallet sent the impact
-// (creator sign-in) may do it, and only while the impact is rejected and not listed. The corrected report is signed by
+// (creator sign-in) may do it, and only while the impact is rejected or asked for more proof, and not listed. The corrected report is signed by
 // that wallet like a first sending, and the new signature replaces the old one.
 import { and, desc, eq } from "drizzle-orm";
 import { createDeepSeekExtractor, llmConfigured, moderate, prepareSubmissionV02 } from "@rb/pipeline";
-import { actionLog, impactSubmissions, listings, media, organizations, reviewState } from "@rb/db/schema";
+import { actionLog, impactSubmissions, listings, media, organizations, reviewState, verifications } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { COST_CATEGORIES, type CostDeclaration } from "@rb/impact-engine";
 import { createRunRecorder } from "./ai-runs";
@@ -32,7 +33,10 @@ async function ownRejected(db: DB, id: string, wallet: string): Promise<{ s: Sub
   if (!row || row.orgWallet.toLowerCase() !== wallet.toLowerCase()) return { status: 404, body: { error: "impact not found" } };
   const [listed] = await db.select({ id: listings.id }).from(listings).where(eq(listings.submissionId, id)).limit(1);
   if (listed) return { status: 409, body: { error: "this impact is already tokenized and cannot be sent again" } };
-  if (row.s.status !== "rejected") return { status: 409, body: { error: "only an impact that was not approved can be edited and sent again", current: row.s.status } };
+  const asked = row.s.status === "pending_verification" && (await awaitsAnswer(db, id));
+  if (row.s.status !== "rejected" && !asked) {
+    return { status: 409, body: { error: "only an impact that was not approved, or one a validator asked more proof for, can be edited and sent again", current: row.s.status } };
+  }
   if (row.s.methodologyVersion !== "v0.2") return { status: 409, body: { error: "this impact was scored by an older method and cannot be sent again; send it as a new impact" } };
   return row;
 }
@@ -143,13 +147,15 @@ export async function resubmit(db: DB, id: string, wallet: string, read: Extract
     const extra = (Array.isArray(own.s.mediaUris) ? (own.s.mediaUris as unknown[]) : []).filter((u): u is string => typeof u === "string" && !oldLinks.includes(u));
     values.mediaUris = [...new Set([...values.mediaUris, ...extra])].slice(0, 5);
   }
-  // One transaction: the impact, its review state and the log line change together or not at all. Only from
-  // "rejected": a second click or a validator's decision in between changes nothing (409).
+  // One transaction: the impact, its review state and the log line change together or not at all. Only from the
+  // status it was read in, and an answer to a request only while that request is still open: a second click or a
+  // validator's decision in between changes nothing (409).
   const changed = await db.transaction(async (tx) => {
+    if (own.s.status !== "rejected" && !(await awaitsAnswer(tx, id))) return false;
     const rows = await tx
       .update(impactSubmissions)
       .set({ ...values, domain: values.domain ?? null, proofChecks: null, updatedAt: new Date() })
-      .where(and(eq(impactSubmissions.id, id), eq(impactSubmissions.status, "rejected")))
+      .where(and(eq(impactSubmissions.id, id), eq(impactSubmissions.status, own.s.status)))
       .returning({ id: impactSubmissions.id });
     if (!rows.length) return false;
     // A new round: proof pages are read again (their stored text was erased on rejection) and the impact opens afresh.
@@ -182,8 +188,24 @@ export async function resubmit(db: DB, id: string, wallet: string, read: Extract
   return { status: 200, body: { id, status: "pending_verification", impactValue: iv.impactValue } };
 }
 
-/** When the creator last sent this impact again after a rejection, or null. */
-export async function sentAgainAt(db: DB, id: string): Promise<Date | null> {
+/**
+ * Whether a validator's latest decision on this impact asks for more proof and the creator has not sent the impact
+ * again since. Such an impact stays in the queue and can be edited and sent again with the proof.
+ */
+export async function awaitsAnswer(db: Pick<DB, "select">, id: string): Promise<boolean> {
+  const [last] = await db
+    .select({ decision: verifications.decision, at: verifications.createdAt })
+    .from(verifications)
+    .where(eq(verifications.submissionId, id))
+    .orderBy(desc(verifications.createdAt))
+    .limit(1);
+  if (last?.decision !== "request_info") return false;
+  const sent = await sentAgainAt(db, id);
+  return !sent || sent < last.at;
+}
+
+/** When the creator last sent this impact again (after a rejection or a request for proof), or null. */
+export async function sentAgainAt(db: Pick<DB, "select">, id: string): Promise<Date | null> {
   const [r] = await db
     .select({ at: actionLog.createdAt })
     .from(actionLog)

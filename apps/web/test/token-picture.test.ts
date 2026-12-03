@@ -36,6 +36,7 @@ process.env.OPERATOR_PRIVATE_KEY = "0x" + "11".repeat(32);
 const ORIGIN = "https://app.regenbazaar.com";
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
+const { signApproval } = await import("./sign-approval");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
 const signInRoute = await import("../src/app/api/auth/sign-in/route");
 const verificationsRoute = await import("../src/app/api/verifications/route");
@@ -69,7 +70,7 @@ test("approval pins the light emblem made by renderEmblemSvg, with no text from 
     })
     .returning();
 
-  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie, body: { submissionId: s.id, decision: "approve" } }));
+  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie, body: { submissionId: s.id, decision: "approve", approval: await signApproval(account, s) } }));
   assert.equal(res.status, 502, "the stand-in refuses the metadata, so listing stops after the picture");
   const picture = pinned.find((p) => p.name === "trwi.svg");
   assert.ok(picture, "a picture was pinned");

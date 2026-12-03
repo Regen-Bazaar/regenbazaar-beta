@@ -1,7 +1,7 @@
 // "My impacts" for a creator: every impact paid to one wallet, its status track, sales and what the creator
 // needs to know. Server only; the caller has already proven the wallet (creator sign-in).
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { editionEvents, impactSubmissions, listings, organizations, partners, verifications, withdrawalRequests } from "@rb/db/schema";
+import { actionLog, editionEvents, impactSubmissions, listings, organizations, partners, verifications, withdrawalRequests } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { formatUnits } from "viem";
 import { saleSplitBps } from "./partner-share";
@@ -64,6 +64,12 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
   const ls = await db.select().from(listings).where(inArray(listings.submissionId, ids));
   const mine = ls.filter((l) => lower(l.beneficiary) === w);
   const decisions = await db.select().from(verifications).where(inArray(verifications.submissionId, ids)).orderBy(desc(verifications.createdAt));
+  // When each impact was last sent again: a request for proof answered that way is no longer open.
+  const resent = await db
+    .select({ id: actionLog.objectId, at: actionLog.createdAt })
+    .from(actionLog)
+    .where(and(eq(actionLog.action, "resubmit"), inArray(actionLog.objectId, ids)))
+    .orderBy(desc(actionLog.createdAt));
   const requests = mine.length ? await db.select().from(withdrawalRequests).where(inArray(withdrawalRequests.listingId, mine.map((l) => l.id))).orderBy(desc(withdrawalRequests.createdAt)) : [];
   const partnerRows = await db.select().from(partners);
   const sales = mine.length
@@ -124,7 +130,8 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
       };
     }
     const rejected = s.status === "rejected";
-    const asked = !rejected && last?.decision === "request_info" && !["verified", "tokenized"].includes(s.status);
+    const answeredAt = resent.find((r) => r.id === s.id)?.at ?? null;
+    const asked = !rejected && last?.decision === "request_info" && !["verified", "tokenized"].includes(s.status) && !(answeredAt && answeredAt >= last.createdAt);
     const verified = ["verified", "tokenized"].includes(s.status);
     const soldOut = !!listing && listing.sold >= listing.maxEditions;
     const track: Record<TrackStep, TrackMark> = {
@@ -141,7 +148,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
         : asked && last
           ? { kind: "asked", date: last.createdAt, text: last.note }
           : null;
-    out.push({ submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, canResubmit: rejected && !listing && s.methodologyVersion === "v0.2", listing });
+    out.push({ submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, canResubmit: (rejected || (asked && s.status === "pending_verification")) && !listing && s.methodologyVersion === "v0.2", listing });
   }
   return out;
 }

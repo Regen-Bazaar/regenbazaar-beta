@@ -258,3 +258,45 @@ test("an impact from before networks is sent again only with a signature for the
   assert.equal(b.chainId, fallback, "the edit form names the network to sign for");
   assert.equal((await raw(fallback)).status, 200);
 });
+
+/** A waiting impact a validator asked more proof for (the latest decision is request_info). */
+async function askedImpactOf(wallet: string) {
+  const id = await impactOf(wallet, "pending_verification");
+  // The earlier decision happened before the request: the request is the latest one.
+  await db.update(schema.verifications).set({ createdAt: new Date(Date.now() - 60_000) }).where(eq(schema.verifications.submissionId, id));
+  await db.insert(schema.verifications).values({ submissionId: id, decision: "request_info", note: "Please add a photo of the collected bags with the date.", createdAt: new Date(Date.now() - 30_000) });
+  return id;
+}
+
+test("the creator answers a request for more proof by sending the impact again, signed, once", async () => {
+  const { creatorImpacts } = await import("../src/lib/creator-screen");
+  const w = fresh();
+  const id = await askedImpactOf(w);
+  const cookie = await cookieFor(w);
+  let mine = (await creatorImpacts(db, w.toLowerCase())).find((r) => r.submissionId === id);
+  assert.equal(mine?.notice?.kind, "asked");
+  assert.equal(mine?.canResubmit, true);
+  assert.equal((await get(id, cookie)).status, 200);
+  const res = await post(id, corrected(w), cookie);
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const s = await row(id);
+  assert.equal(s.status, "pending_verification");
+  assert.deepEqual(s.proofLinks, ["https://example.org/new-post"]);
+  assert.equal(s.submittedBy, w.toLowerCase());
+  const [log] = await db.select().from(schema.actionLog).where(and(eq(schema.actionLog.objectId, id), eq(schema.actionLog.action, "resubmit")));
+  assert.ok(log, "the validator sees it was sent again");
+  mine = (await creatorImpacts(db, w.toLowerCase())).find((r) => r.submissionId === id);
+  assert.equal(mine?.notice, null, "the request is answered");
+  assert.equal(mine?.canResubmit, false);
+  assert.equal((await post(id, corrected(w), cookie)).status, 409, "a second answer waits for the validator");
+});
+
+test("a waiting impact nobody asked about cannot be edited, nor someone else's asked impact", async () => {
+  const w = fresh();
+  const plain = await impactOf(w, "pending_verification");
+  await db.delete(schema.verifications).where(eq(schema.verifications.submissionId, plain));
+  assert.equal((await post(plain, corrected(w), await cookieFor(w))).status, 409);
+  const other = fresh();
+  const asked = await askedImpactOf(other);
+  assert.equal((await post(asked, corrected(w), await cookieFor(w))).status, 404);
+});
