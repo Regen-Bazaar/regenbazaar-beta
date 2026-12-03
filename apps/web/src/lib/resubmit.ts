@@ -2,7 +2,7 @@
 // The same row is edited in place (same id, never a second report, so never a second listing); the earlier
 // decisions (verifications) and the action log stay as they are. Only the creator whose wallet sent the impact
 // (creator sign-in) may do it, and only while the impact is rejected and not listed.
-import { and, count, desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { createDeepSeekExtractor, llmConfigured, moderate, prepareSubmissionV02 } from "@rb/pipeline";
 import { actionLog, impactSubmissions, listings, media, organizations, reviewState } from "@rb/db/schema";
 import type { DB } from "@rb/db";
@@ -86,9 +86,9 @@ export async function canResubmit(db: DB, id: string, wallet: string | null): Pr
 export async function editForm(db: DB, id: string, wallet: string): Promise<EditResult> {
   const own = await ownRejected(db, id, wallet);
   if (isResult(own)) return own;
-  const [{ n }] = await db.select({ n: count() }).from(media).where(eq(media.submissionId, id));
+  const kept = await db.select({ takenAt: media.takenAt, lat: media.lat, lon: media.lon }).from(media).where(eq(media.submissionId, id));
   const network = own.s.chainId == null ? null : (networkByChainId(own.s.chainId)?.chain.name ?? null);
-  return { status: 200, body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: Number(n), network } };
+  return { status: 200, body: { id, form: formOf(own.s, own.orgName, own.orgWallet), photos: { count: kept.length, datedAndPlaced: kept.some((p) => p.takenAt !== null && p.lat !== null && p.lon !== null) }, network } };
 }
 
 /** POST: score the corrected impact and put it back in the validators' queue. */
