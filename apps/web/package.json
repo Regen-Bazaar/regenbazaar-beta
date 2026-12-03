@@ -13,6 +13,8 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.0",
+    "@privy-io/react-auth": "^3.52.2",
+    "@privy-io/wagmi": "^4.0.20",
     "@rb/db": "workspace:*",
     "@rb/impact-engine": "workspace:*",
     "@rb/pipeline": "workspace:*",
@@ -28,7 +30,7 @@
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.5.2",
     "sharp": "0.35.5",
-    "viem": "^2.52.0",
+    "viem": "^2.58.8",
     "wagmi": "^2.19.5"
   },
   "devDependencies": {

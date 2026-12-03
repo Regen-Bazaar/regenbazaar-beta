@@ -18,7 +18,7 @@ const MENU: { href: string; label: string; note?: string; icon: IconName }[] = [
 export function ConnectButton() {
   const net = useNetwork();
   const { address, isConnected, chainId } = useAccount();
-  const { connectBrowser, connectQr, hasQr, isPending } = useConnectWallet();
+  const { connectBrowser, connectQr, hasQr, isPending, signInWindow, logout } = useConnectWallet();
   const { switchChain, isPending: switching } = useSwitchChain();
   const { disconnect } = useDisconnect();
   const [menu, setMenu] = useState(false);
@@ -83,7 +83,7 @@ export function ConnectButton() {
               </Link>
             ))}
           </div>
-          <button type="button" onClick={() => (setMenu(false), disconnect())} className="btn btn-secondary btn-sm btn-block">
+          <button type="button" onClick={() => (setMenu(false), logout ? void logout() : disconnect())} className="btn btn-secondary btn-sm btn-block">
             Disconnect
           </button>
         </Sheet>
@@ -96,13 +96,14 @@ export function ConnectButton() {
     <>
       <button
         // Extension only and no QR option: connect straight away, as before.
-        onClick={() => (hasInjectedWallet() && !hasQr ? connectBrowser() : setMenu(true))}
+        // With email sign-in on, Privy's own window offers email, Google and wallets.
+        onClick={() => (signInWindow || (hasInjectedWallet() && !hasQr) ? connectBrowser() : setMenu(true))}
         disabled={isPending}
         className="btn btn-primary btn-sm"
         aria-haspopup="dialog"
       >
         <Icon name={isPending ? "refresh" : "wallet"} />
-        <span className={tight}>{isPending ? "Connecting…" : "Connect"}</span>
+        <span className={tight}>{isPending ? "Connecting…" : signInWindow ? "Sign in" : "Connect"}</span>
       </button>
       <Sheet open={menu} onClose={() => setMenu(false)} title="Connect a wallet" menu>
         {hasInjectedWallet() ? (
