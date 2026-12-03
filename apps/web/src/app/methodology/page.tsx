@@ -70,7 +70,7 @@ const TOC: [string, string][] = [
 ];
 
 const STEPS: [IconName, string, string][] = [
-  ["text", "Report", "plain words"],
+  ["text", "Description", "plain words"],
   ["list", "Actions", "read by AI, checked by the creator"],
   ["ruler", "Units", "ha, kg, people"],
   ["seal", "Scores", "one per area"],
@@ -209,8 +209,8 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             </p>
             <p className="hint">
               <Icon name="check" />
-              Same report and same table version always give the same number. The AI reads the text and lists the actions; it never scores. The
-              creator checks that list, the validator sees both. Report text is treated as data, so instructions hidden in it are ignored.
+              The same description and the same table version always give the same number. The AI reads the text and lists the actions; it never scores. The
+              creator checks that list, the validator sees both. The description is treated as data, so instructions hidden in it are ignored.
             </p>
           </section>
 
@@ -270,7 +270,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             <p className="hint">
               <Icon name="shield" />
               A validator sets the level. It changes the price, never the Impact Value. Text without proof is not listed. Our server keeps a copy of each
-              link with its date; automatic checks compare dates, numbers and place with the report and only raise flags. The factors are a pilot
+              link with its date; automatic checks compare dates, numbers and place with the description and only raise flags. The factors are a pilot
               hypothesis.
             </p>
           </section>
@@ -314,7 +314,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             </p>
             <p className="hint">
               <Icon name="token" />
-              First sales are paid in a dollar stablecoin. On the Celo test network test CELO counts as $1 until a stablecoin is added. Impacts scored with
+              Sales are paid in a dollar stablecoin: USDC on Arbitrum and Celo, USDG on Robinhood Chain. Impacts scored with
               the earlier method keep Impact Value × {PRICE_RATE_PER_IV} in the sale currency.
             </p>
           </section>
@@ -340,7 +340,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
                   rows={[
                     [
                       "SM, area",
-                      `${AREA_FACTOR_TIERS.map((t) => `from ${t.minHa} ha × ${t.factor.value}`).join(", ")}; × 1 when the site joins existing habitat. Counted on the report's total area for that action, for area-based ecosystem actions only. Small isolated patches hold less biodiversity (Haddad et al. 2015); bigger sites get no bonus per hectare.`,
+                      `${AREA_FACTOR_TIERS.map((t) => `from ${t.minHa} ha × ${t.factor.value}`).join(", ")}; × 1 when the site joins existing habitat. Counted on the impact's total area for that action, for area-based ecosystem actions only. Small isolated patches hold less biodiversity (Haddad et al. 2015); bigger sites get no bonus per hectare.`,
                     ],
                     ["ESM, sensitivity", `${ESM_MIN} to ${ESM_MAX}, environment only; a validator checks the site on open maps (mangroves, reefs, forest) and sets it. Until then, 1.`],
                     [
@@ -358,7 +358,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
               <Disc icon="flag" title="Double counting and gaming" meta="8 rules">
                 <Ticks
                   items={[
-                    "Lines of the same action are added up before scoring, so splitting a report changes nothing.",
+                    "Lines of the same action are added up before scoring, so splitting an impact changes nothing.",
                     "Area and tree count of one planting: the area counts, the count is evidence.",
                     "Work registered with a carbon standard (declared serial number) scores no carbon here.",
                     "Recycled plastic adds only its carbon benefit when collection is also reported.",

@@ -10,6 +10,7 @@ import { fmt, impactView } from "../../../lib/impact-view";
 import { PROOF_NAME, countryName, dateText, fmtQty, impactFacts, periodText, proofNumber, type Fact } from "../../../lib/impact-facts";
 import { sdgNumbers } from "../../../lib/sdg";
 import { safeHref } from "../../../lib/safe-link";
+import { isOwnSiteLink } from "../../../lib/tokenize/links";
 import { canSeePrivateImpact } from "../../../lib/impact-access";
 import { viewerCreatorWallet } from "../../../lib/creator-viewer";
 import { awaitsAnswer, canResubmit, sentAgainAt } from "../../../lib/resubmit";
@@ -75,7 +76,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const isImage = (u: string) => IMAGE_LINK.test(new URL(u).pathname);
-  const linkPhotos = d.isPublic ? media.filter(isImage) : [];
+  const linkPhotos = d.isPublic ? media.filter((u) => isImage(u) && !isOwnSiteLink(u)) : [];
   const otherMedia = media.filter((u) => !linkPhotos.includes(u));
   // Photos the creator uploaded: only those a validator approved and did not hide (photosOf applies both rules).
   const uploaded = d.isPublic ? (await photosOf(await getDb(), id, false)).sort((a, b) => Number(b.cover) - Number(a.cover)) : [];

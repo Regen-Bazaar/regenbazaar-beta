@@ -7,6 +7,16 @@ const IMAGE_FILE = /\.(jpe?g|png|webp|gif|heic|heif|avif|mp4|mov|webm)$/i;
 const MEDIA_HOSTS = ["youtube.com", "youtu.be", "vimeo.com", "instagram.com", "tiktok.com", "flickr.com", "flic.kr", "imgur.com", "photos.app.goo.gl", "photos.google.com"];
 const FACEBOOK_MEDIA = /^\/(photo|photos|watch|reel|share\/[vr])(\/|$|\.php)|\/(photos|videos)\//i;
 
+/** True for a link to Regen Bazaar's own sites: their pictures (site cards, screenshots) are never a photo of the work. */
+export function isOwnSiteLink(raw: string): boolean {
+  try {
+    const host = new URL(raw).hostname.toLowerCase();
+    return host === "regenbazaar.com" || host.endsWith(".regenbazaar.com");
+  } catch {
+    return false;
+  }
+}
+
 /** True for a link to a photo or video file, or to a page whose main content is a photo or a video. */
 export function isGalleryLink(raw: string): boolean {
   let u: URL;
@@ -15,7 +25,7 @@ export function isGalleryLink(raw: string): boolean {
   } catch {
     return false;
   }
-  if (u.protocol !== "https:") return false;
+  if (u.protocol !== "https:" || isOwnSiteLink(raw)) return false;
   const host = u.hostname.toLowerCase().replace(/^(www|m|web)\./, "");
   if (IMAGE_FILE.test(u.pathname)) return true;
   if (MEDIA_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) return true;
