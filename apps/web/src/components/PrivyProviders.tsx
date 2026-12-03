@@ -37,7 +37,6 @@ export default function PrivyProviders({ networkKey, queryClient, children }: { 
         defaultChain: getNetwork(networkKey).chain,
         supportedChains: chains,
         ...(WALLETCONNECT_PROJECT_ID ? { walletConnectCloudProjectId: WALLETCONNECT_PROJECT_ID } : {}),
-        legal: { termsAndConditionsUrl: "/terms", privacyPolicyUrl: "/privacy" },
       }}
     >
       <QueryClientProvider client={queryClient}>
