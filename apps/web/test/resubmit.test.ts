@@ -58,7 +58,7 @@ async function impactOf(wallet: string, status: "rejected" | "pending_verificati
     })
     .returning();
   await db.insert(schema.verifications).values({ submissionId: s.id, decision: "reject", note: "The photos carry dates from 2024, outside the period you gave." });
-  await db.insert(schema.reviewState).values({ submissionId: s.id, proofStatus: "done" });
+  await db.insert(schema.reviewState).values({ submissionId: s.id, proofStatus: "done", openedAt: new Date(), openedByName: "Paul", placeNames: ["Sairee"] });
   return s.id;
 }
 const row = async (id: string) => (await db.select().from(schema.impactSubmissions).where(eq(schema.impactSubmissions.id, id)))[0];
@@ -121,6 +121,8 @@ test("sending again puts the same impact back in the queue and keeps its review 
   assert.match(reviews[0].note ?? "", /2024/);
   const [st] = await db.select().from(schema.reviewState).where(eq(schema.reviewState.submissionId, id));
   assert.equal(st.proofStatus, "none", "the new proof links are read again");
+  assert.equal(st.openedAt, null, "the second round is opened afresh");
+  assert.deepEqual(st.placeNames, [], "place names of the old pin do not stay");
   const log = await db.select().from(schema.actionLog).where(and(eq(schema.actionLog.objectId, id), eq(schema.actionLog.action, "resubmit")));
   assert.equal(log.length, 1);
   assert.equal(log[0].actorWallet, w.toLowerCase());

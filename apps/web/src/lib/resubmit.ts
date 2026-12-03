@@ -131,7 +131,16 @@ export async function resubmit(db: DB, id: string, wallet: string, raw: Record<s
   // The proof pages are read again for the new links and text (their stored text was erased on rejection).
   await db
     .update(reviewState)
-    .set({ proofStatus: "none", state: "waiting", updatedAt: new Date() })
+    .set({
+      proofStatus: "none",
+      state: "waiting",
+      openedBy: null,
+      openedByName: null,
+      openedAt: null,
+      // Place names a validator typed belong to the old point; a moved pin starts without them.
+      ...(JSON.stringify(own.s.location ?? null) === JSON.stringify(values.location ?? null) ? {} : { placeNames: [] }),
+      updatedAt: new Date(),
+    })
     .where(eq(reviewState.submissionId, id));
   await logAction(db, null, {
     action: "resubmit",
