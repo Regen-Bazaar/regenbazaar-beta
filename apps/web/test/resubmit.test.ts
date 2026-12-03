@@ -203,6 +203,20 @@ test("gallery links kept only in the gallery stay when the form sends none", asy
   assert.deepEqual((await row(id)).mediaUris, ["https://example.org/gallery/1"]);
 });
 
+test("the impact page offers sending again only for an impact of the current method", async () => {
+  const { canResubmit } = await import("../src/lib/resubmit");
+  const w = fresh();
+  const id = await impactOf(w);
+  const older = await impactOf(w);
+  const none = await impactOf(w);
+  await db.update(schema.impactSubmissions).set({ methodologyVersion: "v0.1" }).where(eq(schema.impactSubmissions.id, older));
+  await db.update(schema.impactSubmissions).set({ methodologyVersion: null }).where(eq(schema.impactSubmissions.id, none));
+  assert.equal(await canResubmit(db, id, w), true);
+  assert.equal(await canResubmit(db, older, w), false);
+  assert.equal(await canResubmit(db, none, w), false);
+  assert.equal(await canResubmit(db, id, null), false);
+});
+
 test("My impacts offers sending again only for a rejected impact of the current method", async () => {
   const { creatorImpacts } = await import("../src/lib/creator-screen");
   const w = fresh();
