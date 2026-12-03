@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { CostDeclaration } from "@rb/impact-engine";
-import { impactSubmissions, listings, organizations, partners, reviewState, users, verifications } from "@rb/db/schema";
+import { actionLog, impactSubmissions, listings, organizations, partners, reviewState, users, verifications } from "@rb/db/schema";
 import { getDb } from "../../../../lib/db";
 import { requireActor } from "../../../../lib/validator-auth";
 import { findDuplicates } from "../../../../lib/duplicates";
@@ -43,7 +43,15 @@ export async function GET(req: Request) {
   let rows: (typeof impactSubmissions.$inferSelect)[];
   const decisionOf = new Map<string, { decision: string; at: Date; by: string | null; validatorId: string | null }>();
   if (tab === "waiting") {
-    rows = await db.select().from(impactSubmissions).where(eq(impactSubmissions.status, "pending_verification")).orderBy(impactSubmissions.createdAt).limit(LIMIT);
+    // Oldest first by the time each impact entered the queue: an impact the creator sent again after a rejection
+    // queues from that moment, not from when it was first sent.
+    const lastResent = sql`(select max(${actionLog.createdAt}) from ${actionLog} where ${actionLog.action} = 'resubmit' and ${actionLog.objectId} = ${impactSubmissions.id}::text)`;
+    rows = await db
+      .select()
+      .from(impactSubmissions)
+      .where(eq(impactSubmissions.status, "pending_verification"))
+      .orderBy(sql`coalesce(${lastResent}, ${impactSubmissions.createdAt})`, impactSubmissions.createdAt)
+      .limit(LIMIT);
   } else {
     const ds = await db
       .select({ submissionId: verifications.submissionId, decision: verifications.decision, at: verifications.createdAt, validatorId: verifications.validatorId, name: users.displayName, wallet: users.walletAddress })
@@ -60,6 +68,15 @@ export async function GET(req: Request) {
     rows = rows.filter((r) => (DECIDED as readonly string[]).includes(r.status)).sort((x, y) => (decisionOf.get(y.id)!.at.getTime() - decisionOf.get(x.id)!.at.getTime())).slice(0, LIMIT);
   }
   const rowIds = rows.map((r) => r.id);
+  const resentAt = new Map<string, Date>();
+  if (rowIds.length) {
+    const rs = await db
+      .select({ id: actionLog.objectId, at: max(actionLog.createdAt) })
+      .from(actionLog)
+      .where(and(eq(actionLog.action, "resubmit"), inArray(actionLog.objectId, rowIds)))
+      .groupBy(actionLog.objectId);
+    for (const r of rs) if (r.id && r.at) resentAt.set(r.id, new Date(r.at));
+  }
   const orgIds = [...new Set(rows.map((r) => r.orgId))];
   const orgs = orgIds.length
     ? await db.select({ id: organizations.id, name: organizations.name, wallet: organizations.walletAddress, verified: organizations.verified }).from(organizations).where(inArray(organizations.id, orgIds))
@@ -113,6 +130,9 @@ export async function GET(req: Request) {
       id: r.id,
       title: r.title,
       createdAt: r.createdAt,
+      // When it last entered the queue: the creator's resend after a rejection, else the first send.
+      sentAt: resentAt.get(r.id) ?? r.createdAt,
+      sentAgain: resentAt.has(r.id),
       status: r.status,
       chainId: r.chainId,
       domain: r.domain,

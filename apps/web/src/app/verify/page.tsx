@@ -15,6 +15,8 @@ type Row = {
   id: string;
   title: string;
   createdAt: string;
+  sentAt?: string;
+  sentAgain?: boolean;
   status: string;
   chainId: number | null;
   domain: string | null;
@@ -41,6 +43,9 @@ type Tab = "waiting" | "decided";
 type Sort = "oldest" | "newest" | "value";
 type DecidedFilter = "all" | "verified" | "rejected";
 
+// The time an impact entered the queue: the creator's resend after a rejection counts as a new send.
+const sentOf = (r: Row) => r.sentAt ?? r.createdAt;
+const sentText = (r: Row) => `${r.sentAgain ? "Sent again " : ""}${shortDate(sentOf(r))}`;
 const creatorLine = (r: Row) => `${r.org?.name ?? "unknown creator"}${r.org && !r.org.verified ? " (not verified)" : ""}, ${historyText(r.history)}`;
 const ivText = (r: Row) => `${areaName(r.domain)}, IV ${fmt(Number(r.ivValue ?? 0))}${r.methodologyVersion === "v0.2" ? "" : " (earlier method)"}`;
 const levelNumber = (p: string | null) => (p && /^P[1-4]$/.test(p) ? p.slice(1) : null);
@@ -121,9 +126,9 @@ export default function Verify() {
       if (q) r = r.filter((x) => x.title.toLowerCase().includes(q) || (x.org?.name ?? "").toLowerCase().includes(q));
       return r;
     }
-    if (sort === "newest") r.sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt));
+    if (sort === "newest") r.sort((a, b) => +new Date(sentOf(b)) - +new Date(sentOf(a)));
     else if (sort === "value") r.sort((a, b) => Number(b.ivValue ?? 0) - Number(a.ivValue ?? 0));
-    else r.sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt));
+    else r.sort((a, b) => +new Date(sentOf(a)) - +new Date(sentOf(b)));
     return r;
   }, [rows, sort, tab, filter, search]);
 
@@ -255,7 +260,7 @@ export default function Verify() {
                     <div className="vf-phone">
                       <Marks marks={r.marks} checking={r.proofStatus === "running"} />
                       <div className="vf-sub mt-2">
-                        {ivText(r)}, {netName(r.chainId)}. {shortDate(r.createdAt)}, {ageText(r.createdAt)}
+                        {ivText(r)}, {netName(r.chainId)}. {sentText(r)}, {ageText(sentOf(r))}
                         {r.openedBy ? `, open by ${r.openedBy}` : ""}
                       </div>
                     </div>
@@ -269,9 +274,9 @@ export default function Verify() {
                     {netName(r.chainId)}
                   </div>
                   <div className="vf-cell-wide">
-                    {shortDate(r.createdAt)}
+                    {sentText(r)}
                     <br />
-                    {ageText(r.createdAt)}
+                    {ageText(sentOf(r))}
                   </div>
                   <div className="vf-cell-wide">
                     {r.openedBy ? (
