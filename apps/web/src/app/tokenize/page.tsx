@@ -16,6 +16,7 @@ import {
   type ImpactDomain,
 } from "@rb/impact-engine";
 import { useNetwork } from "../../components/NetworkProvider";
+import { payCoin } from "../../lib/networks";
 import { Icon } from "../../components/ui/Icon";
 import { Emblem } from "../../components/ui/Emblem";
 import { Sheet } from "../../components/ui/Sheet";
@@ -419,7 +420,7 @@ export default function Tokenize() {
             </div>
           )}
           <div className={`tk-side ${step === 0 || step === 4 ? "tk-narrow" : ""}`}>
-            {step === 0 && <StepWhat f={f} set={set} err={err} saleSymbol={NETWORK.saleCurrency.symbol} connected={address} />}
+            {step === 0 && <StepWhat f={f} set={set} err={err} saleSymbol={payCoin(NETWORK).symbol} connected={address} />}
             {step === 1 && (
               <StepActions
                 f={f}
