@@ -256,8 +256,8 @@ export function ReviewStep({
       <p className="hint">
         <Icon name="sign" />
         <span>
-          To send, you sign the report with your payout wallet: a short message, no fee, nothing goes on-chain. Check that it names{" "}
-          <b>{typeof window === "undefined" ? "this site" : window.location.host}</b>. The signature proves the report comes from the wallet that gets paid.
+          To send, you sign the impact with your payout wallet: a short message, no fee, nothing goes on-chain. Check that it names{" "}
+          <b>{typeof window === "undefined" ? "this site" : window.location.host}</b>. The signature proves the impact comes from the wallet that gets paid.
         </span>
       </p>
       {sending && (

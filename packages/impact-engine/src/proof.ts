@@ -11,7 +11,7 @@ export const PROOF_REQUIREMENTS: Record<ProofLevel, string> = {
   P0: "text only",
   P1: "at least one public link within the period that matches the claim",
   P2: "photo or video with date and place (EXIF), or at least two independent public traces; clean AI flags",
-  P3: "a second party confirms (partner, local authority, community validator), or 3+ earlier verified reports",
+  P3: "a second party confirms (partner, local authority, community validator), or 3+ earlier verified impacts",
   P4: "third-party measurement, instrument, government or standard registry record",
 };
 

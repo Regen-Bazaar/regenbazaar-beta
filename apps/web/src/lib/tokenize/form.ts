@@ -172,7 +172,7 @@ export function checkForm(f: TokenizeForm): Problem[] {
   if (!f.title.trim()) add(0, "title", "Add a short title.", "Add a title");
   if (!f.orgName.trim()) add(0, "orgName", "Add your name or the name of your group.", "Add the creator name");
   const wallet = f.payoutWallet.trim();
-  if (!wallet) add(0, "payoutWallet", "Connect the wallet that receives the payment. You sign the report with it.", "Connect your payout wallet");
+  if (!wallet) add(0, "payoutWallet", "Connect the wallet that receives the payment. You sign the impact with it.", "Connect your payout wallet");
   else if (!WALLET.test(wallet)) add(0, "payoutWallet", "This is not a wallet address. It starts with 0x and has 42 characters.", "Correct the payout wallet");
 
   if (text && f.actionsFromText === f.description) {

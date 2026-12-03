@@ -30,7 +30,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
     placeNames = cleanPlaceNames(body.placeNames); // saved by the run itself, only when the check really starts
   }
   const run = await runProofFetch(db, id, a.actor, { manual: true, placeNames });
-  if (run.reason === "no_links") return NextResponse.json({ error: "this report has no proof links" }, { status: 422 });
+  if (run.reason === "no_links") return NextResponse.json({ error: "this impact has no proof links" }, { status: 422 });
   if (run.reason === "limited") return NextResponse.json({ error: "too many proof checks, please try again later" }, { status: 429 });
   if (run.reason === "rejected") return NextResponse.json({ error: "this impact was rejected; its proof pages are not stored again" }, { status: 409 });
   if (run.reason === "already_running") return NextResponse.json({ error: "a check is already running for this impact" }, { status: 409 });
