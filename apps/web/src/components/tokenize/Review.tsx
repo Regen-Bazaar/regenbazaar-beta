@@ -156,6 +156,7 @@ export function ReviewStep({
   sending,
   sendError,
   draftSaved,
+  networkFixed = false,
 }: {
   f: TokenizeForm;
   d: Derived;
@@ -167,6 +168,8 @@ export function ReviewStep({
   sending: boolean;
   sendError: string | null;
   draftSaved: boolean;
+  /** Sending an impact again: it stays on the network it was first sent to. */
+  networkFixed?: boolean;
 }) {
   const fixes = fixList(problems);
   return (
@@ -243,7 +246,11 @@ export function ReviewStep({
       </div>
       <p className="hint">
         <Icon name="globe" />
-        <span>Listed on {networkName} only. One impact is never listed on two networks. To choose another network, use the network button at the top before sending.</span>
+        <span>
+          {networkFixed
+            ? `Listed on ${networkName} only, the network it was first sent to. One impact is never listed on two networks.`
+            : `Listed on ${networkName} only. One impact is never listed on two networks. To choose another network, use the network button at the top before sending.`}
+        </span>
       </p>
       <p className="hint">
         <Icon name="sign" />

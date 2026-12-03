@@ -684,12 +684,15 @@ export function StepProof({
   onCheck,
   holding,
   changePhotos,
+  keptPhotos,
 }: StepProps & {
   level: number;
   linkStates: (url: string) => LinkState | undefined;
   onCheck: (url: string) => void;
   holding: string;
   changePhotos: (fn: (cur: PhotoRef[]) => PhotoRef[]) => void;
+  /** Sending an impact again: the photos already sent stay with it and are not changed here. */
+  keptPhotos?: number;
 }) {
   const [draft, setDraft] = useState("");
   const [addErr, setAddErr] = useState<string | undefined>();
@@ -706,7 +709,14 @@ export function StepProof({
       <h3 className="field-label" style={{ marginBottom: -8 }}>
         Links and photos that show the work
       </h3>
-      <Photos holding={holding} photos={f.photos} consent={f.consent} consentError={err("consent")} change={changePhotos} onConsent={(v) => set({ consent: v })} />
+      {keptPhotos === undefined ? (
+        <Photos holding={holding} photos={f.photos} consent={f.consent} consentError={err("consent")} change={changePhotos} onConsent={(v) => set({ consent: v })} />
+      ) : (
+        <p className="hint">
+          <Icon name="camera" />
+          <span>{keptPhotos > 0 ? `Your ${keptPhotos === 1 ? "photo stays" : `${keptPhotos} photos stay`} with this impact.` : "No photos were sent with this impact."}</span>
+        </p>
+      )}
       <div className="tk-fld">
         <span className="field-label">Links</span>
         {f.links.length > 0 && (

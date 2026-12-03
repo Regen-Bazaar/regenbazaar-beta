@@ -337,29 +337,32 @@ function sameActions(a: ExtractedActionV02[], b: ExtractedActionV02[]): boolean 
   return key(a) === key(b);
 }
 
-export async function processSubmission(db: DB, input: SubmissionInput, opts: ProcessOptions = {}) {
-  const version = opts.methodologyVersion ?? "v0.2";
-  const sanitize = version === "v0.2" ? sanitizeActionsV02 : sanitizeActions;
+async function readActions(description: string, opts: ProcessOptions, sanitize: (a: unknown) => ExtractedActionV02[]) {
   let actions: ExtractedActionV02[];
   let aiRead: AiReadSource = "not_configured";
   if (opts.extractor) {
     // LLM extraction, with a deterministic rule-based fallback on error or empty output.
     try {
-      actions = sanitize(await opts.extractor.extract(input.description));
+      actions = sanitize(await opts.extractor.extract(description));
       aiRead = "ai";
       if (actions.length === 0) {
-        actions = sanitize(ruleBasedExtract(input.description));
+        actions = sanitize(ruleBasedExtract(description));
         aiRead = "fallback_empty";
       }
     } catch {
-      actions = sanitize(ruleBasedExtract(input.description));
+      actions = sanitize(ruleBasedExtract(description));
       aiRead = "fallback_error";
     }
   } else {
-    actions = sanitize(ruleBasedExtract(input.description));
+    actions = sanitize(ruleBasedExtract(description));
   }
+  return { actions, aiRead };
+}
 
+export async function processSubmission(db: DB, input: SubmissionInput, opts: ProcessOptions = {}) {
+  const version = opts.methodologyVersion ?? "v0.2";
   if (version === "v0.1") {
+    const { actions } = await readActions(input.description, opts, sanitizeActions);
     const iv = computeImpactValue(actions, input.context ?? {});
     const [submission] = await db
       .insert(impactSubmissions)
@@ -378,15 +381,28 @@ export async function processSubmission(db: DB, input: SubmissionInput, opts: Pr
         mediaUris: input.mediaUris ?? [],
         chainId: input.chainId ?? null,
         methodologyVersion: "v0.1",
-        submittedBy: input.signed?.wallet ?? null,
-        submitReport: input.signed?.report ?? null,
-        submitMessage: input.signed?.message ?? null,
-        submitSignature: input.signed?.signature ?? null,
+        ...signedColumns(input.signed),
       })
       .returning();
     return { submission, iv };
   }
 
+  const { values, iv } = await prepareSubmissionV02(input, opts);
+  const [submission] = await db
+    .insert(impactSubmissions)
+    .values({ orgId: input.orgId, chainId: input.chainId ?? null, ...values })
+    .returning();
+  return { submission, iv };
+}
+
+/**
+ * Reads and scores one v0.2 report: every column the creator's text decides, without the organisation and network
+ * (those are fixed when a report is first sent). Used for a new report and for one sent again after a rejection.
+ */
+export async function prepareSubmissionV02(input: Omit<SubmissionInput, "orgId" | "chainId">, opts: ProcessOptions = {}) {
+  const read = await readActions(input.description, opts, sanitizeActionsV02);
+  const aiRead = read.aiRead;
+  let actions = read.actions;
   const declared = sanitizeActionsV02(input.declaredActions);
   const aiActions = actions;
   const submitterEdited = declared.length > 0 && !sameActions(declared, aiActions);
@@ -406,34 +422,35 @@ export async function processSubmission(db: DB, input: SubmissionInput, opts: Pr
   if (input.registry) ctx.registry = input.registry;
   const iv = computeImpactValueV02(actions, ctx);
 
-  const [submission] = await db
-    .insert(impactSubmissions)
-    .values({
-      orgId: input.orgId,
-      title: input.title,
-      description: input.description,
-      domain: input.domain ?? iv.primaryDomain ?? undefined,
-      status: "pending_verification",
-      extractedActions: actions,
-      context: withCost,
-      ivResult: iv,
-      ivValue: iv.impactValue.toFixed(4),
-      tablesVersion: iv.tablesVersion,
-      frameworkTags: iv.frameworkTags,
-      mediaUris: input.mediaUris ?? [],
-      chainId: input.chainId ?? null,
-      methodologyVersion: iv.methodologyVersion,
-      domainScores: iv.domainScores,
-      location: input.location ?? null,
-      proofLinks: input.proofLinks ?? [],
-      registryDeclaration: input.registry ?? null,
-      proofLevel: null, // set by a validator only
-      submittedBy: input.signed?.wallet ?? null,
-        submitReport: input.signed?.report ?? null,
-      submitMessage: input.signed?.message ?? null,
-      submitSignature: input.signed?.signature ?? null,
-    })
-    .returning();
+  const values = {
+    title: input.title,
+    description: input.description,
+    domain: input.domain ?? iv.primaryDomain ?? undefined,
+    status: "pending_verification" as const,
+    extractedActions: actions,
+    context: withCost,
+    ivResult: iv,
+    ivValue: iv.impactValue.toFixed(4),
+    tablesVersion: iv.tablesVersion,
+    frameworkTags: iv.frameworkTags,
+    mediaUris: input.mediaUris ?? [],
+    methodologyVersion: iv.methodologyVersion,
+    domainScores: iv.domainScores,
+    location: input.location ?? null,
+    proofLinks: input.proofLinks ?? [],
+    registryDeclaration: input.registry ?? null,
+    proofLevel: null, // set by a validator only
+    ...signedColumns(input.signed),
+  };
+  return { values, iv };
+}
 
-  return { submission, iv };
+/** The creator's proof of sending as columns (null when a report was sent before signing was required). */
+function signedColumns(signed: SubmissionInput["signed"]) {
+  return {
+    submittedBy: signed?.wallet ?? null,
+    submitReport: signed?.report ?? null,
+    submitMessage: signed?.message ?? null,
+    submitSignature: signed?.signature ?? null,
+  };
 }
