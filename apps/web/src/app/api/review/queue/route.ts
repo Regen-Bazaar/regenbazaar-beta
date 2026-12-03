@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max } from "drizzle-orm";
 import type { CostDeclaration } from "@rb/impact-engine";
 import { actionLog, impactSubmissions, listings, organizations, partners, reviewState, users, verifications } from "@rb/db/schema";
 import { getDb } from "../../../../lib/db";
@@ -43,15 +43,26 @@ export async function GET(req: Request) {
   let rows: (typeof impactSubmissions.$inferSelect)[];
   const decisionOf = new Map<string, { decision: string; at: Date; by: string | null; validatorId: string | null }>();
   if (tab === "waiting") {
-    // Oldest first by the time each impact entered the queue: an impact the creator sent again after a rejection
-    // queues from that moment, not from when it was first sent.
-    const lastResent = sql`(select max(${actionLog.createdAt}) from ${actionLog} where ${actionLog.action} = 'resubmit' and ${actionLog.objectId} = ${impactSubmissions.id}::text)`;
-    rows = await db
-      .select()
+    // Oldest first by the time each impact entered the queue: an impact the creator sent again queues from that
+    // moment, not from when it was first sent. The resend times are read once for all waiting impacts (one grouped
+    // query), not per row.
+    const waiting = await db
+      .select({ id: impactSubmissions.id, createdAt: impactSubmissions.createdAt })
       .from(impactSubmissions)
-      .where(eq(impactSubmissions.status, "pending_verification"))
-      .orderBy(sql`coalesce(${lastResent}, ${impactSubmissions.createdAt})`, impactSubmissions.createdAt)
-      .limit(LIMIT);
+      .where(eq(impactSubmissions.status, "pending_verification"));
+    const resent = new Map<string, number>();
+    if (waiting.length) {
+      const rs = await db
+        .select({ id: actionLog.objectId, at: max(actionLog.createdAt) })
+        .from(actionLog)
+        .where(and(eq(actionLog.action, "resubmit"), inArray(actionLog.objectId, waiting.map((w) => w.id))))
+        .groupBy(actionLog.objectId);
+      for (const r of rs) if (r.id && r.at) resent.set(r.id, new Date(r.at).getTime());
+    }
+    const queuedAt = (w: { id: string; createdAt: Date }) => resent.get(w.id) ?? w.createdAt.getTime();
+    const first = waiting.sort((x, y) => queuedAt(x) - queuedAt(y) || x.createdAt.getTime() - y.createdAt.getTime()).slice(0, LIMIT).map((w) => w.id);
+    const byId = new Map((first.length ? await db.select().from(impactSubmissions).where(inArray(impactSubmissions.id, first)) : []).map((r) => [r.id, r]));
+    rows = first.map((id) => byId.get(id)).filter((r): r is typeof impactSubmissions.$inferSelect => !!r);
   } else {
     const ds = await db
       .select({ submissionId: verifications.submissionId, decision: verifications.decision, at: verifications.createdAt, validatorId: verifications.validatorId, name: users.displayName, wallet: users.walletAddress })
