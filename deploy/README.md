@@ -80,9 +80,12 @@ run: Actions -> CI -> Run workflow on `main`.
 
 Images: compose reads `WEB_IMAGE` and `BUILD_IMAGE` (the script sets them to the sha tags); without them it falls
 back to the local `regenbazaar_web:latest` / `regenbazaar_build:latest`, so a hand build
-(`docker compose --env-file .env up -d --build web recorder`) still works. The packages are public (no pull
-credential on the server, no secrets in the images: `.dockerignore` keeps `.env`/`.git` out, keys arrive at run
-time from `deploy/.env`). After a successful deploy the script removes old tags of `regenbazaar-web` and
+(`docker compose --env-file .env up -d --build web recorder`) still works. The packages are private (the organization
+does not allow public ones); the server pulls with a classic token that has only `read:packages`, stored by
+`docker login ghcr.io` in `/root/.docker/config.json` (token note `regenbazaar-server-ghcr-pull`, no expiry; revoke it
+in GitHub -> Settings -> Developer settings and deploys stop with `unauthorized`, the old copy keeps serving; to
+renew: create a new token and `docker login ghcr.io -u <user> --password-stdin` as root). No secrets are in the
+images: `.dockerignore` keeps `.env`/`.git` out, keys arrive at run time from `deploy/.env`. After a successful deploy the script removes old tags of `regenbazaar-web` and
 `regenbazaar-build` only (keeps the newest 3 and the previous commit); it never runs a prune. Rollback to an older
 sha: `docker pull` its two images, or redeploy that commit's merge by reverting on `main`.
 
