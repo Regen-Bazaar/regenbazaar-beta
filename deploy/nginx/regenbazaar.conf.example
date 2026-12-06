@@ -1,4 +1,11 @@
-# Regen Bazaar app (Arbitrum buildathon) -> regenbazaar_web on 127.0.0.1:8012. Separate from HelpRent/LP.
+# Regen Bazaar app (Arbitrum buildathon) -> regenbazaar_web / regenbazaar_web_alt. Separate from HelpRent/LP.
+# Zero-downtime deploys: the deploy script starts the idle copy, health-checks it, then rewrites
+# /etc/nginx/regenbazaar-active.conf (one line, `server 127.0.0.1:<port>;`) and reloads nginx.
+# Create that file once with the port of the running container:  echo 'server 127.0.0.1:8012;' | sudo tee /etc/nginx/regenbazaar-active.conf
+upstream regenbazaar_app {
+    include /etc/nginx/regenbazaar-active.conf;
+}
+
 server {
     listen 80;
     listen [::]:80;
@@ -27,7 +34,7 @@ server {
     client_max_body_size 25m;
 
     location / {
-        proxy_pass http://127.0.0.1:8012;
+        proxy_pass http://regenbazaar_app;
         proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
