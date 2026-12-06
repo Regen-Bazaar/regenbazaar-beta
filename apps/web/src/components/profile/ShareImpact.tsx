@@ -14,12 +14,15 @@ export function ShareImpact({ submissionId, editions, title, label = "Share" }: 
   const [copied, setCopied] = useState(false);
   const picture = `/api/share/${submissionId}?editions=${editions}`;
   const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
   // Start loading the picture when the sheet opens, not when the <img> first paints: the browser cache then holds it.
   useEffect(() => {
     if (!open) return;
     setLoaded(false);
+    setFailed(false);
     const img = new window.Image();
     img.onload = () => setLoaded(true);
+    img.onerror = () => setFailed(true);
     img.src = picture;
     if (img.complete && img.naturalWidth > 0) setLoaded(true);
   }, [open, picture]);
@@ -30,7 +33,7 @@ export function ShareImpact({ submissionId, editions, title, label = "Share" }: 
         {label}
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="Share my impact">
-        <div className={`relative aspect-[1200/630] w-full overflow-hidden rounded-[var(--rb-r-card)] border border-line ${loaded ? "" : "skel"}`} aria-busy={!loaded} data-testid="share-frame">
+        <div className={`relative aspect-[1200/630] w-full overflow-hidden rounded-[var(--rb-r-card)] border border-line ${loaded || failed ? "" : "skel"}`} aria-busy={!loaded} data-testid="share-frame">
           {/* eslint-disable-next-line @next/next/no-img-element -- drawn by our own server */}
           <img
             src={picture}
@@ -38,9 +41,11 @@ export function ShareImpact({ submissionId, editions, title, label = "Share" }: 
             width={1200}
             height={630}
             onLoad={() => setLoaded(true)}
+            onError={() => setFailed(true)}
             className={`absolute inset-0 h-full w-full transition-opacity duration-200 ${loaded ? "opacity-100" : "opacity-0"}`}
           />
         </div>
+        {failed && <p className="text-label text-subtle">The picture did not load. Try again in a moment.</p>}
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"

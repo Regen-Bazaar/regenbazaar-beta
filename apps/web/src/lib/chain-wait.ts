@@ -6,14 +6,14 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** True once the node reports a head at or past `block`; false when it is still behind after `timeoutMs` (the caller goes on). */
 export async function waitForBlock(
-  client: { getBlockNumber: () => Promise<bigint> },
+  client: { getBlockNumber: (a?: { cacheTime?: number }) => Promise<bigint> },
   block: bigint,
   { timeoutMs = 15_000, intervalMs = 500 }: { timeoutMs?: number; intervalMs?: number } = {},
 ): Promise<boolean> {
   const until = Date.now() + timeoutMs;
   for (;;) {
     try {
-      if ((await client.getBlockNumber()) >= block) return true;
+      if ((await client.getBlockNumber({ cacheTime: 0 })) >= block) return true;
     } catch {
       // a failed head request counts as "not yet"
     }
@@ -24,7 +24,7 @@ export async function waitForBlock(
 
 /** Wait for a mined transaction, then for the node to catch up with its block, so the next read sees its effect. */
 export async function confirmedAndSynced<R extends { blockNumber: bigint }>(
-  client: { waitForTransactionReceipt: (a: { hash: `0x${string}` }) => Promise<R>; getBlockNumber: () => Promise<bigint> },
+  client: { waitForTransactionReceipt: (a: { hash: `0x${string}` }) => Promise<R>; getBlockNumber: (a?: { cacheTime?: number }) => Promise<bigint> },
   hash: `0x${string}`,
 ): Promise<R> {
   const receipt = await client.waitForTransactionReceipt({ hash });

@@ -31,7 +31,10 @@ export function useRetire() {
       net.primarySaleVersion === 3
         ? await writeContractAsync({ address: net.trwi, abi: trwiV4RetireAbi, functionName: "retire", args: [BigInt(tokenId), amount, ""], chainId: chain.id, ...fees })
         : await writeContractAsync({ address: net.trwi, abi: trwiAbi, functionName: "retire", args: [BigInt(tokenId), amount], chainId: chain.id, ...fees });
-    if (publicClient) await confirmedAndSynced(publicClient, hash);
+    if (publicClient) {
+      const receipt = await confirmedAndSynced(publicClient, hash);
+      if (receipt.status !== "success") throw new Error("The retirement was turned down by the network. Nothing was retired.");
+    }
     return hash;
   };
 }
