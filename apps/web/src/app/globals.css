@@ -1521,6 +1521,7 @@
   width: 44px;
   height: 44px;
   background-position: center;
+  background-repeat: no-repeat;
 }
 .placemap .maplibregl-ctrl-attrib-inner {
   line-height: 40px;
