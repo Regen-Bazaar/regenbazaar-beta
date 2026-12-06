@@ -11,7 +11,7 @@
 # Zero-downtime switch (blue/green). Two copies of the web app exist in docker-compose.yml: `web` on
 # WEB_PORT and `web_alt` on WEB_PORT_ALT (default 8014). nginx sends traffic to the port written in
 # /etc/nginx/regenbazaar-active.conf (included by an upstream block in regenbazaar.conf). A deploy:
-#   1. builds the images (the live copy keeps serving the whole time, this is the slow part),
+#   1. pulls the images CI built for this commit from GHCR (nothing is built here; the live copy keeps serving),
 #   2. starts the copy that is NOT live on the new image (this also runs migrations),
 #   3. waits until it answers 200 on its own port,
 #   4. replaces the recorder (it is not user-facing),
@@ -21,24 +21,28 @@
 # a dropped SSH connection at any earlier point leaves the old copy serving. A failure undoes whatever
 # was already changed (see rollback). Which copy is live is read from the nginx file, never guessed.
 #
-# Rebuilds and restarts only `web`/`web_alt` and `recorder` (compose starts postgres/ipfs and re-runs migrate
+# Restarts only `web`/`web_alt` and `recorder` (compose starts postgres/ipfs and re-runs migrate
 # as their dependencies). The indexers are left alone: recreating them restarts a Ponder sync.
-# No contract deploys, no on-chain transactions, no prune.
+# Images: ghcr.io/regen-bazaar/regenbazaar-web:<sha> and regenbazaar-build:<sha>, pushed by the `images` job in
+# .github/workflows/ci.yml for the commit this script resolves from origin/main. No image for that sha = refuse.
+# Already live (same sha, containers on those images) = print the OK line and exit without touching anything.
+# No contract deploys, no on-chain transactions, no prune (old images of OUR two repositories are removed by tag).
 # Rollback puts the previous code back but not the database: keep migrations additive (the new copy
 # migrates while the old one still serves, so a migration must also work for the old code).
 set -euo pipefail
 
 DIR=/root/regenbazaar
 REMOTE=https://github.com/Regen-Bazaar/regenbazaar-beta.git
+REG=ghcr.io/regen-bazaar
 ACTIVE=/etc/nginx/regenbazaar-active.conf
 SITE=app.regenbazaar.com
 LOG=/var/log/regenbazaar-deploy.log
 GRACE=15
+PULL_TRIES=${PULL_TRIES:-45}   # x 20 s: a newer push may still be building its images
 
 exec 9>/run/lock/regenbazaar-deploy.lock
 flock -w 1800 9 || { echo "another deploy still running after 30 min" >&2; exit 1; }
-# Server-wide heavy-job queue (Paul 06.12.2026): wait for VitaCrypt CI / LP heavy jobs, never block the deploy for long.
-exec 8>>/home/lpadmin/vitacrypt_ci/.lock; flock -w 1800 8 || echo "shared heavy lock busy 30 min, deploying anyway" >&2
+# No wait for the server-wide heavy-job lock: a deploy only pulls images (light), it builds nothing.
 
 cd "$DIR"
 git() { command git -c safe.directory="$DIR" "$@"; }
@@ -99,6 +103,21 @@ healthy() {  # healthy <port>
     return 1
 }
 
+# Images for the commit being deployed (compose reads these two variables, see docker-compose.yml).
+export WEB_IMAGE="$REG/regenbazaar-web:$TARGET" BUILD_IMAGE="$REG/regenbazaar-build:$TARGET"
+img_id()  { docker image inspect -f '{{.Id}}' "$1" 2>/dev/null || true; }
+cont_img() { docker inspect -f '{{.Image}}' "$1" 2>/dev/null || true; }
+
+# No-op guard: this commit is already live on these exact images.
+if [ "$TARGET" = "$PREV" ]; then
+    w=$(img_id "$WEB_IMAGE"); b=$(img_id "$BUILD_IMAGE")
+    if [ -n "$w" ] && [ -n "$b" ] && [ "$(cont_img "regenbazaar_$LIVE_SVC")" = "$w" ] \
+       && [ "$(cont_img regenbazaar_recorder)" = "$b" ] && [ "$(site_code)" = 200 ]; then
+        echo "OK: $(git rev-parse --short "$TARGET") is live"
+        exit 0
+    fi
+fi
+
 # Undo only what this run already changed. Runs on every exit that is not a finished deploy
 # (failed health check, set -e, SSH dropped, job cancelled).
 STATE_CHECKED_OUT=0; STATE_IDLE_STARTED=0; STATE_RECORDER=0; STATE_FLIPPED=0; DONE=0
@@ -110,8 +129,7 @@ rollback() {
         echo "    nginx points at $LIVE_SVC ($LIVE_PORT) again" >&2
     fi
     if [ "$STATE_RECORDER" = 1 ]; then
-        docker tag regenbazaar_build:rollback regenbazaar_build:latest
-        compose up -d --no-build --no-deps recorder
+        BUILD_IMAGE=$rec_img compose up -d --no-build --pull never --no-deps recorder
         echo "    recorder back on the previous image" >&2
     fi
     if [ "$STATE_IDLE_STARTED" = 1 ]; then
@@ -128,13 +146,23 @@ on_signal() { exec >>"$LOG" 2>&1; exit 1; }
 trap on_exit EXIT
 trap on_signal HUP INT TERM PIPE
 
-# --- 1. build (live copy untouched) ---
+# --- 1. pull the images CI built for this commit (live copy untouched) ---
 git checkout -q -f -B main "$TARGET"
 STATE_CHECKED_OUT=1
-# Fast way back for the recorder: the image its running container uses right now.
-rec_img=$(docker inspect -f '{{.Image}}' regenbazaar_recorder 2>/dev/null || true)
-[ -n "$rec_img" ] && docker tag "$rec_img" regenbazaar_build:rollback
-compose build web recorder
+# Fast way back for the recorder: the image its running container uses right now (an image id, stays valid after retagging).
+rec_img=$(cont_img regenbazaar_recorder)
+pull_image() {  # pull_image <ref>: retried, because the images of a push that just landed may still be building
+    local i err
+    for i in $(seq 1 "$PULL_TRIES"); do
+        err=$(docker pull -q "$1" 2>&1 >/dev/null) && return 0
+        log "    $1 not available yet (try $i/$PULL_TRIES): $(echo "$err" | tail -1)"
+        sleep 20
+    done
+    echo "REFUSING: image $1 does not exist (CI did not build $TARGET, or the package is not public)" >&2
+    return 1
+}
+pull_image "$WEB_IMAGE"
+pull_image "$BUILD_IMAGE"
 
 # --- 2. start the idle copy on the new image (runs migrations as its dependency) ---
 compose rm -sf "$IDLE_SVC" >/dev/null 2>&1 || true
@@ -142,12 +170,12 @@ if [ -n "$(ss -Hltn "sport = :$IDLE_PORT")" ]; then
     echo "REFUSING: 127.0.0.1:$IDLE_PORT is taken by something else" >&2; exit 1
 fi
 STATE_IDLE_STARTED=1
-compose up -d --no-build "$IDLE_SVC"
+compose up -d --no-build --pull never "$IDLE_SVC"
 healthy "$IDLE_PORT"
 
 # --- 3. recorder (not user-facing) ---
 if [ -n "$rec_img" ]; then STATE_RECORDER=1; fi
-compose up -d --no-build --no-deps recorder
+compose up -d --no-build --pull never --no-deps recorder
 sleep 10
 [ "$(docker inspect -f '{{.State.Running}} {{.State.Restarting}}' regenbazaar_recorder)" = "true false" ] \
     || { echo "recorder is not running on the new image" >&2; exit 1; }
@@ -173,5 +201,18 @@ if [ "$(site_code)" != 200 ]; then
     [ -n "$PREV" ] && echo "$PREV" > DEPLOYED_COMMIT
     exit 1
 fi
+
+# --- 6. remove old images of OUR two repositories (keep the newest 3 and the previous commit); never a prune ---
+cleanup_images() {
+    set +e +o pipefail
+    local repo tag
+    for repo in regenbazaar-web regenbazaar-build; do
+        docker image ls "$REG/$repo" --format '{{.Tag}}' | grep -E '^[0-9a-f]{40}$' | tail -n +4 \
+        | while read -r tag; do
+            [ "$tag" = "$TARGET" ] || [ "$tag" = "$PREV" ] || docker rmi "$REG/$repo:$tag" >/dev/null 2>&1
+        done
+    done
+}
+cleanup_images || true
 echo "OK: $(git rev-parse --short "$TARGET") is live"
 exit 0

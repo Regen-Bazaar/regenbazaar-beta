@@ -46,18 +46,89 @@ jobs:
       - name: forge test
         run: forge test --root packages/contracts -vvv
 
-  # Deploy app.regenbazaar.com after every green push to main (or a manual run on main).
-  # The runner never chooses what runs on the server: the key in DEPLOY_SSH_KEY is pinned in
-  # lpadmin's authorized_keys to a forced command (`sudo -n /usr/local/sbin/regenbazaar-deploy`,
-  # source in deploy/server/regenbazaar-deploy.sh), which deploys origin/main and nothing else.
-  # A leaked key can redeploy main; it cannot open a shell. No contract deploys, no on-chain txs.
-  deploy:
-    name: Deploy to app.regenbazaar.com
+  # Build the two images the server runs (web runtime, and the build image used by recorder/migrate/indexers)
+  # on a GitHub runner and push them to GHCR tagged with the commit sha. The server only pulls them:
+  # it builds nothing and does not queue behind other projects' heavy jobs. The NEXT_PUBLIC_* values are
+  # public by nature (they end up in the browser bundle) and live in repo variables, not secrets.
+  # The images hold source and build output of this public repo only; .dockerignore keeps .env and .git out
+  # and the server's keys reach the containers at run time from deploy/.env.
+  images:
+    name: Build images (GHCR)
     needs: [no-internal-docs, offchain, contracts]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env:
+      WEB_IMAGE: ghcr.io/regen-bazaar/regenbazaar-web
+      BUILD_IMAGE: ghcr.io/regen-bazaar/regenbazaar-build
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: already built for this commit?
+        id: have
+        run: |
+          if docker buildx imagetools inspect "$WEB_IMAGE:$GITHUB_SHA" >/dev/null 2>&1 \
+             && docker buildx imagetools inspect "$BUILD_IMAGE:$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"; echo "both images for $GITHUB_SHA exist, nothing to build"
+          fi
+      - name: build image (recorder, migrate, indexers)
+        if: steps.have.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: build
+          push: true
+          provenance: false
+          tags: ${{ env.BUILD_IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            NEXT_PUBLIC_NETWORK=${{ vars.NEXT_PUBLIC_NETWORK }}
+            NEXT_PUBLIC_SALE_CURRENCY=${{ vars.NEXT_PUBLIC_SALE_CURRENCY }}
+            NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=${{ vars.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID }}
+            NEXT_PUBLIC_PRIVY_APP_ID=${{ vars.NEXT_PUBLIC_PRIVY_APP_ID }}
+          cache-from: type=gha,scope=rb
+          cache-to: type=gha,scope=rb,mode=max
+      - name: web image
+        if: steps.have.outputs.skip != 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: deploy/Dockerfile
+          target: runtime
+          push: true
+          provenance: false
+          tags: ${{ env.WEB_IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          build-args: |
+            NEXT_PUBLIC_NETWORK=${{ vars.NEXT_PUBLIC_NETWORK }}
+            NEXT_PUBLIC_SALE_CURRENCY=${{ vars.NEXT_PUBLIC_SALE_CURRENCY }}
+            NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID=${{ vars.NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID }}
+            NEXT_PUBLIC_PRIVY_APP_ID=${{ vars.NEXT_PUBLIC_PRIVY_APP_ID }}
+          cache-from: type=gha,scope=rb
+          cache-to: type=gha,scope=rb,mode=max
+
+  # Deploy app.regenbazaar.com after every green push to main (or a manual run on main).
+  # The runner never chooses what runs on the server: the key in DEPLOY_SSH_KEY is pinned in
+  # lpadmin's authorized_keys to a forced command (`sudo -n /usr/local/sbin/regenbazaar-deploy`,
+  # source in deploy/server/regenbazaar-deploy.sh), which deploys origin/main and nothing else:
+  # it pulls the images the `images` job pushed for that commit and switches nginx. It builds nothing.
+  # A leaked key can redeploy main; it cannot open a shell. No contract deploys, no on-chain txs.
+  deploy:
+    name: Deploy to app.regenbazaar.com
+    needs: [images]
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
     # A timeout or cancel is safe: the old container keeps serving until the new one is healthy (deploy/server/regenbazaar-deploy.sh).
-    timeout-minutes: 60
+    timeout-minutes: 30
     # One deploy at a time; a newer push waits instead of cancelling a half-done one.
     concurrency:
       group: deploy-prod

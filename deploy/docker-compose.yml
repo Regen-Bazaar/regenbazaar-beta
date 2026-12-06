@@ -36,7 +36,7 @@ services:
         NEXT_PUBLIC_SALE_CURRENCY: ${SALE_CURRENCY:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         NEXT_PUBLIC_PRIVY_APP_ID: ${PRIVY_APP_ID-cmx7i8awv00rw0hkzh2c1i6g5}
-    image: regenbazaar_build:latest
+    image: ${BUILD_IMAGE:-regenbazaar_build:latest}
     container_name: regenbazaar_migrate
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -76,7 +76,8 @@ services:
         NEXT_PUBLIC_SALE_CURRENCY: ${SALE_CURRENCY:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         NEXT_PUBLIC_PRIVY_APP_ID: ${PRIVY_APP_ID-cmx7i8awv00rw0hkzh2c1i6g5}
-    image: regenbazaar_web:latest
+    # CI builds this image (ghcr.io/regen-bazaar/regenbazaar-web:<sha>); the deploy script sets WEB_IMAGE.
+    image: ${WEB_IMAGE:-regenbazaar_web:latest}
     container_name: regenbazaar_web
     environment:
       NODE_ENV: production
@@ -146,7 +147,7 @@ services:
         NEXT_PUBLIC_SALE_CURRENCY: ${SALE_CURRENCY:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         NEXT_PUBLIC_PRIVY_APP_ID: ${PRIVY_APP_ID-cmx7i8awv00rw0hkzh2c1i6g5}
-    image: regenbazaar_build:latest
+    image: ${BUILD_IMAGE:-regenbazaar_build:latest}
     container_name: regenbazaar_recorder
     command: ["pnpm", "--filter", "web", "record", "loop"]
     environment:
@@ -181,7 +182,7 @@ services:
         NEXT_PUBLIC_SALE_CURRENCY: ${SALE_CURRENCY:-}
         NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: ${WALLETCONNECT_PROJECT_ID:-}
         NEXT_PUBLIC_PRIVY_APP_ID: ${PRIVY_APP_ID-cmx7i8awv00rw0hkzh2c1i6g5}
-    image: regenbazaar_build:latest
+    image: ${BUILD_IMAGE:-regenbazaar_build:latest}
     container_name: regenbazaar_indexer
     command: ["pnpm", "--filter", "indexer", "start"]
     environment:
@@ -214,7 +215,7 @@ services:
   # both networks (visitor picks in the header); only the indexers are per chain.
   indexer_rh:
     profiles: ["robinhood"]
-    image: regenbazaar_build:latest
+    image: ${BUILD_IMAGE:-regenbazaar_build:latest}
     container_name: regenbazaar_indexer_rh
     command: ["pnpm", "--filter", "indexer", "start"]
     environment:
