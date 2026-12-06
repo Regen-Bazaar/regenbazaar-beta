@@ -120,7 +120,7 @@ rollback() {
     if [ "$STATE_CHECKED_OUT" = 1 ] && [ -n "$PREV" ]; then
         git checkout -q -f -B main "$PREV"
     fi
-    echo "ROLLED BACK: ${PREV:+$(git rev-parse --short "$PREV" 2>/dev/null) }still live on $LIVE_SVC (site answers $(site_code))" >&2
+    echo "ROLLED BACK: the previous copy ($LIVE_SVC, ${PREV:-unknown commit}) is still live (site answers $(site_code))" >&2
 }
 on_exit() { local rc=$?; [ "$DONE" = 1 ] || rollback; exit $rc; }
 # Output may go to a dead SSH pipe after a cancel: log into a file from then on, run the EXIT trap, stop.
@@ -161,10 +161,17 @@ for i in 1 2 3 4 5; do
 done
 [ "$code" = 200 ] || { echo "site answered '$code' through nginx after the switch" >&2; exit 1; }
 DONE=1   # the new copy serves; from here nothing is undone
+echo "$TARGET" > DEPLOYED_COMMIT
 
 # --- 5. retire the old copy ---
-echo "$TARGET" > DEPLOYED_COMMIT
 sleep "$GRACE"   # let requests that started on the old copy finish
 compose stop "$LIVE_SVC" >/dev/null 2>&1 || log "warning: could not stop $LIVE_SVC (harmless, next deploy recreates it)"
+# The check in step 4 passed while the old copy still ran; now only the new one can answer.
+if [ "$(site_code)" != 200 ]; then
+    echo "site does not answer 200 with the old copy stopped: starting $LIVE_SVC and pointing nginx back" >&2
+    compose start "$LIVE_SVC" >/dev/null 2>&1; write_active "$LIVE_PORT" && nginx_apply
+    [ -n "$PREV" ] && echo "$PREV" > DEPLOYED_COMMIT
+    exit 1
+fi
 echo "OK: $(git rev-parse --short "$TARGET") is live"
 exit 0
