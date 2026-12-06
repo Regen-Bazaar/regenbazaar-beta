@@ -4,8 +4,9 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { eq } from "drizzle-orm";
 import { organizations } from "@rb/db/schema";
+import type { Badge } from "@rb/impact-engine";
 import { getDb } from "../../../lib/db";
-import { enabledNetworks } from "../../../lib/networks";
+import { currentNetwork } from "../../../lib/network-server";
 import { creatorProgress } from "../../../lib/purchase-record/progress";
 import { loadCatalogue, type CatalogueRow } from "../../../lib/catalogue-load";
 import { countryName } from "../../../lib/impact-facts";
@@ -24,6 +25,19 @@ export const dynamic = "force-dynamic";
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthYear = (d: Date) => `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+const BADGES_SHOWN = 4;
+
+function BadgeItem({ b }: { b: Badge }) {
+  return (
+    <li className="mi-badge" title={b.rule}>
+      <span className={`medal ${b.earned ? "" : "medal-off"}`}>
+        <Icon name={badgeIconName(b)} />
+      </span>
+      <span className={b.earned ? "" : "text-subtle"}>{b.name}</span>
+    </li>
+  );
+}
 
 const loadCreator = cache(async (slug: string) => {
   if (!/^[a-z0-9-]{1,80}$/.test(slug)) return null;
@@ -44,18 +58,13 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
   const org = await loadCreator((await params).slug);
   if (!org) notFound();
   const db = await getDb();
-  const c = await creatorProgress(db, org.walletAddress);
+  // One impact, one network: levels, badges, counts and cards are those of the network the visitor is on.
+  const net = await currentNetwork();
+  const c = await creatorProgress(db, org.walletAddress, { chainId: net.chain.id });
   const live = c.listings.filter((l) => !l.withdrawn);
 
-  // The creator's impacts as catalogue cards, each from the network it is listed on.
   const ids = [...new Set(live.map((l) => l.submissionId))];
-  const cards: CatalogueRow[] = [];
-  for (const n of enabledNetworks()) {
-    if (!live.some((l) => l.chainId === n.chain.id)) continue;
-    for (const r of await loadCatalogue(db, n, { ids })) {
-      if (r.card.state !== "unlisted" && !cards.some((x) => x.id === r.id)) cards.push(r);
-    }
-  }
+  const cards: CatalogueRow[] = (await loadCatalogue(db, net, { ids })).filter((r) => r.card.state !== "unlisted");
   cards.sort((a, b) => b.created - a.created);
   const onSale = cards.filter((r) => r.buyable).length;
 
@@ -121,7 +130,7 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
             <span className="medal medal-off">
               <Icon name="seal" />
             </span>
-            <h2>No verified impact yet</h2>
+            <h2>No verified impact on this network yet</h2>
             <p>Impacts appear here once a validator has checked them. Levels and badges start with the first one.</p>
             <Link href="/marketplace" className="textlink">
               <Icon name="store" />
@@ -179,18 +188,28 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
         <section className="sec pf-last">
           <h2>
             Badges{" "}
-            <small>{earned} earned</small>
+            <small>
+              {earned} of {badges.length}
+            </small>
           </h2>
           <ul className="mi-badges pf-badges">
-            {badges.map((b) => (
-              <li key={b.id} className="mi-badge" title={b.rule}>
-                <span className={`medal ${b.earned ? "" : "medal-off"}`}>
-                  <Icon name={badgeIconName(b)} />
-                </span>
-                <span className={b.earned ? "" : "text-subtle"}>{b.name}</span>
-              </li>
+            {badges.slice(0, BADGES_SHOWN).map((b) => (
+              <BadgeItem key={b.id} b={b} />
             ))}
           </ul>
+          {badges.length > BADGES_SHOWN && (
+            <details className="pf-all">
+              <summary className="textlink">
+                <span className="pf-closed">See all {badges.length}</span>
+                <span className="pf-opened">Show fewer</span>
+              </summary>
+              <ul className="mi-badges pf-badges">
+                {badges.slice(BADGES_SHOWN).map((b) => (
+                  <BadgeItem key={b.id} b={b} />
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       </div>
     </main>

@@ -1,6 +1,6 @@
 // Levels, badges, streaks and impact units of one wallet, as a buyer and as a creator (gamification v1).
 // Reads only our own tables (purchase record + impacts); the rules are the pure functions in @rb/impact-engine.
-import { and, asc, eq, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { editionEvents, impactSubmissions, listings, organizations } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import {
@@ -167,8 +167,34 @@ export interface CreatorProgress {
   updatedAt: Date | null;
 }
 
-/** A creator's levels and badges: impacts listed with this payout wallet, sales from the purchase record. */
-export async function creatorProgress(db: DB, wallet: string): Promise<CreatorProgress> {
+/**
+ * THE count of a creator's verified impacts: impacts a validator verified (verified or tokenized) that are listed and
+ * not withdrawn, per payout wallet (lower case). `chainId` narrows it to one network; without it all networks count.
+ * The ranks board, the impact page's creator block and the creator profile all read this one function.
+ */
+export async function verifiedImpactCounts(db: DB, opts: { chainId?: number; wallet?: string } = {}): Promise<Map<string, number>> {
+  const rows = await db
+    .select({ wallet: sql<string>`lower(${listings.beneficiary})`, n: sql<number>`count(distinct ${listings.submissionId})::int` })
+    .from(listings)
+    .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
+    .where(
+      and(
+        isNull(listings.withdrawnAt),
+        inArray(impactSubmissions.status, ["verified", "tokenized"]),
+        opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined,
+        opts.wallet ? sql`lower(${listings.beneficiary}) = ${normalizeWallet(opts.wallet)}` : undefined,
+      ),
+    )
+    .groupBy(sql`lower(${listings.beneficiary})`);
+  return new Map(rows.map((r) => [r.wallet, r.n]));
+}
+
+export async function verifiedImpactCount(db: DB, wallet: string, chainId?: number): Promise<number> {
+  return (await verifiedImpactCounts(db, { chainId, wallet })).get(normalizeWallet(wallet)) ?? 0;
+}
+
+/** A creator's levels and badges: impacts listed with this payout wallet, sales from the purchase record. With `chainId`: that network only. */
+export async function creatorProgress(db: DB, wallet: string, opts: { chainId?: number } = {}): Promise<CreatorProgress> {
   const w = normalizeWallet(wallet);
   const rows = await db
     .select({
@@ -194,7 +220,7 @@ export async function creatorProgress(db: DB, wallet: string): Promise<CreatorPr
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-    .where(sql`lower(${listings.beneficiary}) = ${w}`);
+    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
 
   // Sales: purchases of each listing's token on the contract generation it is sold on.
   const all = rows.length
@@ -250,7 +276,7 @@ export async function creatorProgress(db: DB, wallet: string): Promise<CreatorPr
     badges: creatorBadges(impacts),
     impactBadges: impactBadges(units),
     units,
-    verifiedImpacts: impacts.filter((i) => !i.impact.withdrawn).length,
+    verifiedImpacts: await verifiedImpactCount(db, w, opts.chainId),
     buyers: new Set(impacts.filter((i) => !i.impact.withdrawn).flatMap((i) => i.buyers)).size,
     listings: out.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()),
     updatedAt: (await recordStatus(db)).updatedAt,

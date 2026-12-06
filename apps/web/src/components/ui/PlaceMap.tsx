@@ -88,6 +88,11 @@ export function PlaceMap({
         });
         created = m;
         map.current = m;
+        // `compact: true` opens the credit on start; closed, it is one 44px button and the "i" opens it (the credit
+        // stays one tap away, as the licences ask).
+        const credit = box.current.querySelector(".maplibregl-ctrl-attrib");
+        credit?.removeAttribute("open");
+        credit?.classList.remove("maplibregl-compact-show");
         m.touchZoomRotate.disableRotation();
         m.addControl(new ml.NavigationControl({ showCompass: false }), "top-right");
         // Without the style there is no map at all: show the fallback. Later tile errors are left to the map.

@@ -66,8 +66,31 @@
 .pf .sec > h2 {
   font-size: 1.5rem;
 }
+.pf-badges {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+/* Words stay whole ("workshops held"); only a word longer than the cell breaks. */
 .pf-badges .mi-badge {
   cursor: default;
+  overflow-wrap: break-word;
+}
+.pf-all > summary {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 6px;
+  cursor: pointer;
+  list-style: none;
+}
+.pf-all > summary::-webkit-details-marker {
+  display: none;
+}
+.pf-all[open] .pf-closed,
+.pf-all:not([open]) .pf-opened {
+  display: none;
+}
+.pf-all .pf-badges {
+  margin-top: 8px;
 }
 @media (min-width: 1024px) {
   .pf {

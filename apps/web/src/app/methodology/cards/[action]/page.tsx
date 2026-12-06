@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { ACTION_WEIGHTS, ACTION_WEIGHTS_V02, CARDS_V02 } from "@rb/impact-engine";
+import { singularUnit } from "../../../../lib/unit-label";
 import { AREA_CHIP, AREA_ICON } from "../../../../lib/impact-facts";
 import { BackLink } from "../../../../components/impact/parts";
 import Link from "next/link";
@@ -123,7 +124,7 @@ export default async function Card({ params }: { params: Promise<{ action: strin
             <div>
               <span className="text-[0.9375rem] text-muted">Weight</span>
               <b className="block text-[1.5rem] font-normal leading-tight">
-                {w.aw.value} per {w.scoredUnit}
+                {w.aw.value} per {singularUnit(w.scoredUnit)}
               </b>
             </div>
             <span className={`badge ${sourced ? "badge-ok" : "badge-gold"} shrink-0`}>
@@ -140,7 +141,7 @@ export default async function Card({ params }: { params: Promise<{ action: strin
               <Icon name="clock" className="h-5 w-5" />
               <span className="flex-1">Value in v0.1</span>
               <span className="text-muted">
-                {v1.aw} per {v1.unit}
+                {v1.aw} per {singularUnit(v1.unit)}
               </span>
             </div>
           )}
@@ -153,7 +154,7 @@ export default async function Card({ params }: { params: Promise<{ action: strin
                     <Link href={`/methodology/cards/${k}`} className="flex min-h-12 items-center gap-3">
                       <span className="flex-1 leading-tight">{CARDS_V02[k].title}</span>
                       <span className="text-sm text-muted">
-                        {ACTION_WEIGHTS_V02[k].aw.value} per {ACTION_WEIGHTS_V02[k].scoredUnit}
+                        {ACTION_WEIGHTS_V02[k].aw.value} per {singularUnit(ACTION_WEIGHTS_V02[k].scoredUnit)}
                       </span>
                       <Icon name="chev" className="h-4 w-4" />
                     </Link>
