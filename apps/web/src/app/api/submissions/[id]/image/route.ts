@@ -3,6 +3,7 @@ import { impactSubmissions, organizations } from "@rb/db/schema";
 import { renderImpactCard } from "@rb/pipeline";
 import { getDb } from "../../../../../lib/db";
 import { cardHeadline, impactView } from "../../../../../lib/impact-view";
+import { isUuid } from "../../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -10,7 +11,7 @@ export const runtime = "nodejs";
 // Only approved reports are rendered publicly.
 export async function GET(_req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("not found", { status: 404 });
+  if (!isUuid(id)) return new Response("not found", { status: 404 });
   const db = await getDb();
   const [row] = await db
     .select({ s: impactSubmissions, orgName: organizations.name })

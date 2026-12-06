@@ -4,6 +4,7 @@ import { impactSubmissions } from "@rb/db/schema";
 import { getDb } from "../../../../../lib/db";
 import { requireActor } from "../../../../../lib/validator-auth";
 import { cleanPlaceNames, runProofFetch } from "../../../../../lib/review";
+import { isUuid } from "../../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const a = await requireActor(req);
   if ("response" in a) return a.response;
   const { id } = await ctx.params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!isUuid(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   let body: Record<string, unknown> = {};
   try {
     body = (await req.json()) as Record<string, unknown>;

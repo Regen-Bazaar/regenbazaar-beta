@@ -6,6 +6,7 @@ import { GOLD, LINE, MUTED, OG_SIZE, OgFrame, SURFACE, emblemSrc, ogFonts } from
 import { impactView } from "../../../lib/impact-view";
 import { AREA_CHIP, impactFacts, isArea, proofNumber } from "../../../lib/impact-facts";
 import { sdgNumbers } from "../../../lib/sdg";
+import { isUuid } from "../../../lib/uuid";
 
 export const alt = "Impact on Regen Bazaar";
 export const size = OG_SIZE;
@@ -14,7 +15,7 @@ export const contentType = "image/png";
 export default async function Image({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = await getDb();
-  const [row] = /^[0-9a-f-]{36}$/i.test(id)
+  const [row] = isUuid(id)
     ? await db
         .select({ s: impactSubmissions, orgName: organizations.name })
         .from(impactSubmissions)

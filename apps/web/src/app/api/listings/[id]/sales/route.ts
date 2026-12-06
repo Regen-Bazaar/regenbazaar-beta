@@ -5,6 +5,7 @@ import { getDb } from "../../../../../lib/db";
 import { logAction } from "../../../../../lib/action-log";
 import { clientIp, rateLimit } from "../../../../../lib/rate-limit";
 import { creatorSessionWallet } from "../../../../../lib/creator-auth";
+import { isUuid } from "../../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -19,7 +20,7 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   if (!wallet) return NextResponse.json({ error: "sign in with your payout wallet" }, { status: 401 });
   if (!rateLimit(`sales:${clientIp(req)}`, 30, 600_000)) return NextResponse.json({ error: "too many attempts, try again later" }, { status: 429 });
   const { id } = await ctx.params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "listing not found" }, { status: 404 });
+  if (!isUuid(id)) return NextResponse.json({ error: "listing not found" }, { status: 404 });
   let action: unknown;
   try {
     action = ((await req.json()) as { action?: unknown })?.action;

@@ -191,6 +191,15 @@ export async function POST(req: Request) {
   const db = await getDb();
   const [target] = await db.select().from(impactSubmissions).where(eq(impactSubmissions.id, submissionId)).limit(1);
   if (!target) return NextResponse.json({ error: "submission not found" }, { status: 404 });
+  // A decision (approve, reject, ask for more proof) is made only on an impact that is waiting for one. A rejected impact
+  // comes back to this state when its creator sends it again; a tokenized one is already listed and leaves through the
+  // withdrawal path, never through a reject. Checked before anything changes, so a refused call leaves no trace.
+  if (target.status !== "pending_verification") {
+    return NextResponse.json(
+      { error: `this impact is already ${target.status === "tokenized" ? "approved and listed" : target.status === "verified" ? "approved" : target.status === "rejected" ? "rejected" : "in status " + target.status}; a decision can only be made on an impact that is waiting for review`, current: target.status },
+      { status: 409 },
+    );
+  }
   // The public reason (shown on the impact page to the creator and buyers): required for a rejection and for a request.
   // Internal notes are a separate field (internalNote) and are never public.
   const note = typeof body.note === "string" ? body.note.trim() : "";
