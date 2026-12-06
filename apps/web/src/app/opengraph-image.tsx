@@ -1,5 +1,5 @@
 import { ImageResponse } from "next/og";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { impactSubmissions, listings } from "@rb/db/schema";
 import { getDb } from "../lib/db";
 import { MUTED, OG_SIZE, OgFrame, emblemSrc, ogFonts } from "../lib/og";
@@ -19,7 +19,7 @@ export default async function Image() {
       .select({ id: impactSubmissions.id, domain: impactSubmissions.domain, tags: impactSubmissions.frameworkTags })
       .from(listings)
       .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
-      .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
+      .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()))
       .orderBy(desc(listings.createdAt))
       .limit(60);
     // One impact per area first, so the picture shows what the marketplace holds; then the newest of the rest.

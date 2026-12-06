@@ -46,7 +46,7 @@ export default async function Home() {
   const verified = await db
     .select({ orgId: impactSubmissions.orgId, ivResult: impactSubmissions.ivResult })
     .from(impactSubmissions)
-    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]));
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()));
   const kinds = new Map<string, { icon: IconName; noun: string; total: number; impacts: number }>();
   for (const v of verified) {
     for (const f of impactFacts(v.ivResult)) {
