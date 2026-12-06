@@ -62,7 +62,11 @@ services:
     restart: unless-stopped
     # No host port for 5001 (RPC). Gateway 8080 reached via nginx only.
 
-  web:
+  # Two interchangeable copies of the web app for zero-downtime deploys: nginx points at one port
+  # (/etc/nginx/regenbazaar-active.conf), the deploy script (deploy/server/regenbazaar-deploy.sh) builds the
+  # image, starts the copy that is NOT live, health-checks it, flips nginx, then stops the old one.
+  # web_alt is the same service on WEB_PORT_ALT; it is only ever started by name (profile "alt").
+  web: &web_service
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -121,6 +125,13 @@ services:
       resources:
         limits:
           memory: 512M
+
+  web_alt:
+    <<: *web_service
+    container_name: regenbazaar_web_alt
+    profiles: ["alt"]
+    ports:
+      - "127.0.0.1:${WEB_PORT_ALT:-8014}:3000"
 
   # Purchase record job (gamification v1): reads edition events (bought, transferred, retired) of all three
   # networks into Postgres and keeps them current. Read-only on the chain, holds no key. One-off commands:

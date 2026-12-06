@@ -56,7 +56,8 @@ jobs:
     needs: [no-internal-docs, offchain, contracts]
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # A timeout or cancel is safe: the old container keeps serving until the new one is healthy (deploy/server/regenbazaar-deploy.sh).
+    timeout-minutes: 60
     # One deploy at a time; a newer push waits instead of cancelling a half-done one.
     concurrency:
       group: deploy-prod

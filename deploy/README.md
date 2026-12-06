@@ -63,12 +63,26 @@ Point the subdomain's DNS A record at the VPS before running certbot.
 ## Update a running deploy
 Merge to `main`. The `deploy` job in `.github/workflows/ci.yml` runs after CI passes, SSHes in with a key
 that can only run `/usr/local/sbin/regenbazaar-deploy` (source: `deploy/server/regenbazaar-deploy.sh`), and
-that script fetches `origin/main` into `/root/regenbazaar`, runs `docker compose up -d --build web recorder`,
-waits for 200 on `127.0.0.1:$WEB_PORT` and prints `OK: <sha> is live`. On failure it rolls back to the
-previous commit. Indexers, Postgres and IPFS are not recreated. A manual run: Actions → CI → Run workflow
-on `main`.
+that script fetches `origin/main` into `/root/regenbazaar`, then switches **without downtime**:
+builds `web` and `recorder` while the live copy keeps serving, starts the idle copy (`web` on `WEB_PORT` or
+`web_alt` on `WEB_PORT_ALT`, default 8014) on the new image, waits for 200 on its port, replaces `recorder`,
+rewrites `/etc/nginx/regenbazaar-active.conf` (the one line nginx's `regenbazaar_app` upstream includes), runs
+`nginx -t`, reloads nginx gracefully, checks the site through nginx, stops the old copy and prints
+`OK: <sha> is live`. Nothing user-visible changes before the nginx reload, so a failed health check, a cancelled
+or timed-out job or a dropped SSH connection leaves the old copy serving; whatever was already changed is undone
+(recorder back on its previous image, idle copy removed, checkout back on the live commit). Indexers, Postgres
+and IPFS are not recreated. A manual run: Actions -> CI -> Run workflow on `main`.
+
+Which copy is live: `cat /etc/nginx/regenbazaar-active.conf` (port 8012 = `regenbazaar_web`, 8014 = `regenbazaar_web_alt`);
+the other one is stopped. Never `docker compose up -d web` by hand: it would start the stopped copy next to the live one.
+For logs or `docker exec` use the container of the live port.
 
 On the server by hand (same thing): `sudo /usr/local/sbin/regenbazaar-deploy`.
+
+One-time setup of the switch (already done on the server 06.12.2026): in `/etc/nginx/sites-available/regenbazaar.conf`
+add the `upstream regenbazaar_app { include /etc/nginx/regenbazaar-active.conf; }` block and
+`proxy_pass http://regenbazaar_app;` (see `deploy/nginx/regenbazaar.conf.example`), create the active file with the
+current port, `nginx -t`, reload. The deploy script refuses to run without the file.
 
 Changing the server script: edit `deploy/server/regenbazaar-deploy.sh`, merge, then on the server
 `sudo install -o root -g root -m 0755 <file> /usr/local/sbin/regenbazaar-deploy`. A PR alone does not change
