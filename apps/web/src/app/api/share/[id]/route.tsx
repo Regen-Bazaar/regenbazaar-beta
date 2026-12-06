@@ -8,6 +8,7 @@ import { MUTED, OG_SIZE, OgFrame, OgTile, emblemSrc, ogFonts } from "../../../..
 import { AREA_CHIP, fmtQty, isArea, proofNumber } from "../../../../lib/impact-facts";
 import { impactView } from "../../../../lib/impact-view";
 import { sdgNumbers } from "../../../../lib/sdg";
+import { isUuid } from "../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ export const runtime = "nodejs";
 // It is drawn from the impact and a number of editions only. It knows no wallet, so it carries no name and no level.
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return new Response("not found", { status: 404 });
+  if (!isUuid(id)) return new Response("not found", { status: 404 });
   if (!rateLimit(`share:${clientIp(req)}`, 120, 3_600_000)) return new Response("too many requests", { status: 429 });
   const db = await getDb();
   const [s] = await db.select().from(impactSubmissions).where(eq(impactSubmissions.id, id)).limit(1);

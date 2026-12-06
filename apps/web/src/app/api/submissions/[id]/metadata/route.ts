@@ -6,6 +6,7 @@ import { parseProofLevel, type DomainScoreV02, type ExtractedAction, type Framew
 import { getDb } from "../../../../../lib/db";
 import { authenticate } from "../../../../../lib/validator-auth";
 import { siteUrl } from "../../../../../lib/site";
+import { isUuid } from "../../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ const PUBLIC_STATUSES = ["verified", "tokenized"];
 // Pending and rejected reports are visible to validators only (same gate as the card image).
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
   const { id } = await ctx.params;
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
+  if (!isUuid(id)) return NextResponse.json({ error: "not found" }, { status: 404 });
   const db = await getDb();
   const [s] = await db.select().from(impactSubmissions).where(eq(impactSubmissions.id, id)).limit(1);
   if (!s || (!PUBLIC_STATUSES.includes(s.status) && !(await authenticate(req)))) {

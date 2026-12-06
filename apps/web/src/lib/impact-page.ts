@@ -7,6 +7,7 @@ import { currentNetwork } from "./network-server";
 import { networkByChainId } from "./networks";
 import { tokenGeneration } from "./purchase-record/contracts";
 import { verifiedImpactCount } from "./purchase-record/progress";
+import { isUuid } from "./uuid";
 
 export const PUBLIC_STATUSES = ["verified", "tokenized"];
 
@@ -48,7 +49,7 @@ async function tokenCounts(chainId: number, generation: number, tokenId: string,
 
 /** Null when there is no such impact. Cached for the length of one request. */
 export const loadImpact = cache(async (id: string) => {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const NETWORK = await currentNetwork();
   const db = await getDb();
   const [row] = await db

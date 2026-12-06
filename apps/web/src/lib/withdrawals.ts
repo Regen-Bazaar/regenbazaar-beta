@@ -13,6 +13,7 @@ import { contractGenerationOf } from "./revision4";
 import { siteUrl } from "./site";
 import type { Actor } from "./validator-auth";
 import type { SignedAction } from "./action-signature";
+import { isUuid } from "./uuid";
 
 type Hex = `0x${string}`;
 
@@ -54,7 +55,7 @@ export async function fileRequest(
   input: { listingId: unknown; reason: unknown },
   resolve: (chainId: number) => Network | undefined = networkByChainId,
 ): Promise<Result> {
-  if (typeof input.listingId !== "string" || !/^[0-9a-f-]{36}$/i.test(input.listingId)) return fail(422, "listingId is required");
+  if (typeof input.listingId !== "string" || !isUuid(input.listingId)) return fail(422, "listingId is required");
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
   if (reason.length < REASON_MIN || reason.length > REASON_MAX) return fail(422, `reason must be ${REASON_MIN} to ${REASON_MAX} characters`);
   const [l] = await db.select().from(listings).where(eq(listings.id, input.listingId)).limit(1);

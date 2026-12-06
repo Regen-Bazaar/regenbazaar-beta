@@ -8,6 +8,7 @@ import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
 import {
+import { isUuid } from "../../../../../lib/uuid";
   PLATFORM_FEE_BPS,
   RESALE_FEE_BPS,
   RESALE_PARTNER_BPS,
@@ -24,8 +25,9 @@ const DEADLINE_SECS = 3600;
 // Revision 4: ?currency=<address> picks one of the network's stablecoins; the USD price is converted to it.
 // ?amount=<editions> (default 1) is what the buyer is about to redeem; it is checked against the edition limit.
 export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
-  if (!onchainEnabled()) return NextResponse.json({ error: "onchain not configured" }, { status: 503 });
   const { id } = await ctx.params;
+  if (!isUuid(id)) return NextResponse.json({ error: "listing not found" }, { status: 404 });
+  if (!onchainEnabled()) return NextResponse.json({ error: "onchain not configured" }, { status: 503 });
   const db = await getDb();
   const [l] = await db.select().from(listings).where(eq(listings.id, id)).limit(1);
   if (!l || !l.active) return NextResponse.json({ error: "listing not found" }, { status: 404 });

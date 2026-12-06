@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { getDb } from "../../../../../lib/db";
 import { requireActor } from "../../../../../lib/validator-auth";
 import { logAction } from "../../../../../lib/action-log";
+import { isUuid } from "../../../../../lib/uuid";
 
 export const runtime = "nodejs";
 
@@ -13,6 +14,7 @@ export async function DELETE(req: Request, ctx: { params: Promise<{ id: string }
   const a = await requireActor(req, "admin");
   if ("response" in a) return a.response;
   const { id } = await ctx.params;
+  if (!isUuid(id)) return NextResponse.json({ error: "listing not found" }, { status: 404 });
   const db = await getDb();
   const [before] = await db.select({ partnerId: listings.partnerId }).from(listings).where(eq(listings.id, id)).limit(1);
   if (!before) return NextResponse.json({ error: "listing not found" }, { status: 404 });
