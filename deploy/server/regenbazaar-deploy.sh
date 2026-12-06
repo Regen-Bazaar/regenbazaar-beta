@@ -20,6 +20,8 @@ SERVICES="web recorder"
 
 exec 9>/run/lock/regenbazaar-deploy.lock
 flock -w 1800 9 || { echo "another deploy still running after 30 min" >&2; exit 1; }
+# Server-wide heavy-job queue (Paul 06.12.2026): wait for VitaCrypt CI / LP heavy jobs, never block the deploy for long.
+exec 8>>/home/lpadmin/vitacrypt_ci/.lock; flock -w 1800 8 || echo "shared heavy lock busy 30 min, deploying anyway" >&2
 
 cd "$DIR"
 git() { command git -c safe.directory="$DIR" "$@"; }
