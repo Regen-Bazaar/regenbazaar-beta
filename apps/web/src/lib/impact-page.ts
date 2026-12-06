@@ -81,8 +81,8 @@ export const loadImpact = cache(async (id: string) => {
         .where(and(eq(withdrawalRequests.listingId, listing.id), eq(withdrawalRequests.status, "open")))
         .limit(1)
     : [];
-  // The same count as the ranks board and the creator profile: verified, listed, not withdrawn, on this network.
-  const creatorVerified = await verifiedImpactCount(db, row.orgWallet, NETWORK.chain.id);
+  // The same count as the ranks board and the creator profile: verified, listed, not withdrawn, on the network the impact is listed on (this one when it is not listed).
+  const creatorVerified = await verifiedImpactCount(db, row.orgWallet, elsewhere?.chainId ?? NETWORK.chain.id);
 
   return {
     NETWORK,
