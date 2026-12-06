@@ -5,6 +5,7 @@ import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "w
 import { NO_WALLET_HINT } from "../lib/wallet";
 import { NATIVE, erc20Abi, feeOverrides, redeemAbiV1, redeemAbiV2, redeemAbiV3 } from "../lib/chain";
 import { buyerCurrencies } from "../lib/networks";
+import { confirmedAndSynced } from "../lib/chain-wait";
 import { useNetwork } from "./NetworkProvider";
 import { useConnectWallet } from "./useConnectWallet";
 import { ErrorNote } from "./ErrorNote";
@@ -162,7 +163,7 @@ export function BuyButton({
             chainId: chain.id,
             ...(await feeOverrides(publicClient)),
           });
-          await publicClient.waitForTransactionReceipt({ hash: approveHash });
+          await confirmedAndSynced(publicClient, approveHash);
           setMsg("");
           setAllowed("done");
         } else setAllowed("not needed");
@@ -202,7 +203,7 @@ export function BuyButton({
       if (summary && publicClient) {
         let receipt;
         try {
-          receipt = await publicClient.waitForTransactionReceipt({ hash });
+          receipt = await confirmedAndSynced(publicClient, hash);
         } catch {
           setState("unknown");
           setOpen(true);

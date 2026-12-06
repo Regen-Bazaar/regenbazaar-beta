@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { feeOverrides, trwiAbi, trwiV4RetireAbi } from "../../lib/chain";
 import { networkByChainId } from "../../lib/networks";
+import { confirmedAndSynced } from "../../lib/chain-wait";
 import { useNetwork } from "../NetworkProvider";
 import { Icon } from "../ui/Icon";
 import { Emblem } from "../ui/Emblem";
@@ -30,7 +31,7 @@ export function useRetire() {
       net.primarySaleVersion === 3
         ? await writeContractAsync({ address: net.trwi, abi: trwiV4RetireAbi, functionName: "retire", args: [BigInt(tokenId), amount, ""], chainId: chain.id, ...fees })
         : await writeContractAsync({ address: net.trwi, abi: trwiAbi, functionName: "retire", args: [BigInt(tokenId), amount], chainId: chain.id, ...fees });
-    await publicClient?.waitForTransactionReceipt({ hash });
+    if (publicClient) await confirmedAndSynced(publicClient, hash);
     return hash;
   };
 }

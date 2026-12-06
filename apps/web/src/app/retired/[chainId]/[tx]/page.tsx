@@ -7,6 +7,8 @@ import { shareUnits, sumUnits } from "@rb/impact-engine";
 import { getDb } from "../../../../lib/db";
 import { networkByChainId } from "../../../../lib/networks";
 import { tokenGeneration } from "../../../../lib/purchase-record/contracts";
+import { retirementFromChain } from "../../../../lib/purchase-record/retirement-live";
+import { AutoRefresh } from "../../../../components/AutoRefresh";
 import { countryName, proofNumber } from "../../../../lib/impact-facts";
 import { fmt, impactView } from "../../../../lib/impact-view";
 import { sdgNumbers } from "../../../../lib/sdg";
@@ -28,7 +30,14 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
   const net = Number.isInteger(chainId) ? networkByChainId(chainId) : undefined;
   if (!net || !/^0x[0-9a-fA-F]{64}$/.test(tx)) notFound();
   const db = await getDb();
-  const rows = await db.select().from(editionEvents).where(and(eq(editionEvents.chainId, chainId), eq(editionEvents.txHash, tx.toLowerCase()), eq(editionEvents.kind, "retired")));
+  let rows: { tokenContract: string; tokenId: string; amount: string; inNameOf: string | null; blockTime: Date }[] = await db
+    .select()
+    .from(editionEvents)
+    .where(and(eq(editionEvents.chainId, chainId), eq(editionEvents.txHash, tx.toLowerCase()), eq(editionEvents.kind, "retired")));
+  // The job writes the row within about a minute. Until then the statement is read from the chain by its transaction.
+  if (!rows.length) {
+    rows = (await retirementFromChain(chainId, tx)).map((e) => ({ tokenContract: e.tokenContract, tokenId: e.tokenId, amount: e.amount, inNameOf: e.inNameOf, blockTime: e.blockTime ?? new Date() }));
+  }
   const explorer = net.chain.blockExplorers?.default.url;
   const txUrl = explorer ? `${explorer}/tx/${tx}` : null;
 
@@ -40,7 +49,8 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
             <Icon name="clock" />
           </span>
           <b className="text-title font-medium">This statement is not ready yet</b>
-          <p className="text-muted">A retirement appears here within 2 minutes of its transaction. Reload the page in a moment.</p>
+          <p className="text-muted">The chain has not shown this transaction yet. This page checks again by itself.</p>
+          <AutoRefresh every={5000} times={24} />
           {txUrl && (
             <a href={txUrl} target="_blank" rel="noopener noreferrer" className="textlink">
               <Icon name="link" />

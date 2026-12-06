@@ -426,7 +426,8 @@ test("currencies: revision 4 networks list their coins; today's networks keep th
   assert.equal(findBuyerCurrency(arbV4, "0x0000000000000000000000000000000000000000"), undefined, "no native coin");
   const celo = getNetwork("celo-sepolia");
   const celoV4 = { ...celo, primarySaleVersion: 3 as const };
-  assert.deepEqual(buyerCurrencies(celoV4).map((c) => [c.symbol, c.decimals]), [["USDC", 6], ["USDm (Celo dollar)", 18]]);
+  assert.deepEqual(buyerCurrencies(celoV4).map((c) => [c.symbol, c.decimals]), [["USDC", 6]]);
+  assert.equal(findBuyerCurrency(celoV4, "0xdE9e4C3ce781b4bA68120d6261cbad65ce0aB00b"), undefined, "USDm is not offered (owner decision 06.12.2026)");
   assert.equal(findBuyerCurrency(celoV4, "0xEF4d55D6dE8e8d73232827Cd1e9b2F2dBb45bC80"), undefined, "cUSD is not on the list");
 });
 
