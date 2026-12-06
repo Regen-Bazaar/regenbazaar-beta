@@ -10,6 +10,7 @@ import { AREA_CHIP, AREA_ICON, fmtQty, impactFacts } from "../../lib/impact-fact
 import { ListingCard } from "../../components/ListingCard";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import "./home.css";
+import { notHidden } from "../../lib/hidden-impacts";
 
 export const dynamic = "force-dynamic";
 

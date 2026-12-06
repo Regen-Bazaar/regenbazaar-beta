@@ -3,6 +3,7 @@ import { and, desc, inArray } from "drizzle-orm";
 import { impactSubmissions } from "@rb/db/schema";
 import { getDb } from "../../../lib/db";
 import { siteUrl } from "../../../lib/site";
+import { notHidden } from "../../../lib/hidden-impacts";
 
 export const runtime = "nodejs";
 

@@ -14,6 +14,7 @@ import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
 import { attachPhotos } from "../../../lib/media";
+import { notHidden } from "../../../lib/hidden-impacts";
 
 export const runtime = "nodejs";
 

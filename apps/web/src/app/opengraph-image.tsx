@@ -4,6 +4,7 @@ import { impactSubmissions, listings } from "@rb/db/schema";
 import { getDb } from "../lib/db";
 import { MUTED, OG_SIZE, OgFrame, emblemSrc, ogFonts } from "../lib/og";
 import { sdgNumbers } from "../lib/sdg";
+import { notHidden } from "../lib/hidden-impacts";
 
 export const alt = "Regen Bazaar: you buy impact that already happened";
 export const size = OG_SIZE;
