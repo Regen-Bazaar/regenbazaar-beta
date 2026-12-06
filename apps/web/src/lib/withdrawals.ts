@@ -84,8 +84,11 @@ export async function fileRequest(
         .where(and(eq(listings.id, l.id), eq(listings.active, true), isNull(listings.withdrawnAt)));
       return row;
     });
-  } catch {
-    // withdrawal_requests_one_open_idx: another validator filed at the same moment
+  } catch (e) {
+    // withdrawal_requests_one_open_idx: another validator filed at the same moment. Any other error is not a duplicate.
+    const c = e as { code?: string; message?: string; cause?: { code?: string; message?: string } };
+    const dup = c.code === "23505" || c.cause?.code === "23505" || /one_open_idx|duplicate key/i.test(`${c.message ?? ""} ${c.cause?.message ?? ""}`);
+    if (!dup) throw e;
     return fail(409, "a withdrawal request for this listing is already open");
   }
   await logAction(db, actor, { action: "withdraw_request", objectType: "listing", objectId: l.id, after: { requestId: r.id, status: "open" }, note: reason });
