@@ -129,7 +129,7 @@ rollback() {
         echo "    nginx points at $LIVE_SVC ($LIVE_PORT) again" >&2
     fi
     if [ "$STATE_RECORDER" = 1 ]; then
-        BUILD_IMAGE=$rec_img compose up -d --no-build --pull never --no-deps recorder
+        BUILD_IMAGE=regenbazaar_build:rollback compose up -d --no-build --pull never --no-deps recorder
         echo "    recorder back on the previous image" >&2
     fi
     if [ "$STATE_IDLE_STARTED" = 1 ]; then
@@ -149,8 +149,9 @@ trap on_signal HUP INT TERM PIPE
 # --- 1. pull the images CI built for this commit (live copy untouched) ---
 git checkout -q -f -B main "$TARGET"
 STATE_CHECKED_OUT=1
-# Fast way back for the recorder: the image its running container uses right now (an image id, stays valid after retagging).
+# Fast way back for the recorder: the image its running container uses right now (tagged so compose can name it).
 rec_img=$(cont_img regenbazaar_recorder)
+[ -n "$rec_img" ] && docker tag "$rec_img" regenbazaar_build:rollback
 pull_image() {  # pull_image <ref>: retried, because the images of a push that just landed may still be building
     local i err
     for i in $(seq 1 "$PULL_TRIES"); do
@@ -203,7 +204,7 @@ if [ "$(site_code)" != 200 ]; then
 fi
 
 # --- 6. remove old images of OUR two repositories (keep the newest 3 and the previous commit); never a prune ---
-cleanup_images() {
+cleanup_images() (
     set +e +o pipefail
     local repo tag
     for repo in regenbazaar-web regenbazaar-build; do
@@ -212,7 +213,7 @@ cleanup_images() {
             [ "$tag" = "$TARGET" ] || [ "$tag" = "$PREV" ] || docker rmi "$REG/$repo:$tag" >/dev/null 2>&1
         done
     done
-}
+)
 cleanup_images || true
 echo "OK: $(git rev-parse --short "$TARGET") is live"
 exit 0
