@@ -322,11 +322,19 @@ const listingRow = async (id: string) => (await db.select().from(schema.listings
 const voucherOf = (id: string) => voucherRoute.GET(req(`/api/listings/${id}/voucher?currency=${USDC_ARB}`), params(id));
 
 test("withdraw: an open request pauses sales (voucher closed), a rejection puts them back", async () => {
+  process.env.VOUCHER_SIGNER_PRIVATE_KEY = generatePrivateKey(); // a revision 4 voucher is signed by its own key
+  try {
+    await pauseAndResume();
+  } finally {
+    delete process.env.VOUCHER_SIGNER_PRIVATE_KEY;
+  }
+});
+async function pauseAndResume() {
   const v = await addUser("validator");
   const a = await addUser("admin");
   const l = await insertListing({ generation: 4 });
   const open = (await voucherOf(l.id)).status;
-  assert.notEqual(open, 404, "on sale before the request");
+  assert.equal(open, 200, "on sale before the request");
   assert.equal((await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4)).status, 201);
   const paused = await listingRow(l.id);
   assert.equal(paused.active, false);
@@ -339,7 +347,7 @@ test("withdraw: an open request pauses sales (voucher closed), a rejection puts 
   assert.equal(back.active, true);
   assert.equal(back.pausedByRequestAt, null);
   assert.equal((await voucherOf(l.id)).status, open, "the voucher answers as before the request");
-});
+}
 
 test("withdraw: a listing that was already paused stays paused after a rejection; a request filed on a paused listing does not mark it", async () => {
   const v = await addUser("validator");
