@@ -61,17 +61,30 @@ Point the subdomain's DNS A record at the VPS before running certbot.
 - HelpRent sites (helprentphangan.com, test.helprentphangan.com) still respond — compare before/after.
 
 ## Update a running deploy
-Merge to `main`. The `deploy` job in `.github/workflows/ci.yml` runs after CI passes, SSHes in with a key
-that can only run `/usr/local/sbin/regenbazaar-deploy` (source: `deploy/server/regenbazaar-deploy.sh`), and
-that script fetches `origin/main` into `/root/regenbazaar`, then switches **without downtime**:
-builds `web` and `recorder` while the live copy keeps serving, starts the idle copy (`web` on `WEB_PORT` or
-`web_alt` on `WEB_PORT_ALT`, default 8014) on the new image, waits for 200 on its port, replaces `recorder`,
-rewrites `/etc/nginx/regenbazaar-active.conf` (the one line nginx's `regenbazaar_app` upstream includes), runs
-`nginx -t`, reloads nginx gracefully, checks the site through nginx, stops the old copy and prints
-`OK: <sha> is live`. Nothing user-visible changes before the nginx reload, so a failed health check, a cancelled
-or timed-out job or a dropped SSH connection leaves the old copy serving; whatever was already changed is undone
-(recorder back on its previous image, idle copy removed, checkout back on the live commit). Indexers, Postgres
-and IPFS are not recreated. A manual run: Actions -> CI -> Run workflow on `main`.
+Merge to `main`. After CI passes, the `images` job builds two images on a GitHub runner and pushes them to GHCR
+tagged with the commit sha: `ghcr.io/regen-bazaar/regenbazaar-web:<sha>` (runtime) and
+`ghcr.io/regen-bazaar/regenbazaar-build:<sha>` (used by recorder, migrate and the indexers). The `NEXT_PUBLIC_*`
+build values come from repo variables (Settings -> Variables; public by nature). Then the `deploy` job SSHes in
+with a key that can only run `/usr/local/sbin/regenbazaar-deploy` (source: `deploy/server/regenbazaar-deploy.sh`).
+That script fetches `origin/main` into `/root/regenbazaar`, then switches **without downtime** and **without
+building anything**: pulls the two images for that sha (refuses if they do not exist; waits up to 15 min for a push
+whose images are still building), starts the idle copy (`web` on `WEB_PORT` or `web_alt` on `WEB_PORT_ALT`, default
+8014) on the new image, waits for 200 on its port, replaces `recorder`, rewrites `/etc/nginx/regenbazaar-active.conf`
+(the one line nginx's `regenbazaar_app` upstream includes), runs `nginx -t`, reloads nginx gracefully, checks the
+site through nginx, stops the old copy and prints `OK: <sha> is live`. Nothing user-visible changes before the
+nginx reload, so a failed health check, a cancelled or timed-out job or a dropped SSH connection leaves the old
+copy serving; whatever was already changed is undone (recorder back on its previous image, idle copy removed,
+checkout back on the live commit). Re-running a deploy of a sha that is already live (same sha, containers on those
+images, site 200) prints the OK line and changes nothing. Indexers, Postgres and IPFS are not recreated. A manual
+run: Actions -> CI -> Run workflow on `main`.
+
+Images: compose reads `WEB_IMAGE` and `BUILD_IMAGE` (the script sets them to the sha tags); without them it falls
+back to the local `regenbazaar_web:latest` / `regenbazaar_build:latest`, so a hand build
+(`docker compose --env-file .env up -d --build web recorder`) still works. The packages are public (no pull
+credential on the server, no secrets in the images: `.dockerignore` keeps `.env`/`.git` out, keys arrive at run
+time from `deploy/.env`). After a successful deploy the script removes old tags of `regenbazaar-web` and
+`regenbazaar-build` only (keeps the newest 3 and the previous commit); it never runs a prune. Rollback to an older
+sha: `docker pull` its two images, or redeploy that commit's merge by reverting on `main`.
 
 Which copy is live: `cat /etc/nginx/regenbazaar-active.conf` (port 8012 = `regenbazaar_web`, 8014 = `regenbazaar_web_alt`);
 the other one is stopped. Never `docker compose up -d web` by hand: it would start the stopped copy next to the live one.
