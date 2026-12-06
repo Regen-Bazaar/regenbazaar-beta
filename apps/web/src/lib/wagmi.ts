@@ -2,6 +2,7 @@ import { createConfig, http } from "wagmi";
 import { injected, walletConnect } from "wagmi/connectors";
 import type { Chain } from "viem";
 import { allNetworks } from "./networks";
+import { PRIVY_ENABLED } from "./privy";
 
 const chains = allNetworks().map((n) => n.chain) as [Chain, ...Chain[]];
 
@@ -13,11 +14,16 @@ export const WALLETCONNECT_PROJECT_ID = process.env.NEXT_PUBLIC_WALLETCONNECT_PR
 // Providers, so only add the connector in the browser (it is never used during SSR).
 const isBrowser = typeof window !== "undefined";
 
+// With Privy on, its own sign-in window handles QR and mobile wallets with its own WalletConnect (2.26). This
+// config is then not used by any provider, but building the connector here would still start a second WalletConnect
+// core of another version (2.21), and Privy's pairing fails with "relayer.publishCustom is not a function".
+const OWN_WALLETCONNECT = WALLETCONNECT_PROJECT_ID !== "" && isBrowser && !PRIVY_ENABLED;
+
 export const wagmiConfig = createConfig({
   chains,
   connectors: [
     injected(),
-    ...(WALLETCONNECT_PROJECT_ID && isBrowser
+    ...(OWN_WALLETCONNECT
       ? [
           walletConnect({
             projectId: WALLETCONNECT_PROJECT_ID,
