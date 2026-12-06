@@ -3,7 +3,7 @@
 // impact is marked withdrawn on TRWIV4 and its attestation is revoked in EAS, then the listing is closed.
 // Revision 4 networks only: on today's contracts there is nothing on-chain to withdraw, so requests are refused.
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, isNull, lt, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { listings, withdrawalRequests } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { logAction } from "./action-log";
@@ -71,10 +71,19 @@ export async function fileRequest(
   if (open) return fail(409, "a withdrawal request for this listing is already open");
   let r: typeof withdrawalRequests.$inferSelect;
   try {
-    [r] = await db
-      .insert(withdrawalRequests)
-      .values({ listingId: l.id, requestedBy: actor.userId, requestedWallet: actor.wallet, reason })
-      .returning();
+    // Sales stand still while the request is open: the listing is paused in the same step (only if it was on sale; a
+    // pause by the creator or by Regen Bazaar stays what it was). A rejection puts the sale back.
+    r = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .insert(withdrawalRequests)
+        .values({ listingId: l.id, requestedBy: actor.userId, requestedWallet: actor.wallet, reason })
+        .returning();
+      await tx
+        .update(listings)
+        .set({ active: false, pausedByRequestAt: new Date() })
+        .where(and(eq(listings.id, l.id), eq(listings.active, true), isNull(listings.withdrawnAt)));
+      return row;
+    });
   } catch {
     // withdrawal_requests_one_open_idx: another validator filed at the same moment
     return fail(409, "a withdrawal request for this listing is already open");
@@ -103,11 +112,21 @@ export async function decideRequest(
 
   if (decision === "reject") {
     // Only an untouched request can be rejected: once approval started, the chain steps must be finished.
-    const done = await db
-      .update(withdrawalRequests)
-      .set({ status: "rejected", decidedBy: actor.userId, decidedAt: new Date(), decisionNote: note })
-      .where(and(eq(withdrawalRequests.id, r.id), eq(withdrawalRequests.status, "open")))
-      .returning({ id: withdrawalRequests.id });
+    const done = await db.transaction(async (tx) => {
+      const rows = await tx
+        .update(withdrawalRequests)
+        .set({ status: "rejected", decidedBy: actor.userId, decidedAt: new Date(), decisionNote: note })
+        .where(and(eq(withdrawalRequests.id, r.id), eq(withdrawalRequests.status, "open")))
+        .returning({ id: withdrawalRequests.id });
+      if (rows.length === 0) return rows;
+      // The sale the request paused comes back, unless the creator stopped it too (their Stop stays until they resume).
+      await tx
+        .update(listings)
+        .set({ active: true })
+        .where(and(eq(listings.id, l.id), isNotNull(listings.pausedByRequestAt), isNull(listings.pausedByCreatorAt), isNull(listings.withdrawnAt)));
+      await tx.update(listings).set({ pausedByRequestAt: null }).where(eq(listings.id, l.id));
+      return rows;
+    });
     if (done.length === 0) return fail(409, "request is no longer open");
     await logAction(db, actor, { action: "withdraw_reject", objectType: "listing", objectId: l.id, before: { requestId: r.id, status: "open" }, after: { status: "rejected" }, note });
     return { status: 200, body: { ok: true, status: "rejected" } };
@@ -203,7 +222,7 @@ export async function decideRequest(
       .returning({ id: withdrawalRequests.id });
     if (rows.length === 0) return false; // the lease expired and another attempt took over: it finalises
     // Any pause by Regen Bazaar clears the creator's stamp, so a creator's Resume can never undo it.
-    await tx.update(listings).set({ withdrawnAt: now, withdrawnReason: r.reason, active: false, pausedByCreatorAt: null }).where(eq(listings.id, l.id));
+    await tx.update(listings).set({ withdrawnAt: now, withdrawnReason: r.reason, active: false, pausedByCreatorAt: null, pausedByRequestAt: null }).where(eq(listings.id, l.id));
     return true;
   });
   if (!finished) return fail(409, "another admin is finishing this withdrawal; try again in a few minutes");

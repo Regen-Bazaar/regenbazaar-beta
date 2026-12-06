@@ -35,7 +35,15 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const actor = { wallet };
 
   if (action === "stop") {
-    if (!l.active) return NextResponse.json({ ok: true, active: false }); // already paused (by anyone): nothing to do
+    if (!l.active) {
+      // Already paused. If only an open withdrawal request holds the sale, the creator's Stop is recorded too, so a
+      // rejected request does not put the sale back against their wish.
+      if (l.pausedByRequestAt && !l.pausedByCreatorAt) {
+        await db.update(listings).set({ pausedByCreatorAt: new Date() }).where(and(eq(listings.id, id), eq(listings.active, false), isNull(listings.pausedByCreatorAt), isNull(listings.withdrawnAt)));
+        await logAction(db, null, { action: "creator_stop_sales", objectType: "listing", objectId: id, wallet: actor.wallet, before: { active: false }, after: { active: false } });
+      }
+      return NextResponse.json({ ok: true, active: false });
+    }
     const [changed] = await db
       .update(listings)
       .set({ active: false, pausedByCreatorAt: new Date() })

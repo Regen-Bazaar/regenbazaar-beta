@@ -211,6 +211,26 @@ test("resume is refused on a pause the creator did not make, during an open revi
   assert.equal((await listing(gone.listingId)).active, false);
 });
 
+test("a Stop during an open withdrawal request is recorded, and a rejected request then leaves sales stopped", async () => {
+  const a = fresh();
+  const cookie = await signIn(a);
+  const { listingId } = await listingFor(a.address);
+  // what filing a request does to a listing that is on sale
+  await db.update(schema.listings).set({ active: false, pausedByRequestAt: new Date() }).where(eq(schema.listings.id, listingId));
+  const [req1] = await db.insert(schema.withdrawalRequests).values({ listingId, reason: "same days sold twice" }).returning();
+  assert.equal((await sales(listingId, "stop", cookie)).status, 200);
+  assert.ok((await listing(listingId)).pausedByCreatorAt, "the creator's Stop is kept");
+  assert.equal((await sales(listingId, "resume", cookie)).status, 409, "resume stays refused while the request is open");
+  const admin = { userId: null, wallet: null, name: "admin", role: "admin" as const, via: "shared" as const };
+  const { decideRequest } = await import("../src/lib/withdrawals");
+  assert.equal((await decideRequest(db, admin, req1.id, { decision: "reject", note: null }, {} as never)).status, 200);
+  const after = await listing(listingId);
+  assert.equal(after.active, false);
+  assert.equal(after.pausedByRequestAt, null);
+  assert.equal((await sales(listingId, "resume", cookie)).status, 200, "after the decision the creator can resume");
+  assert.equal((await listing(listingId)).active, true);
+});
+
 test("stop sales does not touch price, editions or the payout wallet", async () => {
   const a = fresh();
   const { listingId } = await listingFor(a.address);

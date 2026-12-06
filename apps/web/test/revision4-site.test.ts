@@ -317,6 +317,57 @@ test("withdraw: a validator files a request with a reason; duplicates and short 
   assert.equal(lines[0].actorId, v.id);
 });
 
+const USDC_ARB = "0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d";
+const listingRow = async (id: string) => (await db.select().from(schema.listings).where(eq(schema.listings.id, id)))[0];
+const voucherOf = (id: string) => voucherRoute.GET(req(`/api/listings/${id}/voucher?currency=${USDC_ARB}`), params(id));
+
+test("withdraw: an open request pauses sales (voucher closed), a rejection puts them back", async () => {
+  const v = await addUser("validator");
+  const a = await addUser("admin");
+  const l = await insertListing({ generation: 4 });
+  const open = (await voucherOf(l.id)).status;
+  assert.notEqual(open, 404, "on sale before the request");
+  assert.equal((await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4)).status, 201);
+  const paused = await listingRow(l.id);
+  assert.equal(paused.active, false);
+  assert.ok(paused.pausedByRequestAt);
+  assert.equal(paused.pausedByCreatorAt, null);
+  assert.equal((await voucherOf(l.id)).status, 404, "closed like Stop sales");
+  const [r] = await db.select().from(schema.withdrawalRequests);
+  assert.equal((await decideRequest(db, a.actor, r.id, { decision: "reject", note: "evidence checks out" }, fakeChain().ops, resolveV4)).status, 200);
+  const back = await listingRow(l.id);
+  assert.equal(back.active, true);
+  assert.equal(back.pausedByRequestAt, null);
+  assert.equal((await voucherOf(l.id)).status, open, "the voucher answers as before the request");
+});
+
+test("withdraw: a listing that was already paused stays paused after a rejection; a request filed on a paused listing does not mark it", async () => {
+  const v = await addUser("validator");
+  const a = await addUser("admin");
+  const l = await insertListing({ generation: 4 });
+  await db.update(schema.listings).set({ active: false, pausedByCreatorAt: new Date() }).where(eq(schema.listings.id, l.id));
+  await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4);
+  assert.equal((await listingRow(l.id)).pausedByRequestAt, null);
+  const [r] = await db.select().from(schema.withdrawalRequests);
+  await decideRequest(db, a.actor, r.id, { decision: "reject", note: null }, fakeChain().ops, resolveV4);
+  const after = await listingRow(l.id);
+  assert.equal(after.active, false);
+  assert.ok(after.pausedByCreatorAt, "the creator's own Stop is untouched");
+});
+
+test("withdraw: a creator Stop during an open request survives a rejection", async () => {
+  const v = await addUser("validator");
+  const a = await addUser("admin");
+  const l = await insertListing({ generation: 4 });
+  await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4);
+  await db.update(schema.listings).set({ pausedByCreatorAt: new Date() }).where(eq(schema.listings.id, l.id)); // what the creator's Stop records
+  const [r] = await db.select().from(schema.withdrawalRequests);
+  await decideRequest(db, a.actor, r.id, { decision: "reject", note: null }, fakeChain().ops, resolveV4);
+  const after = await listingRow(l.id);
+  assert.equal(after.active, false);
+  assert.equal(after.pausedByRequestAt, null);
+});
+
 test("withdraw: a listing on today's contracts cannot be withdrawn even on a revision 4 network", async () => {
   const v = await addUser("validator");
   const l = await insertListing({ generation: 3 });

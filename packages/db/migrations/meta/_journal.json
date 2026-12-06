@@ -120,6 +120,13 @@
       "when": 1796290072140,
       "tag": "0016_action_signature",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796293672140,
+      "tag": "0017_listing_paused_by_request",
+      "breakpoints": true
     }
   ]
 }

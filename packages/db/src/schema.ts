@@ -258,6 +258,9 @@ export const listings = pgTable("listings", {
   // "Stop sales" by the creator (site pause, next-version 2.7 row 6). Set together with active = false; only a
   // pause the creator made can be resumed by the creator. Any pause by a validator or an admin clears it.
   pausedByCreatorAt: timestamp("paused_by_creator_at", { withTimezone: true }),
+  // Sales paused because a validator filed a withdrawal request (active = false is set with it, only if the listing was
+  // on sale). A rejected request puts the sale back, unless the creator paused it too (pausedByCreatorAt).
+  pausedByRequestAt: timestamp("paused_by_request_at", { withTimezone: true }),
 }, (t) => [uniqueIndex("listings_chain_token_idx").on(t.chainId, t.tokenId)]);
 
 // A validator's request to withdraw a false claim; only an admin decides. Rows are never deleted.

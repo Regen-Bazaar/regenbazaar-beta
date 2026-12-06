@@ -1,0 +1,1 @@
+ALTER TABLE "listings" ADD COLUMN "paused_by_request_at" timestamp with time zone;
