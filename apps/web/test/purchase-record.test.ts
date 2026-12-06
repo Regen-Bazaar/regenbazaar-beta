@@ -429,3 +429,35 @@ test("the contract list covers every contract the site sells on today, with the 
   assert.equal(tokenGeneration(421614, "0xa9C4FFDA1Be1b2eFd05FAE25A48399E17D4D2cf8"), 4);
   assert.equal(tokenGeneration(421614, addr(1)), null);
 });
+
+// ---- the statement straight from the chain (E-1) and waiting for the node (F-4) ----
+
+test("statement from the chain: a successful retirement of a known tRWI is read by its transaction before the job wrote it", async () => {
+  const { retirementFromChain } = await import("../src/lib/purchase-record/retirement-live");
+  const real = RECORDED_CHAINS.find((c) => c.chainId === 421614)!;
+  const token4 = real.contracts.find((c) => c.role === "token" && c.generation === 4)!.address;
+  const tx = hash(0xfeed);
+  const stmt = log(token4, event("ContributionStatement", 6), { statementId: 9n, tokenId: 53n, holder: ALICE, amount: 2n, impactValue: 5n, inNameOf: "Alice" }, 77, tx);
+  const reader = (status: "success" | "reverted", logs: RawLog[]) => ({ receipt: async () => ({ status, logs }), blockTime: async () => new Date("2026-12-06T10:00:00Z") });
+  const rows = await retirementFromChain(421614, tx, reader("success", [stmt]));
+  assert.deepEqual(rows.map((r) => [r.kind, r.tokenId, r.amount, r.inNameOf, r.tokenContract, r.txHash]), [["retired", "53", "2", "Alice", token4, tx]]);
+  assert.equal(rows[0].blockTime?.toISOString(), "2026-12-06T10:00:00.000Z");
+  // the same decoding as the job: a contract the record does not know, a reverted transaction, an unknown hash, a bad hash
+  const stranger = log(STRANGER, event("ContributionStatement", 6), { statementId: 1n, tokenId: 1n, holder: ALICE, amount: 1n, impactValue: 1n, inNameOf: "" }, 77, tx);
+  assert.deepEqual(await retirementFromChain(421614, tx, reader("success", [stranger])), []);
+  assert.deepEqual(await retirementFromChain(421614, tx, reader("reverted", [stmt])), []);
+  assert.deepEqual(await retirementFromChain(421614, tx, { receipt: async () => null, blockTime: async () => new Date() }), []);
+  assert.deepEqual(await retirementFromChain(421614, "0x12", reader("success", [stmt])), []);
+  assert.deepEqual(await retirementFromChain(1, tx, reader("success", [stmt])), []);
+  // a log of another transaction in the same receipt is ignored
+  assert.deepEqual(await retirementFromChain(421614, tx, reader("success", [{ ...stmt, transactionHash: hash(0xbeef) }])), []);
+});
+
+test("waitForBlock: waits until the node reaches the receipt's block, gives up after the time limit", async () => {
+  const { waitForBlock } = await import("../src/lib/chain-wait");
+  let head = 98n;
+  const client = { getBlockNumber: async () => head++ };
+  assert.equal(await waitForBlock(client, 100n, { timeoutMs: 2_000, intervalMs: 1 }), true);
+  assert.equal(await waitForBlock({ getBlockNumber: async () => 5n }, 100n, { timeoutMs: 30, intervalMs: 5 }), false);
+  assert.equal(await waitForBlock({ getBlockNumber: async () => { throw new Error("block is out of range"); } }, 1n, { timeoutMs: 30, intervalMs: 5 }), false);
+});

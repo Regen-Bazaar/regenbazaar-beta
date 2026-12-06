@@ -96,7 +96,7 @@
     }
   },
   "revision4": {
-    "status": "deployed 02.12.2026 after audit fix M-1 (PR #135), NOT switched: networks.ts keeps primarySaleVersion 2; the old sale keeps its minting right",
+    "status": "deployed 02.12.2026 after audit fix M-1 (PR #135), switched 02.12.2026: networks.ts uses primarySaleVersion 3 (RegenPrimarySaleV3) since then",
     "deployedAt": "2026-12-02",
     "startBlock": 334407663,
     "script": "script/DeployRevision4.s.sol (main c78d30a, includes #132 edition cap and #135 M-1 fix)",
