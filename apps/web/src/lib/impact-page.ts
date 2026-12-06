@@ -6,6 +6,7 @@ import { getDb } from "./db";
 import { currentNetwork } from "./network-server";
 import { networkByChainId } from "./networks";
 import { tokenGeneration } from "./purchase-record/contracts";
+import { verifiedImpactCount } from "./purchase-record/progress";
 
 export const PUBLIC_STATUSES = ["verified", "tokenized"];
 
@@ -51,7 +52,7 @@ export const loadImpact = cache(async (id: string) => {
   const NETWORK = await currentNetwork();
   const db = await getDb();
   const [row] = await db
-    .select({ s: impactSubmissions, orgId: organizations.id, orgName: organizations.name, orgSlug: organizations.slug })
+    .select({ s: impactSubmissions, orgId: organizations.id, orgName: organizations.name, orgSlug: organizations.slug, orgWallet: organizations.walletAddress })
     .from(impactSubmissions)
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
     .where(eq(impactSubmissions.id, id))
@@ -80,10 +81,8 @@ export const loadImpact = cache(async (id: string) => {
         .where(and(eq(withdrawalRequests.listingId, listing.id), eq(withdrawalRequests.status, "open")))
         .limit(1)
     : [];
-  const [{ n: creatorVerified }] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(impactSubmissions)
-    .where(and(eq(impactSubmissions.orgId, row.orgId), inArray(impactSubmissions.status, ["verified", "tokenized"])));
+  // The same count as the ranks board and the creator profile: verified, listed, not withdrawn, on the network the impact is listed on (this one when it is not listed).
+  const creatorVerified = await verifiedImpactCount(db, row.orgWallet, elsewhere?.chainId ?? NETWORK.chain.id);
 
   return {
     NETWORK,

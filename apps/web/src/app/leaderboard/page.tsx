@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { fmtPoints, fmtPointsToGo, type ImpactDomain } from "@rb/impact-engine";
 import { getDb } from "../../lib/db";
+import { currentNetwork } from "../../lib/network-server";
 import { DOMAIN_KEYS } from "../../lib/impact-view";
 import { AREA_CHIP, AREA_ICON } from "../../lib/impact-facts";
 import { buyersBoard, creatorsBoard } from "../../lib/boards";
@@ -24,7 +25,8 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
   const area: ImpactDomain = DOMAIN_KEYS.includes(sp.domain as ImpactDomain) ? (sp.domain as ImpactDomain) : DOMAIN_KEYS[0];
   const side = sp.side === "buyers" ? "buyers" : "creators";
   const db = await getDb();
-  const rows = side === "creators" ? await creatorsBoard(db, area) : [];
+  const chainId = (await currentNetwork()).chain.id;
+  const rows = side === "creators" ? await creatorsBoard(db, area, { chainId }) : [];
   const buyers = side === "buyers" ? await buyersBoard(db, area) : [];
   const name = AREA_CHIP[area];
 
@@ -32,7 +34,7 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
   let other: ImpactDomain | null = null;
   if (side === "creators" && rows.length === 0) {
     for (const k of DOMAIN_KEYS) {
-      if (k !== area && (await creatorsBoard(db, k, { limit: 1 })).length > 0) {
+      if (k !== area && (await creatorsBoard(db, k, { limit: 1, chainId })).length > 0) {
         other = k;
         break;
       }

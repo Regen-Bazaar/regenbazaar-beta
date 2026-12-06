@@ -6,6 +6,7 @@ import { buyerProfiles, impactSubmissions, listings, organizations } from "@rb/d
 import type { DB } from "@rb/db";
 import { IMPACT_AREAS, areaLevel, creatorLevels, type AreaLevel, type CreatorImpact, type ImpactDomain } from "@rb/impact-engine";
 import { walletHoldings } from "./purchase-record/read";
+import { verifiedImpactCounts } from "./purchase-record/progress";
 
 export interface CreatorBoardRow {
   slug: string; // public profile: /creator/<slug>
@@ -13,11 +14,12 @@ export interface CreatorBoardRow {
   verifiedOrg: boolean;
   points: number;
   level: AreaLevel;
-  impacts: number; // verified, listed, not withdrawn impacts that score in this area
+  impacts: number; // the creator's verified impacts on this network: the one count of verifiedImpactCounts
 }
 
 /** Creators of one area, most points first. A creator is the organisation behind a payout wallet. */
-export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: number } = {}): Promise<CreatorBoardRow[]> {
+export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: number; chainId?: number } = {}): Promise<CreatorBoardRow[]> {
+  const counts = await verifiedImpactCounts(db, { chainId: opts.chainId });
   const rows = await db
     .select({
       listingId: listings.id,
@@ -37,7 +39,8 @@ export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: 
     })
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
-    .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id));
+    .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
+    .where(opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined);
 
   // Grouped by payout wallet, as the creator's own screen counts them.
   const byWallet = new Map<string, { org: { slug: string; name: string; verified: boolean; own: boolean }; impacts: CreatorImpact[] }>();
@@ -68,11 +71,10 @@ export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: 
   }
 
   const out: CreatorBoardRow[] = [];
-  for (const g of byWallet.values()) {
+  for (const [w, g] of byWallet) {
     const level = creatorLevels(g.impacts).find((l) => l.area === area);
     if (!level || level.level === 0) continue;
-    const impacts = g.impacts.filter((i) => !i.impact.withdrawn && creatorLevels([i]).some((l) => l.area === area && l.level > 0)).length;
-    out.push({ slug: g.org.slug, name: g.org.name, verifiedOrg: g.org.verified, points: level.points, level, impacts });
+    out.push({ slug: g.org.slug, name: g.org.name, verifiedOrg: g.org.verified, points: level.points, level, impacts: counts.get(w) ?? 0 });
   }
   return out.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name)).slice(0, Math.min(Math.max(1, opts.limit ?? 50), 200));
 }

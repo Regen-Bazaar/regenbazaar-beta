@@ -19,6 +19,7 @@ import {
 } from "@rb/impact-engine";
 import Link from "next/link";
 import { actionLabel } from "@rb/impact-engine";
+import { singularUnit } from "../../lib/unit-label";
 import { DOMAIN_KEYS } from "../../lib/impact-view";
 import { AREA_CHIP, AREA_ICON, isArea } from "../../lib/impact-facts";
 import { Icon, type IconName } from "../../components/ui/Icon";
@@ -235,7 +236,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
                     <span className="label">{STATUS_LABEL[w.aw.status]}</span>
                   </span>
                   <span className="v sc-val">
-                    {w.aw.value} <span>per {w.scoredUnit}</span>
+                    {w.aw.value} <span>per {singularUnit(w.scoredUnit)}</span>
                     <Icon name="chev" />
                   </span>
                 </Link>
