@@ -28,6 +28,7 @@ import {
 } from "@rb/impact-engine";
 import { normalizeWallet, purchaseHistory, recordStatus, walletHoldings, type HoldingRow } from "./read";
 import { tokenGeneration } from "./contracts";
+import { notHidden } from "../hidden-impacts";
 
 const tokenKey = (chainId: number, tokenContract: string, tokenId: string) => `${chainId}:${tokenContract.toLowerCase()}:${tokenId}`;
 
@@ -181,6 +182,7 @@ export async function verifiedImpactCounts(db: DB, opts: { chainId?: number; wal
       and(
         isNull(listings.withdrawnAt),
         inArray(impactSubmissions.status, ["verified", "tokenized"]),
+        notHidden(),
         opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined,
         opts.wallet ? sql`lower(${listings.beneficiary}) = ${normalizeWallet(opts.wallet)}` : undefined,
       ),
@@ -220,7 +222,7 @@ export async function creatorProgress(db: DB, wallet: string, opts: { chainId?: 
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
+    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, notHidden(), opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
 
   // Sales: purchases of each listing's token on the contract generation it is sold on.
   const all = rows.length

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { desc, inArray } from "drizzle-orm";
+import { and, desc, inArray } from "drizzle-orm";
 import { impactSubmissions } from "@rb/db/schema";
 import { getDb } from "../../../lib/db";
 import { siteUrl } from "../../../lib/site";
+import { notHidden } from "../../../lib/hidden-impacts";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ export async function GET(req: Request) {
   const rows = await db
     .select()
     .from(impactSubmissions)
-    .where(inArray(impactSubmissions.status, ["verified", "tokenized"]))
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()))
     .orderBy(desc(impactSubmissions.ivValue))
     .limit(200);
 

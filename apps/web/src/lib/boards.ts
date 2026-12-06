@@ -1,12 +1,13 @@
 // Boards per impact area (gamification 2.5). There is no overall board: areas are never added together.
 // Creators are public; buyers are listed only after they join. Nothing here returns a wallet address: a board row
 // carries a name and a profile link.
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { buyerProfiles, impactSubmissions, listings, organizations } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { IMPACT_AREAS, areaLevel, creatorLevels, type AreaLevel, type CreatorImpact, type ImpactDomain } from "@rb/impact-engine";
 import { walletHoldings } from "./purchase-record/read";
 import { verifiedImpactCounts } from "./purchase-record/progress";
+import { notHidden } from "./hidden-impacts";
 
 export interface CreatorBoardRow {
   slug: string; // public profile: /creator/<slug>
@@ -40,7 +41,7 @@ export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: 
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-    .where(opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined);
+    .where(and(notHidden(), opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
 
   // Grouped by payout wallet, as the creator's own screen counts them.
   const byWallet = new Map<string, { org: { slug: string; name: string; verified: boolean; own: boolean }; impacts: CreatorImpact[] }>();

@@ -14,6 +14,7 @@ import { coversFor } from "./media";
 import { soldEditions, soldOf } from "./editions-sold";
 import type { CatItem } from "./catalogue";
 import type { ListingCardData } from "../components/ListingCard";
+import { notHidden } from "./hidden-impacts";
 
 export type CatalogueRow = CatItem & { card: ListingCardData };
 
@@ -23,7 +24,7 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
   const submitted = await db
     .select()
     .from(impactSubmissions)
-    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), opts.ids ? inArray(impactSubmissions.id, opts.ids) : undefined))
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden(), opts.ids ? inArray(impactSubmissions.id, opts.ids) : undefined))
     .orderBy(desc(impactSubmissions.createdAt))
     .limit(120);
 

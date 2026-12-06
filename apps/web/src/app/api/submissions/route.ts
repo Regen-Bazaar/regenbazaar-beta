@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { processSubmission, createDeepSeekExtractor, llmConfigured, moderate } from "@rb/pipeline";
 import { impactSubmissions, organizations } from "@rb/db/schema";
-import { desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { getAddress } from "viem";
 import type { DB } from "@rb/db";
 import { getDb } from "../../../lib/db";
@@ -14,6 +14,7 @@ import { esmSuggestionFor } from "../../../lib/esm-layers";
 import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
 import { attachPhotos } from "../../../lib/media";
+import { notHidden } from "../../../lib/hidden-impacts";
 
 export const runtime = "nodejs";
 
@@ -56,7 +57,7 @@ export async function GET(req: Request) {
         ? eq(impactSubmissions.status, status as never)
         : admin
           ? undefined
-          : inArray(impactSubmissions.status, PUBLIC_STATUSES as never[]),
+          : and(inArray(impactSubmissions.status, PUBLIC_STATUSES as never[]), notHidden()),
     )
     .orderBy(desc(impactSubmissions.createdAt))
     .limit(100);
