@@ -123,14 +123,17 @@ fi
 STATE_CHECKED_OUT=0; STATE_IDLE_STARTED=0; STATE_RECORDER=0; STATE_FLIPPED=0; DONE=0
 rollback() {
     set +e +o pipefail
-    echo "==> deploy of $TARGET failed, undoing" >&2
+    # After a cancelled job the SSH pipe is dead: every echo to it fails, so each message is also appended to $LOG,
+    # and SIGPIPE is ignored (see below) so a failed echo cannot cut the undo short.
+    say() { echo "$@" >&2 2>/dev/null; echo "$@" >>"$LOG" 2>/dev/null; return 0; }
+    say "==> deploy of $TARGET failed, undoing"
     if [ "$STATE_FLIPPED" = 1 ]; then
         write_active "$LIVE_PORT" && nginx_apply
-        echo "    nginx points at $LIVE_SVC ($LIVE_PORT) again" >&2
+        say "    nginx points at $LIVE_SVC ($LIVE_PORT) again"
     fi
     if [ "$STATE_RECORDER" = 1 ]; then
         BUILD_IMAGE=regenbazaar_build:rollback compose up -d --no-build --pull never --no-deps recorder
-        echo "    recorder back on the previous image" >&2
+        say "    recorder back on the previous image"
     fi
     if [ "$STATE_IDLE_STARTED" = 1 ]; then
         compose rm -sf "$IDLE_SVC" >/dev/null 2>&1
@@ -138,13 +141,15 @@ rollback() {
     if [ "$STATE_CHECKED_OUT" = 1 ] && [ -n "$PREV" ]; then
         git checkout -q -f -B main "$PREV"
     fi
-    echo "ROLLED BACK: the previous copy ($LIVE_SVC, ${PREV:-unknown commit}) is still live (site answers $(site_code))" >&2
+    say "ROLLED BACK: the previous copy ($LIVE_SVC, ${PREV:-unknown commit}) is still live (site answers $(site_code))"
 }
 on_exit() { local rc=$?; [ "$DONE" = 1 ] || rollback; exit $rc; }
-# Output may go to a dead SSH pipe after a cancel: log into a file from then on, run the EXIT trap, stop.
+# Output may go to a dead SSH pipe after a cancel: log into a file from then on, run the EXIT trap (rollback), stop.
 on_signal() { exec >>"$LOG" 2>&1; exit 1; }
 trap on_exit EXIT
-trap on_signal HUP INT TERM PIPE
+# A dead SSH pipe (cancelled job) must not kill the script mid-undo: ignore SIGPIPE, a failed write then just fails.
+trap '' PIPE
+trap on_signal HUP INT TERM
 
 # --- 1. pull the images CI built for this commit (live copy untouched) ---
 git checkout -q -f -B main "$TARGET"
