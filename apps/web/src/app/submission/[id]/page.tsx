@@ -73,9 +73,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const level = proofNumber(view.proofLevel);
   const place = countryName(s.context);
   const period = periodText(s.context);
-  const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
-  const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter((u): u is string => !!u);
   const isImage = (u: string) => IMAGE_LINK.test(new URL(u).pathname);
+  // A picture from Regen Bazaar's own sites (a site card) is neither a photo of the work nor proof: not shown at all.
+  const shown = (u: string | null): u is string => !!u && !(isOwnSiteLink(u) && isImage(u));
+  const links = (Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]) : []).map(safeHref).filter(shown);
+  const media = (Array.isArray(s.mediaUris) ? (s.mediaUris as unknown[]) : []).map(safeHref).filter(shown);
   const linkPhotos = d.isPublic ? media.filter((u) => isImage(u) && !isOwnSiteLink(u)) : [];
   const otherMedia = media.filter((u) => !linkPhotos.includes(u));
   // Photos the creator uploaded: only those a validator approved and did not hide (photosOf applies both rules).
