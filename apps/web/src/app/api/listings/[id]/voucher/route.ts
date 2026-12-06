@@ -7,8 +7,8 @@ import { mintedOnChain, onchainEnabled, signVoucher, type ImpactVoucher } from "
 import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
-import {
 import { isUuid } from "../../../../../lib/uuid";
+import {
   PLATFORM_FEE_BPS,
   RESALE_FEE_BPS,
   RESALE_PARTNER_BPS,
