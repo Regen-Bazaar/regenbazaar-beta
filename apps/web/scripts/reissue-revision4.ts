@@ -88,7 +88,7 @@ try {
     const { uid, txHash } = await attestImpact(net, l.beneficiary as Hex, s.ivValue, l.metadataUri, extra);
     const updated = await db
       .update(listings)
-      .set({ tokenId: tokenId.toString(), easUid: uid, currency: NATIVE, pricePerEdition: priceUsd.toString(), contractGeneration: 4, nonce: 0, firstSaleAt: null })
+      .set({ tokenId: tokenId.toString(), easUid: uid, currency: NATIVE, pricePerEdition: priceUsd.toString(), contractGeneration: 4, nonce: 0, firstSaleAt: null, partnerPayout: l.partnerId ? partnerWallet : null })
       .where(and(eq(listings.id, l.id), eq(listings.contractGeneration, 3)))
       .returning({ id: listings.id });
     console.log(JSON.stringify({ ...plan, easUid: uid, attestTx: txHash, updated: updated.length === 1 }));

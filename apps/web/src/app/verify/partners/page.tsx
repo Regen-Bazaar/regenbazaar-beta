@@ -5,6 +5,7 @@ import Link from "next/link";
 import { isAddress } from "viem";
 import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "../../../lib/networks";
 import { MAX_PARTNER_FEE_BPS, bpsToPercent } from "../../../lib/partner-share";
+import { DETACH_FIXED_REASON } from "../../../lib/partner-detach";
 import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, useValidatorMe } from "../../../components/ValidatorBar";
 import { useWalletSign } from "../../../components/useWalletSign";
@@ -24,6 +25,7 @@ type PartnerListing = {
   maxEditions?: number;
   sold?: number | null;
   firstSaleAt?: string | null;
+  partnerFixed?: boolean;
 };
 type Partner = {
   id: string;
@@ -254,7 +256,7 @@ export default function Partners() {
                   </button>
                 )}
               </div>
-              {isAdmin && p.active && p.listings.some((l) => l.active) && <p className="hint !mt-0">Pausing stops sales of its impacts until resumed or detached.</p>}
+              {isAdmin && p.active && p.listings.some((l) => l.active) && <p className="hint !mt-0">{p.listings.some((l) => !l.partnerFixed) ? "Pausing stops sales of its impacts until resumed or detached." : "Pausing stops sales of its impacts until resumed."}</p>}
             </div>
           ))}
         </div>
@@ -351,28 +353,37 @@ export default function Partners() {
               <p className="mb-2 text-[0.9375rem] text-muted">Each payment now</p>
               <SplitBar partner={{ name: "partner", feeBps: detach.p.feeBps }} />
             </div>
-            <div>
-              <p className="mb-2 text-[0.9375rem] text-muted">Each payment after</p>
-              <SplitBar partner={null} />
-            </div>
-            <p className="hint">
-              <Icon name="alert" />
-              <span>
-                Sales already made are not changed.{" "}
-                {hasSold(detach.l) === true
-                  ? "This impact has sold editions, so a partner cannot be attached to it again."
-                  : hasSold(detach.l) === false
-                    ? "No edition is sold yet. The cabinet attaches a partner only when an impact is approved, so after detaching this impact stays without a partner."
-                    : "The cabinet attaches a partner only when an impact is approved, so after detaching this impact stays without a partner."}
-              </span>
-            </p>
+            {detach.l.partnerFixed ? (
+              <p className="hint">
+                <Icon name="lock" />
+                <span>{DETACH_FIXED_REASON}</span>
+              </p>
+            ) : (
+              <>
+                <div>
+                  <p className="mb-2 text-[0.9375rem] text-muted">Each payment after</p>
+                  <SplitBar partner={null} />
+                </div>
+                <p className="hint">
+                  <Icon name="alert" />
+                  <span>
+                    Sales already made are not changed.{" "}
+                    {hasSold(detach.l) === true
+                      ? "This impact has sold editions, so a partner cannot be attached to it again."
+                      : hasSold(detach.l) === false
+                        ? "No edition is sold yet. The cabinet attaches a partner only when an impact is approved, so after detaching this impact stays without a partner."
+                        : "The cabinet attaches a partner only when an impact is approved, so after detaching this impact stays without a partner."}
+                  </span>
+                </p>
+              </>
+            )}
             <div className="flex flex-wrap justify-end gap-3">
               <button className="btn btn-secondary" onClick={() => setDetach(null)}>
                 Cancel
               </button>
               <button
                 className="btn btn-danger"
-                disabled={busy === detach.l.id}
+                disabled={detach.l.partnerFixed || busy === detach.l.id}
                 onClick={async () => {
                   if (await call(detach.l.id, `/api/listings/${detach.l.id}/partner`, { method: "DELETE" })) setDetach(null);
                 }}

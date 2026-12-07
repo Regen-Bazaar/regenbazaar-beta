@@ -81,12 +81,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (l.partnerId) {
     const [p] = await db.select().from(partners).where(eq(partners.id, l.partnerId)).limit(1);
     if (!p || !p.active) return NextResponse.json({ error: "listing partner is not active" }, { status: 409 });
-    const bad = partnerShareError(p);
+    // The wallet the impact was approved with: on revision 4 the contract refuses any other than the attested one.
+    const payoutAddress = l.partnerPayout ?? p.payoutAddress;
+    const bad = partnerShareError({ ...p, payoutAddress });
     if (bad) return NextResponse.json({ error: bad }, { status: 409 });
     if (net.primarySaleVersion < 2) {
       return NextResponse.json({ error: "partner share is not available on this network yet" }, { status: 409 });
     }
-    partner = p.payoutAddress as `0x${string}`;
+    partner = payoutAddress as `0x${string}`;
     partnerFeeBps = BigInt(p.feeBps);
   }
 
