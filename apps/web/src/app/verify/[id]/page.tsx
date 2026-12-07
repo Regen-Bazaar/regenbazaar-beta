@@ -21,6 +21,7 @@ import { ClaimMarks, CostSection, FactTiles, ScoreSection, SiteSection, type Rev
 import { Evidence, type StoredPage } from "../Evidence";
 import { APPROVE_STATEMENT, approvalDecision, approvalResource } from "../../../lib/validator-constants";
 import { Decision, levelName, type Counted, type PartnerOption } from "./Decision";
+import { cleanupKey, type CleanupResult } from "../../../components/verify/CleanupCheck";
 import { WithdrawAsk, WithdrawStatus } from "../../../components/verify/Withdraw";
 import type { WithdrawView } from "../../../lib/withdrawal-view";
 
@@ -94,6 +95,8 @@ export default function ImpactPage() {
   const [result, setResult] = useState<Result | null>(null);
   const [openedBefore, setOpenedBefore] = useState<{ by: string; at: string } | null>(null);
   const [photoCount, setPhotoCount] = useState<number | null>(null);
+  const [cleanupResult, setCleanupResult] = useState<CleanupResult | null>(null);
+  const [checking, setChecking] = useState(false);
   const opened = useRef(false);
   const draftReady = useRef(false);
   const deciding = useRef(false);
@@ -204,6 +207,22 @@ export default function ImpactPage() {
     return { decision: decisionText, message, signature };
   }
 
+  // The DeCleanup cleanup typed for this approval, if the chosen partner is DeCleanup.
+  const isDeCleanup = (partnerId: string) => partners.some((p) => p.id === partnerId && p.name.trim().toLowerCase() === "decleanup");
+  const typedCleanup = (d: DraftContent) => (isDeCleanup(d.partnerId) && d.cleanup?.id ? d.cleanup : undefined);
+
+  async function checkCleanup() {
+    const c = typedCleanup(draftRef.current);
+    if (!c) return;
+    setChecking(true);
+    setError("");
+    const res = await fetch(`/api/review/${id}/cleanup?source=${encodeURIComponent(c.source)}&id=${encodeURIComponent(c.id)}`, { headers: sharedHeaders() }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    const key = cleanupKey(c.source, c.id);
+    setCleanupResult(res?.ok ? { key, view: body } : { key, error: body.error ?? "The cleanup could not be read. Try again." });
+    setChecking(false);
+  }
+
   async function decide(decision: "approve" | "reject" | "request_info") {
     if ((decision === "reject" || decision === "request_info") && draftRef.current.reason.trim().length < MIN_REASON) {
       setError("Write the public reason first: the creator and buyers will read it.");
@@ -211,6 +230,13 @@ export default function ImpactPage() {
     }
     if (decision === "approve" && v02 && !draftRef.current.level && !s?.proofLevel) {
       setError("Choose a level first. Level 1 is the lowest that can be listed.");
+      return;
+    }
+    // The flags of a cleanup are seen before it is approved: an unchecked number is checked first.
+    const typed = decision === "approve" ? typedCleanup(draftRef.current) : undefined;
+    if (typed && !(cleanupResult?.key === cleanupKey(typed.source, typed.id) && cleanupResult.view)) {
+      await checkCleanup();
+      setError("Look at the DeCleanup cleanup above, then press Verify and list again.");
       return;
     }
     if (saveTimer.current) clearTimeout(saveTimer.current);
@@ -254,6 +280,7 @@ export default function ImpactPage() {
         partnerId: decision === "approve" && draftRef.current.partnerId ? draftRef.current.partnerId : undefined,
         internalNote: draftRef.current.note.trim() || undefined,
         approval,
+        cleanup: typed,
       }),
     }).catch(() => null);
     const body = res ? await res.json().catch(() => ({})) : {};
@@ -590,6 +617,7 @@ export default function ImpactPage() {
                   onAddNote={() => void addNote()}
                   notes={w.notes}
                   others={others}
+                  cleanup={{ shown: isDeCleanup(draft.partnerId), result: cleanupResult, checking, onCheck: () => void checkCleanup() }}
                 />
               )}
 
