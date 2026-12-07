@@ -35,6 +35,8 @@ export interface OpenRequest {
   status: "open" | "approving";
   reason: string;
   askedBy: string;
+  /** Lower case; null for the shared access code. The screens use it to hide the decision from whoever asked. */
+  askedWallet: string | null;
   askedAt: string;
 }
 
@@ -96,6 +98,7 @@ async function views(db: DB, ls: (typeof listings.$inferSelect)[], resolve: Reso
               status: open.r.status as OpenRequest["status"],
               reason: open.r.reason,
               askedBy: open.name ?? (open.r.requestedWallet ? short(open.r.requestedWallet) : "shared access code"),
+              askedWallet: open.r.requestedWallet?.toLowerCase() ?? null,
               askedAt: open.r.createdAt.toISOString(),
             }
           : null,

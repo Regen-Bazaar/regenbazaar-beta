@@ -113,6 +113,10 @@ export async function decideRequest(
   const [r] = await db.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, requestId)).limit(1);
   if (!r) return fail(404, "request not found");
   if (r.status !== "open" && !(decision === "approve" && r.status === "approving")) return fail(409, `request is already ${r.status}`);
+  // Whoever asked cannot be the one who decides (owner decision 07.12.2026). Matched by account and by wallet, so the
+  // same person under a re-added account is still refused.
+  const own = (!!actor.userId && r.requestedBy === actor.userId) || (!!actor.wallet && r.requestedWallet?.toLowerCase() === actor.wallet.toLowerCase());
+  if (own) return fail(403, "you asked for this withdrawal; another admin has to decide it");
   const [l] = await db.select().from(listings).where(eq(listings.id, r.listingId)).limit(1);
   if (!l) return fail(404, "listing not found");
 
