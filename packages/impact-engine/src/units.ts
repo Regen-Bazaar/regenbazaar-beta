@@ -36,6 +36,9 @@ const COUNT_SYNONYMS: Record<string, string[]> = {
   sessions: ["session"],
 };
 
+// First words that change the count, so the pair is not read as the plain unit.
+const NOT_DESCRIBING = /^(hundreds?|thousands?|millions?|dozens?|[a-z]*-?(?:hundred|thousand|million|dozen)|k|m|mln|pairs?|half|boxes|box|bags?|packs?|sets?|groups?|rows?|per|no|non|x)$/;
+
 function key(unit: string): string {
   return unit.trim().toLowerCase().replace(/\s+/g, "");
 }
@@ -52,6 +55,10 @@ export function normaliseQuantity(quantity: number, unit: string, canonical: str
     return f === undefined ? null : quantity * f;
   }
   if (u === "" || u === canonical.toLowerCase()) return quantity;
-  const syn = COUNT_SYNONYMS[canonical];
-  return syn && syn.includes(u) ? quantity : null;
+  const known = [canonical.toLowerCase(), ...(COUNT_SYNONYMS[canonical] ?? [])];
+  if (known.includes(u)) return quantity;
+  // "coral fragments", "street dogs": a describing word before a known unit. Never a number word or a container
+  // ("thousand trees", "boxes of books"), which would change the count.
+  const words = unit.trim().toLowerCase().split(/\s+/);
+  return words.length === 2 && /^[a-z-]+$/.test(words[0]) && !NOT_DESCRIBING.test(words[0]) && known.includes(words[1]) ? quantity : null;
 }
