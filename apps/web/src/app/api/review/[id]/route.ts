@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { asc, desc, eq } from "drizzle-orm";
+import { asc, desc, eq, inArray } from "drizzle-orm";
 import type { CostDeclaration } from "@rb/impact-engine";
 import { actionLog, aiRuns, impactSubmissions, organizations, proofPages, reviewNotes, reviewState, users, verifications } from "@rb/db/schema";
 import { getDb } from "../../../../lib/db";
@@ -8,6 +8,7 @@ import { findDuplicates } from "../../../../lib/duplicates";
 import { esmSuggestionFor } from "../../../../lib/esm-layers";
 import { attentionMarks, consequenceLine, median } from "../../../../lib/review-marks";
 import { creatorHistory, linksOf } from "../../../../lib/review";
+import { withdrawViewOf } from "../../../../lib/withdrawal-view";
 
 export const runtime = "nodejs";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -58,7 +59,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     .leftJoin(users, eq(verifications.validatorId, users.id))
     .where(eq(verifications.submissionId, id))
     .orderBy(asc(verifications.createdAt));
-  const log = await db.select().from(actionLog).where(eq(actionLog.objectId, id)).orderBy(asc(actionLog.createdAt)).limit(300);
+  const withdrawal = await withdrawViewOf(db, id);
+  // Withdrawal steps are logged against the listing; they belong to this impact's timeline too.
+  const logIds = withdrawal ? [id, withdrawal.listing.listingId] : [id];
+  const log = await db.select().from(actionLog).where(inArray(actionLog.objectId, logIds)).orderBy(asc(actionLog.createdAt)).limit(300);
 
   const links = linksOf(r);
   const ctx2 = (r.context ?? {}) as { cost?: CostDeclaration; country?: string };
@@ -116,6 +120,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     consequence: prices,
     aiRuns: runs,
     decisions: decisions.map((d) => ({ id: d.id, decision: d.decision, note: d.note, at: d.createdAt, by: d.name ?? d.wallet ?? null })),
+    withdrawal,
     role: a.actor.role,
   });
 }

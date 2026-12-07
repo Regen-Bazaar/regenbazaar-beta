@@ -1,11 +1,9 @@
 // "My impacts" for a creator: every impact paid to one wallet, its status track, sales and what the creator
 // needs to know. Server only; the caller has already proven the wallet (creator sign-in).
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
-import { actionLog, editionEvents, impactSubmissions, listings, organizations, partners, verifications, withdrawalRequests } from "@rb/db/schema";
+import { actionLog, impactSubmissions, listings, organizations, partners, verifications, withdrawalRequests } from "@rb/db/schema";
 import type { DB } from "@rb/db";
-import { formatUnits } from "viem";
-import { saleSplitBps } from "./partner-share";
-import { tokenGeneration, recordedCurrency } from "./purchase-record/contracts";
+import { boughtEvents, salesOfListing } from "./listing-sales";
 import { networkByChainId } from "./networks";
 import { sdgNumbers } from "./sdg";
 import { editionLimit, limitFactsFor, type LimitState } from "./edition-limit";
@@ -72,13 +70,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
     .orderBy(desc(actionLog.createdAt));
   const requests = mine.length ? await db.select().from(withdrawalRequests).where(inArray(withdrawalRequests.listingId, mine.map((l) => l.id))).orderBy(desc(withdrawalRequests.createdAt)) : [];
   const partnerRows = await db.select().from(partners);
-  const sales = mine.length
-    ? await db
-        .select({ chainId: editionEvents.chainId, tokenContract: editionEvents.tokenContract, tokenId: editionEvents.tokenId, wallet: editionEvents.wallet, amount: editionEvents.amount, currency: editionEvents.currency, totalPaid: editionEvents.totalPaid, time: editionEvents.blockTime })
-        .from(editionEvents)
-        .where(and(eq(editionEvents.kind, "bought"), or(...mine.map((l) => and(eq(editionEvents.chainId, l.chainId), eq(editionEvents.tokenId, String(l.tokenId)))))))
-        .orderBy(editionEvents.blockNumber, editionEvents.logIndex)
-    : [];
+  const events = await boughtEvents(db, mine);
 
   const out: CreatorImpactRow[] = [];
   const seen = new Set<string>();
@@ -93,18 +85,9 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
     let listing: CreatorImpactRow["listing"] = null;
     let sold = 0;
     if (l) {
-      const own = [lower(l.beneficiary), lower(orgWallet)];
-      const ev = sales.filter((e) => e.chainId === l.chainId && String(e.tokenId) === String(l.tokenId) && tokenGeneration(e.chainId, e.tokenContract) === l.contractGeneration);
-      sold = ev.reduce((n, e) => n + Number(e.amount), 0);
       const partner = l.partnerId ? partnerRows.find((p) => p.id === l.partnerId) : null;
-      const bps = saleSplitBps(partner?.feeBps ?? 0).creator;
-      const byCoin = new Map<string, bigint>();
-      for (const e of ev) if (e.currency && e.totalPaid != null) byCoin.set(lower(e.currency), (byCoin.get(lower(e.currency)) ?? 0n) + BigInt(String(e.totalPaid)));
-      const paid = [...byCoin].map(([cur, total]) => {
-        const coin = recordedCurrency(l.chainId, cur);
-        const share = (total * BigInt(bps)) / 10_000n;
-        return { amount: coin ? Number(formatUnits(share, coin.decimals)).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : share.toString(), symbol: coin?.symbol ?? "units" };
-      });
+      const sales = salesOfListing(l, events, partner?.feeBps ?? 0, [l.beneficiary, orgWallet]);
+      sold = sales.sold;
       const withdrawn = l.withdrawnAt != null;
       const paused = !l.active && !withdrawn;
       const pausedByCreator = paused && l.pausedByCreatorAt != null;
@@ -114,15 +97,15 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
         network: networkByChainId(l.chainId)?.chain.name ?? null,
         maxEditions: l.maxEditions,
         sold,
-        buyers: new Set(ev.map((e) => e.wallet && lower(e.wallet)).filter((x): x is string => !!x && !own.includes(x))).size,
+        buyers: sales.buyers,
         active: l.active,
         pausedByCreator,
         withdrawn,
         withdrawnAt: l.withdrawnAt,
         withdrawnReason: l.withdrawnReason,
         underReview: !!open,
-        firstSaleAt: ev[0]?.time ?? null,
-        paid,
+        firstSaleAt: sales.firstSaleAt,
+        paid: sales.paid,
         // The edition limit is a revision 4 rule; no network runs revision 4 today.
         limit: l.contractGeneration === 4 ? editionLimit(await limitFactsFor(db, l.id, new Date())) : null,
         canStop: l.active && !withdrawn && sold < l.maxEditions,

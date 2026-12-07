@@ -49,6 +49,9 @@ function revision4Network(l: ListingRow, resolve: (chainId: number) => Network |
   return net;
 }
 
+/** Whether a false claim on this listing can be withdrawn on its network. */
+export const canWithdraw = (l: ListingRow, resolve: (chainId: number) => Network | undefined = networkByChainId) => typeof revision4Network(l, resolve) !== "string";
+
 export async function fileRequest(
   db: DB,
   actor: Actor,
@@ -131,7 +134,7 @@ export async function decideRequest(
       return rows;
     });
     if (done.length === 0) return fail(409, "request is no longer open");
-    await logAction(db, actor, { action: "withdraw_reject", objectType: "listing", objectId: l.id, before: { requestId: r.id, status: "open" }, after: { status: "rejected" }, note });
+    await logAction(db, actor, { action: "withdraw_reject", objectType: "listing", objectId: l.id, before: { requestId: r.id, status: "open" }, after: { status: "rejected" }, note, signed: input.signed ?? null });
     return { status: 200, body: { ok: true, status: "rejected" } };
   }
 
@@ -242,5 +245,6 @@ export async function decideRequest(
 }
 
 export async function listRequests(db: DB) {
-  return db.select().from(withdrawalRequests).orderBy(desc(withdrawalRequests.createdAt)).limit(200);
+  const rows = await db.select().from(withdrawalRequests).orderBy(desc(withdrawalRequests.createdAt)).limit(200);
+  return rows.map(({ claimToken: _claim, ...r }) => r); // the claim token is the server's own lock
 }
