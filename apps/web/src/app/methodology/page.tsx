@@ -66,6 +66,7 @@ const TOC: [string, string][] = [
   ["weights", "Weights"],
   ["proof", "Proof levels"],
   ["price", "Price"],
+  ["decleanup", "DeCleanup"],
   ["detail", "More detail"],
   ["sources", "Sources"],
 ];
@@ -317,6 +318,32 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
               <Icon name="token" />
               Sales are paid in a dollar stablecoin: USDC on Arbitrum and Celo, USDG on Robinhood Chain. Impacts scored with
               the earlier method keep Impact Value × {PRICE_RATE_PER_IV} in the sale currency.
+            </p>
+          </section>
+
+          <section id="decleanup" className="sc-sec">
+            <h2>Cleanups from DeCleanup</h2>
+            <div className="card sc-card">
+              <Pairs
+                rows={[
+                  ["DeCleanup", "its verifier looks at the before and after photos and approves the cleanup; the approval is written on Celo, or on Base for cleanups recorded there"],
+                  [
+                    "Regen Bazaar",
+                    "reads that approval from the chain and checks that the creator's wallet submitted the cleanup, or owns the Safe that did, and that neither the cleanup nor its photos are listed here already",
+                  ],
+                  ["Kilograms", "the number written down by whoever organised the cleanup; neither DeCleanup nor Regen Bazaar has weighed the waste"],
+                  [
+                    "Proof level",
+                    `two photos and one verifier fit level 1, which multiplies the price by ${PROOF_FACTORS.P1}. Level 2 needs a checked date and place. Level 3 needs the amount confirmed: a photo of all the bags or of the scale that DeCleanup's verifier accepted. The validator decides`,
+                  ],
+                  ["Sale", "on Celo (during the beta on Celo Sepolia, a test network); 2.5% of each sale goes to DeCleanup as partner and 2.5% to the platform"],
+                ]}
+              />
+            </div>
+            <p className="hint">
+              <Icon name="lock" />
+              One cleanup can be listed once, even if the impact is later withdrawn. A cleanup may have had its costs repaid by
+              DeCleanup&apos;s community fund; that is not a sale of the impact.
             </p>
           </section>
 
