@@ -30,7 +30,7 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   const action = body.active ? "partner_resume" : "partner_pause";
   const signed = await checkTeamAction(a.actor, body.signed, { action, partnerId: id.toLowerCase() });
   if (!signed.ok) return signed.response;
-  const [updated] = await db.update(partners).set({ active: body.active }).where(eq(partners.id, id)).returning();
+  const [updated] = await db.update(partners).set({ active: body.active, status: body.active ? "active" : "suspended" }).where(eq(partners.id, id)).returning();
   if (!updated) return NextResponse.json({ error: "partner not found" }, { status: 404 });
   await logAction(db, a.actor, {
     action,

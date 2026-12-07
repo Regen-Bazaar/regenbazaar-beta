@@ -220,8 +220,23 @@ export const partners = pgTable("partners", {
   name: varchar("name", { length: 120 }).notNull(),
   payoutAddress: varchar("payout_address", { length: 42 }).notNull(),
   feeBps: integer("fee_bps").notNull(), // share of the primary sale price, basis points (<= 1000)
+  // False stops new attachments and sales; the voucher and approval routes read it.
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  // The public side: only rows with public = true appear on any page.
+  slug: varchar("slug", { length: 80 }).unique(),
+  kind: varchar("kind", { length: 20 }).notNull().default("introducing"), // verifying | introducing
+  status: varchar("status", { length: 20 }).notNull().default("active"), // invited | accepted | active | closed | suspended | ended
+  public: boolean("public").notNull().default(false),
+  description: text("description"),
+  website: text("website"),
+  logoPath: varchar("logo_path", { length: 200 }), // a file in the app's public folder
+  countries: jsonb("countries").$type<string[]>(),
+  checksText: text("checks_text"),
+  intro: text("intro"), // longer text for the home block and the single-partner card
+  emptyNote: text("empty_note"), // said while nothing of this partner is on sale
+  workNoun: varchar("work_noun", { length: 40 }), // what one piece of its work is called, e.g. "cleanup"
+  endedAt: timestamp("ended_at", { withTimezone: true }),
 });
 
 // Off-chain primary listing for a v2 "impact collection": registered at approve-time (no mint), an
