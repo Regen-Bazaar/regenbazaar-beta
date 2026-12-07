@@ -449,6 +449,10 @@ test("statement from the chain: a successful retirement of a known tRWI is read 
   assert.deepEqual(await retirementFromChain(421614, tx, { receipt: async () => null, blockTime: async () => new Date() }), []);
   assert.deepEqual(await retirementFromChain(421614, "0x12", reader("success", [stmt])), []);
   assert.deepEqual(await retirementFromChain(1, tx, reader("success", [stmt])), []);
+  // Celo: the time comes with the log; the block itself may be refused and must not be needed
+  const timed = { ...stmt, blockTime: new Date("2026-12-06T11:00:00Z") };
+  const noBlocks = { receipt: async () => ({ status: "success" as const, logs: [timed] }), blockTime: async (): Promise<Date> => { throw new Error("block is out of range"); } };
+  assert.equal((await retirementFromChain(421614, tx, noBlocks))[0]?.blockTime?.toISOString(), "2026-12-06T11:00:00.000Z");
   // a log of another transaction in the same receipt is ignored
   assert.deepEqual(await retirementFromChain(421614, tx, reader("success", [{ ...stmt, transactionHash: hash(0xbeef) }])), []);
 });
