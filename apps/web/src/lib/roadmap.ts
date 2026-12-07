@@ -1,5 +1,5 @@
 // Public roadmap: single source for the /roadmap page and docs/ROADMAP.md (scripts/roadmap-md.ts renders it).
-// Content approved by the owner 28.11.2026 (round 13), statuses updated 02.12.2026.
+// Content approved by the owner 28.11.2026 (round 13), statuses updated 07.12.2026.
 // Rules: done items carry a month; future items carry no dates, order only. No token mechanics, no traction claims.
 import type { IconName } from "../components/ui/Icon";
 
@@ -43,7 +43,7 @@ export interface AheadPhase {
 export const DONE: DoneGroup[] = [
   { when: "Before", year: "the platform", items: [{ icon: "users", title: "Two pilots with single organisations", note: "Clean Phangan beach cleanups, EcoThailand mangrove restoration" }] },
   { when: "2025", items: [{ icon: "doc", title: "Litepaper, first MVP, contract prototypes", note: "Gitcoin GG23, Celo Proof of Ship" }] },
-  { when: "Jun", year: "2026", items: [{ icon: "ruler", title: "Rebuilt from scratch", note: "Scoring engine, lazy-mint contracts, first purchases on a test network" }] },
+  { when: "Jun", year: "2026", items: [{ icon: "ruler", title: "Current version, built on the 2025 prototypes", note: "Scoring engine, lazy-mint contracts, first purchases on a test network" }] },
   {
     when: "Sep",
     year: "2026",
@@ -75,9 +75,12 @@ export const DONE: DoneGroup[] = [
     when: "Dec",
     year: "2026",
     items: [
-      { icon: "spark", title: "New look for the whole app", note: "Marketplace, impact page, tokenize, validator cabinet, profiles, boards" },
+      { icon: "spark", title: "New look for the app and the home site", note: "Marketplace, impact page, tokenize, validator cabinet, profiles, boards, photos from creators" },
       { icon: "user", title: "My impacts, levels, badges and map", note: "Creator sign-in and drafts, streaks, share pictures, every impact on its place" },
       { icon: "token", title: "New sale contract on two test networks", note: "Edition limit for new creators, USDC on Arbitrum Sepolia and Celo Sepolia" },
+      { icon: "wallet", title: "Sign in by email or Google", note: "A wallet is made for people who have none" },
+      { icon: "shield", title: "Withdrawal of a false claim", note: "Sales pause, a second admin decides; Arbitrum Sepolia and Celo Sepolia" },
+      { icon: "seal", title: "Public statement for every retirement", note: "How many editions of which impact, and when, as the chain records it" },
     ],
   },
 ];
@@ -95,28 +98,14 @@ export const NOW: NowPhase[] = [
     ],
   },
   {
-    id: "version",
-    icon: "spark",
-    title: "New version: redesign and levels",
-    state: "The app is built in the new look. Photos from creators and the home site are the last parts.",
-    steps: [
-      { state: 1, text: "New look: less text, formulas on the methodology page only" },
-      { state: 1, text: "Levels per impact area, badges, streaks" },
-      { state: 1, text: "Creator screen \"My impacts\" and saved drafts" },
-      { state: 1, text: "Map of impacts" },
-      { state: 1, text: "Photos from creators shown on impact pages and cards" },
-      { state: 2, text: "Home site in the new look" },
-    ],
-  },
-  {
     id: "validators-tools",
     icon: "shield",
     title: "Validator tools",
-    state: "Accounts and workspace are live. AI reading comes next.",
+    state: "Accounts, workspace and withdrawal are live. AI reading comes next.",
     steps: [
       { state: 1, text: "Personal accounts and workspace" },
       { state: 0, text: "AI reading: summary, evidence table, suggested level; the validator decides" },
-      { state: 2, text: "Withdrawal of a false claim" },
+      { state: 1, text: "Withdrawal of a false claim, on Arbitrum and Celo" },
       { state: 0, text: "Questions to the creator" },
     ],
   },
@@ -148,7 +137,6 @@ export const NEXT: AheadPhase[] = [
       "Versioned scoring",
       "Review of the weights by independent experts, with open comments",
       "Follow-up check of the same site after 12 and 36 months",
-      "A contribution statement recorded when an impact is retired",
     ],
   },
   {
@@ -158,7 +146,7 @@ export const NEXT: AheadPhase[] = [
     goal: "Any creator joins in minutes without knowing what a wallet is.",
     preview: 3,
     steps: [
-      "Sign in by email or Telegram",
+      "Sign in with Telegram",
       "Teams with roles",
       "Payout options without crypto",
       "Proof of control before payout changes",
