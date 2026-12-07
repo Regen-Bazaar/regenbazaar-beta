@@ -98,8 +98,11 @@ export default function Verify() {
   // Open withdrawal requests: counted on every visit, so an admin sees there is something to decide.
   const [asked, setAsked] = useState<WithdrawView[] | null>(null);
   const [askedFailed, setAskedFailed] = useState(false);
-  const [picked, setPicked] = useState<WithdrawView | null>(null);
-  const [outcome, setOutcome] = useState("");
+  // The sheet keeps its request after closing, so each request has a sheet of its own (see `key` below).
+  const [pickedId, setPickedId] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const picked = sheetOpen ? (asked?.find((v) => v.request!.id === pickedId) ?? null) : null;
 
   const loadAsked = useCallback(async () => {
     const res = await fetch("/api/withdrawals", { headers: sharedHeaders() }).catch(() => null);
@@ -110,7 +113,8 @@ export default function Verify() {
     void loadAsked();
   }, [loadAsked]);
   const decided = (decision: "approve" | "reject", l: WithdrawListing) => {
-    setOutcome(decision === "approve" ? `${l.title} is withdrawn.` : `Declined: ${l.title} stays listed${l.pausedByCreator || !l.pausedByRequestAt ? "" : " and is on sale again"}.`);
+    const text = decision === "approve" ? `${l.title} is withdrawn.` : `Declined: ${l.title} stays listed${l.pausedByCreator || !l.pausedByRequestAt ? "" : " and is on sale again"}.`;
+    setOutcome({ ok: true, text });
     void loadAsked();
   };
 
@@ -234,10 +238,10 @@ export default function Verify() {
 
           {tab === "withdrawals" && (
             <>
-              {outcome && (
-                <div className="note note-ok mt-5" role="status">
-                  <Icon name="check" />
-                  <div>{outcome}</div>
+              {outcome && !picked && (
+                <div className={`note mt-5 ${outcome.ok ? "note-ok" : "note-bad"}`} role="status">
+                  <Icon name={outcome.ok ? "check" : "alert"} />
+                  <div>{outcome.text}</div>
                 </div>
               )}
               {askedFailed ? (
@@ -259,7 +263,7 @@ export default function Verify() {
               ) : (
                 <div className="card vf-table">
                   {asked.map((v) => (
-                    <button key={v.request!.id} type="button" className="vf-row w-full text-left hover:bg-raised" onClick={() => (setOutcome(""), setPicked(v))}>
+                    <button key={v.request!.id} type="button" className="vf-row w-full text-left hover:bg-raised" onClick={() => (setOutcome(null), setPickedId(v.request!.id), setSheetOpen(true))}>
                       <Emblem seed={v.listing.submissionId} domain={v.listing.domain} sdgs={v.listing.sdgs} />
                       <span className="min-w-0">
                         <span className="vf-title block">{v.listing.title}</span>
@@ -279,7 +283,15 @@ export default function Verify() {
                   ))}
                 </div>
               )}
-              <DecideWithdrawSheet view={picked} me={me} onClose={() => setPicked(null)} onDone={decided} reviewLink />
+              <DecideWithdrawSheet
+                key={pickedId}
+                view={picked}
+                me={me}
+                onClose={() => setSheetOpen(false)}
+                onDone={decided}
+                onFail={(text) => (setOutcome({ ok: false, text }), void loadAsked())}
+                reviewLink
+              />
             </>
           )}
 

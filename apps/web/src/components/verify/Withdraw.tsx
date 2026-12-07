@@ -2,7 +2,7 @@
 
 // Withdrawing a false claim (VAL-03): a validator asks with a reason, an admin withdraws or declines with a wallet
 // signature. Sales stay paused while the request is open.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Emblem } from "../ui/Emblem";
 import { Icon, type IconName } from "../ui/Icon";
@@ -114,12 +114,15 @@ export function DecideWithdrawSheet({
   me,
   onClose,
   onDone,
+  onFail,
   reviewLink = false,
 }: {
   view: WithdrawView | null;
   me: Me;
   onClose: () => void;
   onDone: (outcome: "approve" | "reject", listing: WithdrawListing) => void;
+  /** The server refused or could not finish: what is on screen may be out of date. */
+  onFail: (error: string) => void;
   reviewLink?: boolean;
 }) {
   const { signAction } = useWalletSign(me.user?.wallet);
@@ -130,6 +133,14 @@ export function DecideWithdrawSheet({
   // the signature is asked, and comes back with the result.
   const [signing, setSigning] = useState(false);
   const signingRef = useRef(false);
+  // Set once another request has taken this sheet's place: a late answer must not close that one.
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+    };
+  }, []);
   const l = view?.listing;
   const r = view?.request;
   const admin = isTeamAdmin(me);
@@ -165,9 +176,12 @@ export function DecideWithdrawSheet({
     }
     const failed = await post(`/api/withdrawals/${r.id}`, { decision, note: note.trim() || undefined, signed });
     setBusy("");
-    if (failed) return setError(failed);
+    if (failed) {
+      setError(failed);
+      return onFail(failed);
+    }
     setNote("");
-    onClose();
+    if (!gone.current) onClose();
     onDone(decision, l);
   }
 
@@ -279,7 +293,7 @@ export function WithdrawStatus({ view, me, onChanged }: { view: WithdrawView; me
           </div>
         </div>
       </div>
-      <DecideWithdrawSheet view={open ? view : null} me={me} onClose={() => setOpen(false)} onDone={(d) => (setDeclined(d === "reject"), onChanged())} />
+      <DecideWithdrawSheet view={open ? view : null} me={me} onClose={() => setOpen(false)} onDone={(d) => (setDeclined(d === "reject"), onChanged())} onFail={onChanged} />
     </>
   );
 }
