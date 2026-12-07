@@ -81,6 +81,17 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
   const withoutPartner = filterItems(all, { ...filter, partner: undefined }).length;
   const fromChosen = chosen ? filterItems(all, { partner: chosen.slug }).length : 0;
 
+  // Why a chosen partner shows nothing.
+  const why = [
+    filter.q ? `matches “${filter.q}”` : filter.country || filter.sdg ? "matches these filters" : "",
+    filter.proof ? `is at proof level ${filter.proof} or more` : "",
+  ].filter(Boolean);
+  const chosenMiss = !chosen
+    ? ""
+    : fromChosen === 0
+      ? `Nothing that came through ${chosen.name} is on sale on ${NETWORK.chain.name} yet.`
+      : `Nothing that came through ${chosen.name}${area ? ` in ${AREA_CHIP[area]}` : ""} ${why.join(" and ") || "is on sale"}.`;
+
   const areaChips = (
     <>
       <Link href={areaHref("")} className="chip" aria-current={!area ? "true" : undefined}>
@@ -288,13 +299,11 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   </span>
                   <h2>No impact fits yet</h2>
                   <p>
-                    {chosen && fromChosen === 0
-                      ? `Nothing that came through ${chosen.name} is on sale on ${NETWORK.chain.name} yet.`
-                      : chosen
-                        ? `Nothing that came through ${chosen.name}${area ? ` in ${AREA_CHIP[area]}` : ""}${filter.q ? ` matches “${filter.q}”` : filter.country || filter.sdg ? " matches these filters" : ""}${filter.proof ? ` is at proof level ${filter.proof} or more` : filter.q || filter.country || filter.sdg ? "" : " is on sale"}.`
-                        : active
-                      ? `Nothing${area ? ` in ${AREA_CHIP[area]}` : ""} matches${filter.q ? ` “${filter.q}”` : " these filters"}${filter.proof ? ` at proof level ${filter.proof} or more` : ""}.`
-                      : "Every impact on this network is sold out or not on sale."}
+                    {chosen
+                      ? chosenMiss
+                      : active
+                        ? `Nothing${area ? ` in ${AREA_CHIP[area]}` : ""} matches${filter.q ? ` “${filter.q}”` : " these filters"}${filter.proof ? ` at proof level ${filter.proof} or more` : ""}.`
+                        : "Every impact on this network is sold out or not on sale."}
                   </p>
                   {chosen && fromChosen > 0 ? (
                     <>
