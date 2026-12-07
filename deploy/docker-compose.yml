@@ -99,6 +99,9 @@ services:
       VOUCHER_SIGNER_PRIVATE_KEY: ${VOUCHER_SIGNER_PRIVATE_KEY:-}
       ATTESTER_PRIVATE_KEY: ${ATTESTER_PRIVATE_KEY:-}
       WITHDRAWER_PRIVATE_KEY: ${WITHDRAWER_PRIVATE_KEY:-}
+      # DeCleanup cleanups are read from Celo and Base mainnet, never written. Empty = the public gateways.
+      DECLEANUP_RPC_URL: ${DECLEANUP_RPC_URL:-}
+      DECLEANUP_BASE_RPC_URL: ${DECLEANUP_BASE_RPC_URL:-}
       # Validator access code for /verify (approve/reject + pending queue). Server-only.
       ADMIN_TOKEN: ${ADMIN_TOKEN:-}
       # "shared" (default) = the access code above; "personal" = wallet sign-in with accounts, roles and the action log.
