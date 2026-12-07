@@ -292,6 +292,43 @@ export const withdrawalRequests = pgTable(
   ],
 );
 
+// Every DeCleanup cleanup ever used on Regen Bazaar (a partner's record read from its own chain). One cleanup is in
+// at most one impact, forever: a row never leaves the table, whatever happens to the listing. Private: the snapshot
+// holds the exact place. Migration 0018 only adds this table and `external_cleanup_photos`.
+export const externalCleanups = pgTable(
+  "external_cleanups",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    source: varchar("source", { length: 40 }).notNull(), // reader and contract, e.g. celo-submission-v1
+    chainId: integer("chain_id").notNull(), // chain the cleanup is recorded on (not the sale network)
+    contract: varchar("contract", { length: 42 }).notNull(), // lowercase
+    submissionId: numeric("submission_id", { precision: 78, scale: 0 }).notNull(), // the cleanup's id on that contract
+    state: varchar("state", { length: 12 }).notNull().default("reserved"), // reserved | listed | sold | withdrawn | voided | duplicate
+    impactId: uuid("impact_id").references(() => impactSubmissions.id), // null for a duplicate
+    submitter: varchar("submitter", { length: 42 }).notNull(), // lowercase, may be a smart wallet
+    ownerWallet: varchar("owner_wallet", { length: 42 }), // lowercase: the wallet that proved it owns the submitter
+    photoCids: jsonb("photo_cids").notNull(), // string[], normalised
+    snapshot: jsonb("snapshot").notNull(), // the record as read, with its schemaVersion
+    readAt: timestamp("read_at", { withTimezone: true }).notNull(),
+    duplicateOf: uuid("duplicate_of"), // the row that already holds one of the photos
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("external_cleanups_key_idx").on(t.source, t.chainId, t.contract, t.submissionId),
+    index("external_cleanups_impact_idx").on(t.impactId),
+  ],
+);
+
+// One row per photo of a registered cleanup. The primary key is what refuses the same photo a second time, from any
+// source and in any state, also when two approvals run at the same moment.
+export const externalCleanupPhotos = pgTable("external_cleanup_photos", {
+  cid: varchar("cid", { length: 128 }).primaryKey(),
+  cleanupId: uuid("cleanup_id")
+    .notNull()
+    .references(() => externalCleanups.id),
+});
+
 // ---- Validator workspace (release 1). All private, validators only: separate from impact_submissions because
 // that table is served whole by a public address. Migration 0008 only adds these tables.
 
