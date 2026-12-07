@@ -110,6 +110,22 @@ export default function Partners() {
     return true;
   }
 
+  async function setActive(p: Partner) {
+    let signed: Awaited<ReturnType<typeof signAction>> | undefined;
+    if (me.mode === "personal") {
+      try {
+        setBusy(p.id);
+        setError("");
+        signed = await signAction({ action: p.active ? "partner_pause" : "partner_resume", partnerId: p.id });
+      } catch (err) {
+        setBusy("");
+        setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+        return;
+      }
+    }
+    await call(p.id, `/api/partners/${p.id}`, { method: "PATCH", body: JSON.stringify({ active: !p.active, signed }) });
+  }
+
   const bps = percentToBps(share);
   const addrOk = isAddress(address.trim());
   const shareOk = Number.isInteger(bps) && bps > 0 && bps <= MAX_PARTNER_FEE_BPS;
@@ -230,7 +246,7 @@ export default function Partners() {
                 )}
                 {isAdmin && (
                   <button
-                    onClick={() => void call(p.id, `/api/partners/${p.id}`, { method: "PATCH", body: JSON.stringify({ active: !p.active }) })}
+                    onClick={() => void setActive(p)}
                     disabled={busy === p.id}
                     className="btn btn-secondary btn-sm"
                   >

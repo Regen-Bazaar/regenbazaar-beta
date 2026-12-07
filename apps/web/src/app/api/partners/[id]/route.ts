@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { getDb } from "../../../../lib/db";
 import { requireActor } from "../../../../lib/validator-auth";
 import { logAction } from "../../../../lib/action-log";
+import { checkTeamAction } from "../../../../lib/action-signature";
 import { isUuid } from "../../../../lib/uuid";
 
 export const runtime = "nodejs";
@@ -24,14 +25,20 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   if (typeof body.active !== "boolean") return NextResponse.json({ error: "active (true/false) is required" }, { status: 422 });
   const db = await getDb();
   const [before] = await db.select({ active: partners.active }).from(partners).where(eq(partners.id, id)).limit(1);
+  if (!before) return NextResponse.json({ error: "partner not found" }, { status: 404 });
+  // A pause stops the sales of every impact the partner is attached to: the admin's wallet signs it, like the creation.
+  const action = body.active ? "partner_resume" : "partner_pause";
+  const signed = await checkTeamAction(a.actor, body.signed, { action, partnerId: id.toLowerCase() });
+  if (!signed.ok) return signed.response;
   const [updated] = await db.update(partners).set({ active: body.active }).where(eq(partners.id, id)).returning();
   if (!updated) return NextResponse.json({ error: "partner not found" }, { status: 404 });
   await logAction(db, a.actor, {
-    action: body.active ? "partner_resume" : "partner_pause",
+    action,
     objectType: "partner",
     objectId: id,
-    before: { active: before?.active ?? null },
+    before: { active: before.active },
     after: { active: updated.active },
+    signed: signed.signed,
   });
   return NextResponse.json(updated);
 }
