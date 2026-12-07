@@ -2,10 +2,11 @@ import Link from "next/link";
 import { Icon, type IconName } from "./ui/Icon";
 import { FeedbackButton } from "./feedback/FeedbackButton";
 
-const LEARN: { href: string; label: string; icon: IconName }[] = [
+const LEARN: { href: string; label: string; icon?: IconName }[] = [
   { href: "/guide", label: "Guide", icon: "book" },
   { href: "/methodology", label: "Scoring", icon: "ruler" },
   { href: "/roadmap", label: "Roadmap", icon: "calendar" },
+  { href: "/partners", label: "Partners" },
   { href: "/my-impacts", label: "Creator: my impacts", icon: "list" },
 ];
 const ELSEWHERE: { href: string; label: string; icon: IconName }[] = [
@@ -21,16 +22,16 @@ const LINK = "inline-flex min-h-11 min-w-11 items-center gap-1.5 text-meta text-
 export function Footer() {
   return (
     <footer className="mt-16 border-t border-line">
-      <div className="page-wrap flex flex-col py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
+      <div className="page-wrap flex flex-col py-2 lg:flex-row lg:items-center lg:justify-between lg:gap-4 min-[1440px]:gap-8">
         <p className="order-last flex items-center gap-1.5 py-2 text-label text-subtle lg:order-first">
           <Icon name="drop" />
           Test version, no real money
         </p>
-        <div className="flex flex-col lg:flex-row lg:gap-8">
+        <div className="flex flex-col lg:flex-row lg:gap-4 min-[1440px]:gap-8">
           <nav aria-label="Learn" className="flex flex-wrap gap-x-4">
             {LEARN.map((l) => (
               <Link key={l.href} href={l.href} className={LINK}>
-                <Icon name={l.icon} className="max-sm:hidden" />
+                {l.icon && <Icon name={l.icon} className="max-sm:hidden" />}
                 {l.label}
               </Link>
             ))}

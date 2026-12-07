@@ -392,4 +392,18 @@ CREATE TABLE IF NOT EXISTS "external_cleanup_photos" (
   "cleanup_id" uuid NOT NULL REFERENCES "external_cleanups"("id")
 );
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "partner_payout" varchar(42);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "slug" varchar(80);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "kind" varchar(20) DEFAULT 'introducing' NOT NULL;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "status" varchar(20) DEFAULT 'active' NOT NULL;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "public" boolean DEFAULT false NOT NULL;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "description" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "website" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "logo_path" varchar(200);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "countries" jsonb;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "checks_text" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "intro" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "empty_note" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "work_noun" varchar(40);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "ended_at" timestamp with time zone;
+CREATE UNIQUE INDEX IF NOT EXISTS "partners_slug_unique" ON "partners" ("slug");
 `;
