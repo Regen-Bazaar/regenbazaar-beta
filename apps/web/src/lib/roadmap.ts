@@ -81,6 +81,7 @@ export const DONE: DoneGroup[] = [
       { icon: "wallet", title: "Sign in by email or Google", note: "A wallet is made for people who have none" },
       { icon: "shield", title: "Withdrawal of a false claim", note: "Sales pause, a second admin decides; Arbitrum Sepolia and Celo Sepolia" },
       { icon: "seal", title: "Public statement for every retirement", note: "How many editions of which impact, and when, as the chain records it" },
+      { icon: "check", title: "List one DeCleanup cleanup", note: "Its approval is read from the chain, and a cleanup is listed once" },
     ],
   },
 ];

@@ -201,6 +201,19 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                       <li>Each sale pays your payout wallet in the same transaction. Follow it on My impacts.</li>
                     </ol>
                   </div>
+                  <div className="card p-4" id="decleanup">
+                    <b className="block">I clean up with DeCleanup</b>
+                    <ol className="mt-2 list-decimal space-y-1 pl-5 text-[0.9375rem] text-muted">
+                      <li>Pick one cleanup that DeCleanup has approved and note its number and chain, Celo or Base.</li>
+                      <li>Connect the wallet that submitted it, or the one that owns the Safe DeCleanup made for you. Sales are paid to this wallet.</li>
+                      <li>Switch the site to Celo Sepolia and describe the cleanup. Write its number and chain in the text.</li>
+                      <li>As proof, link its record on the DeCleanup site or on the block explorer. The validator checks it on the chain before listing.</li>
+                    </ol>
+                    <Link href="/methodology#decleanup" className="textlink">
+                      <Icon name="ruler" />
+                      How a DeCleanup cleanup is checked
+                    </Link>
+                  </div>
                   <p className="hint">
                     <Icon name="shield" />
                     <span>
