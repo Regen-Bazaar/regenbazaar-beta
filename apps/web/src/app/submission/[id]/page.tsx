@@ -325,7 +325,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
 
   const proof = (
     <>
-      {d.came && <CameThrough partner={d.came} record={d.sourceRecord} />}
+      {d.came && <CameThrough partner={d.came} record={d.sourceRecord} onSale={state === "sale"} />}
 
       <section className="sec">
         <h2>Who checked</h2>

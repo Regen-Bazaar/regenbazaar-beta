@@ -11,7 +11,7 @@ export interface SourceRecord {
 }
 
 /** Impact page: where this impact came from and what the partner checked. Not a part of the proof level. */
-export function CameThrough({ partner, record }: { partner: PublicPartner; record: SourceRecord | null }) {
+export function CameThrough({ partner, record, onSale }: { partner: PublicPartner; record: SourceRecord | null; onSale: boolean }) {
   return (
     <section className="sec" aria-labelledby="came">
       <h2 id="came">Came through {partner.name}</h2>
@@ -43,7 +43,9 @@ export function CameThrough({ partner, record }: { partner: PublicPartner; recor
             </span>
             <div>
               <b>{partner.endedAt ? `Partner until ${dateText(partner.endedAt)}` : "No longer a partner"}</b>
-              <span className="label">This impact stays on sale, and {partner.name} still gets its share.</span>
+              <span className="label">
+                {onSale ? `This impact stays on sale, and ${partner.name} still gets its share.` : `This impact came through ${partner.name} while it was a partner.`}
+              </span>
             </div>
           </div>
         ) : (

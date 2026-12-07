@@ -41,7 +41,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
     country: all.some((r) => r.country === sp.country) ? sp.country : undefined,
     sdg: sdgNumber(sp.sdg ?? "") ?? undefined,
     q: (sp.q ?? "").trim().slice(0, 80) || undefined,
-    partner: partners.some((p) => p.slug === sp.partner) || (partners.length > 0 && sp.partner === "any") ? sp.partner : undefined,
+    partner: partners.some((p) => p.slug === sp.partner) || (partners.length > 1 && sp.partner === "any") ? sp.partner : undefined,
     all: sp.all === "1" || undefined,
   };
   const sort = effectiveSort(sp.sort, area);
