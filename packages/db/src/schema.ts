@@ -243,6 +243,9 @@ export const listings = pgTable("listings", {
   priceUsd: numeric("price_usd", { precision: 30, scale: 4 }), // v0.2 total price in USD (null = v0.1 listing)
   priceModelVersion: varchar("price_model_version", { length: 40 }),
   partnerId: uuid("partner_id").references(() => partners.id), // null = no partner share
+  // The partner wallet this impact was approved with (revision 4: the one in its attestation). Vouchers sign this,
+  // never the partner row's current address; null only on rows written before the column existed.
+  partnerPayout: varchar("partner_payout", { length: 42 }),
   nonce: integer("nonce").notNull().default(0),
   active: boolean("active").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

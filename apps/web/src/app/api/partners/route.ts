@@ -46,6 +46,7 @@ export async function GET(req: Request) {
           maxEditions,
           sold: soldOf(soldByChain.get(l.chainId) ?? null, { contractGeneration, tokenId: l.tokenId, maxEditions }),
           firstSaleAt,
+          partnerFixed: contractGeneration >= 4,
         })),
     })),
   );

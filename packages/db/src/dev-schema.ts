@@ -391,4 +391,5 @@ CREATE TABLE IF NOT EXISTS "external_cleanup_photos" (
   "cid" varchar(128) PRIMARY KEY NOT NULL,
   "cleanup_id" uuid NOT NULL REFERENCES "external_cleanups"("id")
 );
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "partner_payout" varchar(42);
 `;

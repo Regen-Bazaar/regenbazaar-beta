@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
-import { verifications, impactSubmissions, organizations, listings, partners, proofPages, reviewNotes } from "@rb/db/schema";
+import { verifications, impactSubmissions, organizations, listings, partners, proofPages, reviewNotes, externalCleanups } from "@rb/db/schema";
+import { CleanupTakenError, noteDuplicateCleanup, reserveCleanup } from "@rb/db/external-cleanups";
 import { buildTokenMetadata } from "@rb/pipeline";
 import {
   clampEsm,
@@ -16,7 +17,7 @@ import {
   type ImpactContextV02,
   type ProofLevel,
 } from "@rb/impact-engine";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { parseUnits, zeroAddress } from "viem";
 import { getDb } from "../../../lib/db";
 import { pinFile, pinJson } from "../../../lib/ipfs";
@@ -31,6 +32,8 @@ import { logAction } from "../../../lib/action-log";
 import { siteUrl } from "../../../lib/site";
 import { renderEmblemSvg } from "../../../lib/emblem";
 import { sdgNumbers } from "../../../lib/sdg";
+import { findApprovalTx } from "../../../lib/decleanup/read";
+import { checkCleanupSale, isDeCleanupPartner, parseCleanupRef, reservationOf, sourceBlock, type CleanupSale } from "../../../lib/decleanup/single-sale";
 
 export const runtime = "nodejs";
 
@@ -45,11 +48,20 @@ type Hex = `0x${string}`;
 // LISTING (no mint; the buyer lazily mints on redeem via a signed voucher). Returns the listing refs.
 type SignedApproval = Extract<ApprovalCheck, { ok: true }> & { wallet: string };
 
-async function registerListing(db: DB, net: Network, submissionId: string, partnerId: string | null, actor: Actor, approval: SignedApproval | null) {
+async function registerListing(db: DB, net: Network, submissionId: string, partnerId: string | null, actor: Actor, approval: SignedApproval | null, cleanup: CleanupSale | null) {
   // One report, one listing: if this impact is already listed on ANY network, never list it again
   // (re-approving is idempotent and a report is never mirrored onto a second chain).
   const [existing] = await db.select().from(listings).where(eq(listings.submissionId, submissionId)).limit(1);
   if (existing) {
+    if (cleanup) {
+      const { source, submissionId: cleanupId } = cleanup.cleanup;
+      const [held] = await db
+        .select({ id: externalCleanups.id })
+        .from(externalCleanups)
+        .where(and(eq(externalCleanups.impactId, submissionId), eq(externalCleanups.source, source), eq(externalCleanups.submissionId, cleanupId)))
+        .limit(1);
+      if (!held) throw new Error("this impact was already listed without that cleanup; approve it again without the cleanup number");
+    }
     const where = networkByChainId(existing.chainId)?.key ?? String(existing.chainId);
     return { network: where, tokenId: String(existing.tokenId), easUid: existing.easUid, existing: true, partnerId: existing.partnerId };
   }
@@ -86,23 +98,25 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     iris: ((s.frameworkTags as { iris?: string[] } | null)?.iris ?? []),
     creatorSignature: s.submittedBy && s.submitMessage && s.submitSignature ? { wallet: s.submittedBy, message: s.submitMessage, signature: s.submitSignature } : null,
     validatorSignature: approval ? { wallet: approval.wallet, decision: approval.decision, message: approval.message, signature: approval.signature } : null,
+    source: cleanup ? sourceBlock(cleanup.cleanup) : null,
   });
 
   const metadataURI = await pinJson(meta); // ipfs://<cid>
+  // Read once: the wallet in the attestation and the one kept on the listing must be the same.
+  let partnerWallet: Hex | null = null;
+  if (partnerId) {
+    const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
+    if (!p) throw new Error("partner not found");
+    partnerWallet = p.payoutAddress as Hex;
+  }
   // Revision 4 (primarySaleVersion 3) writes the v2 attestation: proof level, methodology, validator, partner.
   let claimV2: ImpactClaimV2Extra | undefined;
   if (net.primarySaleVersion === 3) {
-    let partnerWallet = zeroAddress as Hex;
-    if (partnerId) {
-      const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
-      if (!p) throw new Error("partner not found");
-      partnerWallet = p.payoutAddress as Hex;
-    }
     claimV2 = {
       proofLevel: proofLevel ? Number(proofLevel.slice(1)) : 0,
       methodologyVersion: s.methodologyVersion ?? "v0.1",
       validator: attestationValidator(actor), // approving validator's sign-in wallet; zero in shared mode
-      partner: partnerWallet,
+      partner: partnerWallet ?? (zeroAddress as Hex),
       transferable: true,
     };
   }
@@ -132,7 +146,7 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   // so cap at 6 decimals: exact for the rounded price, unchanged for 6-decimal USDG.
   const pricePerEditionWei = parseUnits(perEdition.toFixed(Math.min(decimals, 6)), decimals).toString();
 
-  await db.insert(listings).values({
+  const listing: typeof listings.$inferInsert = {
     submissionId,
     chainId: net.chain.id,
     tokenId,
@@ -146,10 +160,20 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     priceUsd: priceV02 ? priceV02.totalUsd.toFixed(4) : null,
     priceModelVersion: priceV02 ? priceV02.modelVersion : null,
     partnerId,
+    partnerPayout: partnerWallet,
     nonce: 0,
     active: true,
     contractGeneration: contractGenerationOf(net),
-  });
+  };
+  if (!cleanup) {
+    await db.insert(listings).values(listing);
+  } else {
+    // The registry row and the listing exist together or not at all.
+    await db.transaction(async (tx) => {
+      await reserveCleanup(tx as unknown as DB, { ...reservationOf(cleanup), impactId: submissionId }, "listed");
+      await tx.insert(listings).values(listing);
+    });
+  }
 
   return { network: net.key, tokenId, easUid: uid, attestTx: txHash, metadataURI, pricePerEditionWei, existing: false, partnerId };
 }
@@ -304,6 +328,24 @@ export async function POST(req: Request) {
     }
     partnerId = p.id;
   }
+  // A DeCleanup cleanup behind this impact (optional, typed by the validator). Read from its chain and checked before
+  // the decision is recorded; it is registered together with the listing, and then can never be used again.
+  let cleanup: CleanupSale | null = null;
+  if (decision === "approve" && body.cleanup !== undefined && body.cleanup !== null) {
+    const ref = parseCleanupRef(body.cleanup);
+    if (!ref) return NextResponse.json({ error: "the DeCleanup cleanup must be a chain and a cleanup number" }, { status: 422 });
+    if (!net) return NextResponse.json({ error: "a cleanup is registered only when the impact is listed, and listing is off here" }, { status: 422 });
+    const [p] = partnerId ? await db.select({ name: partners.name }).from(partners).where(eq(partners.id, partnerId)).limit(1) : [];
+    if (!p || !isDeCleanupPartner(p.name)) return NextResponse.json({ error: "choose the partner DeCleanup to register a cleanup" }, { status: 422 });
+    const [creator] = await db.select({ wallet: organizations.walletAddress }).from(organizations).where(eq(organizations.id, target.orgId)).limit(1);
+    const checked = await checkCleanupSale(db, { id: submissionId, submittedBy: target.submittedBy, chainId: target.chainId, payoutWallet: creator?.wallet ?? "" }, ref);
+    if (!checked.ok) {
+      if (checked.duplicate) await noteDuplicateCleanup(db, checked.duplicate.refused, checked.duplicate.holder.id);
+      return NextResponse.json({ error: checked.error }, { status: checked.status });
+    }
+    cleanup = checked;
+    cleanup.cleanup.approvalTx = await findApprovalTx(checked.cleanup);
+  }
   if (decision === "reject") {
     // Stored proof page text is deleted when an impact is rejected (fingerprints and results stay). If this fails,
     // nothing is rejected yet and the validator can try again.
@@ -345,16 +387,24 @@ export async function POST(req: Request) {
   if (onchainEnabled() && net) {
     let result;
     try {
-      result = await registerListing(db, net, submissionId, partnerId, actor, approval);
+      result = await registerListing(db, net, submissionId, partnerId, actor, approval, cleanup);
     } catch (e) {
       // Keep it in the queue so the reviewer sees the failure and can retry (re-approving is idempotent).
       const error = e instanceof Error ? e.message.slice(0, 300) : "listing failed";
       await logDecision({ error: `listing on ${net.key} failed: ${error}`, after: { network: net.key, partnerId } });
-      return NextResponse.json({ error: `Approved, but listing on ${net.chain.name} failed: ${error}` }, { status: 502 });
+      return NextResponse.json({ error: `Approved, but listing on ${net.chain.name} failed: ${error}` }, { status: e instanceof CleanupTakenError ? 409 : 502 });
     }
     await db.update(impactSubmissions).set({ status: "tokenized", updatedAt: new Date() }).where(eq(impactSubmissions.id, submissionId));
     await logDecision({
-      after: { status: "tokenized", network: result.network, tokenId: result.tokenId, easUid: result.easUid, partnerId: result.partnerId, existing: result.existing },
+      after: {
+        status: "tokenized",
+        network: result.network,
+        tokenId: result.tokenId,
+        easUid: result.easUid,
+        partnerId: result.partnerId,
+        existing: result.existing,
+        ...(cleanup ? { cleanup: { source: cleanup.cleanup.source, id: cleanup.cleanup.submissionId, ownership: cleanup.ownership } } : {}),
+      },
     });
     return NextResponse.json({ ok: true, status: "tokenized", listings: [{ ok: true, ...result }] });
   }

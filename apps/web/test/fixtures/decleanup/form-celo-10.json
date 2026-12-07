@@ -1,0 +1,30 @@
+{
+  "campaignName": "Plogging Episode 124",
+  "cleanupDate": "2026-07-04",
+  "locationType": "Park",
+  "area": "3346.80",
+  "areaUnit": "sqm",
+  "weight": "33.73",
+  "weightUnit": "kg",
+  "bags": "14",
+  "hours": "4",
+  "minutes": "30",
+  "wasteTypes": [
+    "Plastic",
+    "Glass",
+    "Paper",
+    "Organic",
+    "Textiles",
+    "Other"
+  ],
+  "contributors": [],
+  "scopeOfWork": "Cleanup at Park location, removing Plastic, Glass, Paper, Organic, Textiles, Other waste types",
+  "rightsAssignment": "public-display-commercial-derivatives",
+  "environmentalChallenges": "Heavy pollution, Lack of waste bins, Illegal dumping, Water contamination, Wildlife impact, Storm damage, Soil contamination, Air quality issues",
+  "preventionIdeas": "Install more waste bins, Increase public awareness, Stricter enforcement, Regular cleanup schedules, Community involvement, Better waste management, Recycling facilities, Educational programs",
+  "additionalNotes": "",
+  "beforePhotoAllowed": true,
+  "afterPhotoAllowed": true,
+  "timestamp": "2026-07-06T18:53:44.433Z",
+  "userAddress": "0xB11ab239fFcE16716442Ad2Bb4ad24A76bc2a6BC"
+}

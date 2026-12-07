@@ -1,4 +1,5 @@
 // A validator's review draft (next version 2.1): what is kept, and the checks on it. Pure code, no database.
+import { isCleanupId, isCleanupSource, type CleanupSourceKey } from "./decleanup/sources";
 
 /** Items the validator ticks because code cannot know them (shown, kept in the draft; no level rule reads them yet). */
 export const DRAFT_TICKS = ["photos_date_place", "sources_independent", "second_party"] as const;
@@ -15,6 +16,7 @@ export type DraftContent = {
   partnerId: string;
   reason: string;
   note: string;
+  cleanup?: { source: CleanupSourceKey; id: string }; // the partner cleanup typed at approval (DeCleanup only)
 };
 
 export const EMPTY_DRAFT: DraftContent = { ticks: [], level: "", esm: "", partnerId: "", reason: "", note: "" };
@@ -38,7 +40,13 @@ export function parseDraft(raw: unknown): { ok: true; draft: DraftContent } | { 
   if (typeof reason !== "string" || typeof note !== "string") return { ok: false, error: "reason and note must be text" };
   if (reason.length > DRAFT_MAX_REASON) return { ok: false, error: `the reason is limited to ${DRAFT_MAX_REASON} characters` };
   if (note.length > DRAFT_MAX_NOTE) return { ok: false, error: `the note is limited to ${DRAFT_MAX_NOTE} characters` };
-  return { ok: true, draft: { ticks: [...new Set(ticks as DraftTick[])], level: level as DraftContent["level"], esm: esm as DraftContent["esm"], partnerId, reason, note } };
+  let cleanup: DraftContent["cleanup"];
+  if (r.cleanup !== undefined && r.cleanup !== null) {
+    const c = r.cleanup as Record<string, unknown>;
+    if (!isCleanupSource(c.source) || (c.id !== "" && !isCleanupId(c.id))) return { ok: false, error: "the cleanup must be a chain and a number" };
+    cleanup = { source: c.source, id: c.id as string };
+  }
+  return { ok: true, draft: { ticks: [...new Set(ticks as DraftTick[])], level: level as DraftContent["level"], esm: esm as DraftContent["esm"], partnerId, reason, note, ...(cleanup ? { cleanup } : {}) } };
 }
 
-export const isEmptyDraft = (d: DraftContent) => !d.ticks.length && !d.level && !d.esm && !d.partnerId && !d.reason.trim() && !d.note.trim();
+export const isEmptyDraft = (d: DraftContent) => !d.ticks.length && !d.level && !d.esm && !d.partnerId && !d.reason.trim() && !d.note.trim() && !d.cleanup?.id;
