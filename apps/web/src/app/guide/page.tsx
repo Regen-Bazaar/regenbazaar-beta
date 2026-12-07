@@ -282,7 +282,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                 <Steps steps={words} numbered={false} />
                 <p className="hint">
                   <Icon name="drop" />
-                  Impacts marked “test data” or “sample data” are samples.
+                  This is a test version: every impact and creator here is a sample, and no real money moves.
                 </p>
               </section>
               <FeedbackButton label="Something unclear? Tell us where you got stuck" />
