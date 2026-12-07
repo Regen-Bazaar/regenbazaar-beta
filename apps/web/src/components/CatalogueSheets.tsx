@@ -5,12 +5,15 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Icon } from "./ui/Icon";
 import { Sheet } from "./ui/Sheet";
+import { PartnerLogo } from "./partners/PartnerBits";
+import type { PartnerTag } from "../lib/partner-public";
 import { SORTS, catalogueHref, filterItems, type CatFilter, type CatItem, type SortKey } from "../lib/catalogue";
 import { SDG_COLORS, SDG_SHORT, sdgInk } from "../lib/sdg";
 
 export interface CatalogueFacets {
   countries: { code: string; name: string }[];
   sdgs: number[];
+  partners: PartnerTag[];
 }
 
 /** Phone only: the "Filters" and "Sort" buttons of the search row and the two sheets they open. */
@@ -28,10 +31,10 @@ export function CatalogueSheets({
   const router = useRouter();
   const [open, setOpen] = useState<"" | "filters" | "sort">("");
   const [draft, setDraft] = useState<CatFilter>(filter);
-  const on = [filter.proof, filter.country, filter.sdg, filter.all].filter(Boolean).length;
+  const on = [filter.proof, filter.country, filter.sdg, filter.partner, filter.all].filter(Boolean).length;
   const count = filterItems(items, draft).length;
   const href = (f: CatFilter, s: SortKey) =>
-    catalogueHref({ q: f.q, domain: f.area, proof: f.proof ? `P${f.proof}` : "", country: f.country, sdg: f.sdg ? `SDG-${f.sdg}` : "", all: f.all, sort: s === "new" ? "" : s });
+    catalogueHref({ q: f.q, domain: f.area, proof: f.proof ? `P${f.proof}` : "", country: f.country, sdg: f.sdg ? `SDG-${f.sdg}` : "", partner: f.partner, all: f.all, sort: s === "new" ? "" : s });
   const toggle = <K extends keyof CatFilter>(k: K, v: CatFilter[K]) => setDraft((d) => ({ ...d, [k]: d[k] === v ? undefined : v }));
 
   return (
@@ -52,7 +55,7 @@ export function CatalogueSheets({
         Sort
       </button>
 
-      <Sheet open={open === "filters"} onClose={() => setOpen("")} title="Filters">
+      <Sheet open={open === "filters"} onClose={() => setOpen("")} title="Filters" stickyHead={facets.partners.length > 0}>
         <div>
           <p className="label-mono mb-2">Proof level, at least</p>
           <div className="chips">
@@ -71,6 +74,24 @@ export function CatalogueSheets({
                 <button key={c.code} type="button" className="chip" aria-pressed={draft.country === c.code} onClick={() => toggle("country", c.code)}>
                   <Icon name="pin" />
                   {c.name}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {facets.partners.length > 0 && (
+          <div>
+            <p className="label-mono mb-2">Partner</p>
+            <div className="chips">
+              {facets.partners.length > 1 && (
+                <button type="button" className="chip" aria-pressed={draft.partner === "any"} onClick={() => toggle("partner", "any")}>
+                  Any partner
+                </button>
+              )}
+              {facets.partners.map((p) => (
+                <button key={p.slug} type="button" className="chip pchip" aria-pressed={draft.partner === p.slug} onClick={() => toggle("partner", p.slug)}>
+                  <PartnerLogo partner={p} size="s" />
+                  <span>{p.name}</span>
                 </button>
               ))}
             </div>
@@ -104,7 +125,7 @@ export function CatalogueSheets({
         </div>
         <button
           type="button"
-          className="btn btn-primary btn-block"
+          className={`btn btn-primary btn-block ${facets.partners.length > 0 ? "psheet-go" : ""}`}
           onClick={() => {
             setOpen("");
             router.push(href(draft, sort));

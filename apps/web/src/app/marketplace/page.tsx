@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { Fragment } from "react";
 import { and, eq, sql } from "drizzle-orm";
 import { listings } from "@rb/db/schema";
 import { getDb } from "../../lib/db";
@@ -10,6 +11,10 @@ import { SDG_COLORS, SDG_SHORT, sdgInk, sdgNumber } from "../../lib/sdg";
 import { loadCatalogue, type CatalogueRow } from "../../lib/catalogue-load";
 import { ListingCard } from "../../components/ListingCard";
 import { CatalogueSheets } from "../../components/CatalogueSheets";
+import { PartnerLogo } from "../../components/partners/PartnerBits";
+import { PartnerShelf } from "../../components/partners/PartnerShelf";
+import { publicPartners } from "../../lib/partners";
+import { shelfPartners } from "../../lib/partner-public";
 import { Icon } from "../../components/ui/Icon";
 
 export const metadata = {
@@ -19,7 +24,7 @@ export const metadata = {
 
 export const dynamic = "force-dynamic";
 
-type Search = { domain?: string; sdg?: string; q?: string; proof?: string; sort?: string; country?: string; all?: string };
+type Search = { domain?: string; sdg?: string; q?: string; proof?: string; sort?: string; country?: string; all?: string; partner?: string };
 type Row = CatalogueRow;
 
 export default async function Marketplace({ searchParams }: { searchParams: Promise<Search> }) {
@@ -28,6 +33,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
   const db = await getDb();
   const all: Row[] = await loadCatalogue(db, NETWORK);
 
+  const partners = await publicPartners(db);
   const area = isArea(sp.domain) ? sp.domain : undefined;
   const filter: CatFilter = {
     area,
@@ -35,6 +41,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
     country: all.some((r) => r.country === sp.country) ? sp.country : undefined,
     sdg: sdgNumber(sp.sdg ?? "") ?? undefined,
     q: (sp.q ?? "").trim().slice(0, 80) || undefined,
+    partner: partners.some((p) => p.slug === sp.partner) || (partners.length > 0 && sp.partner === "any") ? sp.partner : undefined,
     all: sp.all === "1" || undefined,
   };
   const sort = effectiveSort(sp.sort, area);
@@ -56,13 +63,23 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
       proof: filter.proof ? `P${filter.proof}` : "",
       country: filter.country,
       sdg: filter.sdg ? `SDG-${filter.sdg}` : "",
+      partner: filter.partner,
       all: filter.all,
       sort: sort === "new" ? "" : sort,
       ...patch,
     });
   // Leaving an area drops the Impact Value order with it.
   const areaHref = (d: string) => href({ domain: d, sort: d || sort !== "iv" ? (sort === "new" ? "" : sort) : "" });
-  const active = !!(filter.area || filter.proof || filter.country || filter.sdg || filter.q);
+  const active = !!(filter.area || filter.proof || filter.country || filter.sdg || filter.partner || filter.q);
+
+  // "From partners": only in the default view, so it never mixes with what the visitor asked for.
+  const shelf = !active && !filter.all && sort === "new" ? shelfPartners(partners, all) : [];
+  // The block follows the first rows: two cards on a phone, four on a wider screen.
+  const phoneAt = Math.min(2, rows.length) - 1;
+  const wideAt = Math.min(4, rows.length) - 1;
+  const chosen = partners.find((p) => p.slug === filter.partner) ?? null;
+  const withoutPartner = filterItems(all, { ...filter, partner: undefined }).length;
+  const fromChosen = chosen ? filterItems(all, { partner: chosen.slug }).length : 0;
 
   const areaChips = (
     <>
@@ -151,11 +168,12 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                 {filter.proof && <input type="hidden" name="proof" value={`P${filter.proof}`} />}
                 {filter.country && <input type="hidden" name="country" value={filter.country} />}
                 {filter.sdg && <input type="hidden" name="sdg" value={`SDG-${filter.sdg}`} />}
+                {filter.partner && <input type="hidden" name="partner" value={filter.partner} />}
                 {filter.all && <input type="hidden" name="all" value="1" />}
                 {sort !== "new" && <input type="hidden" name="sort" value={sort} />}
               </form>
               <div className="flex gap-2 lg:hidden">
-                <CatalogueSheets items={items} filter={filter} sort={sort} facets={{ countries, sdgs }} />
+                <CatalogueSheets items={items} filter={filter} sort={sort} facets={{ countries, sdgs, partners: partners.map((p) => ({ slug: p.slug, name: p.name, logoPath: p.logoPath })) }} />
               </div>
             </div>
 
@@ -195,6 +213,24 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
               )}
+              {partners.length > 0 && (
+                <div>
+                  <h2 className="label-mono mb-2">Partner</h2>
+                  <div className="chips">
+                    {partners.length > 1 && (
+                      <Link href={href({ partner: filter.partner === "any" ? "" : "any" })} className="chip" aria-current={filter.partner === "any" ? "true" : undefined}>
+                        Any partner
+                      </Link>
+                    )}
+                    {partners.map((p) => (
+                      <Link key={p.slug} href={href({ partner: filter.partner === p.slug ? "" : p.slug })} className="chip pchip" aria-current={filter.partner === p.slug ? "true" : undefined}>
+                        <PartnerLogo partner={p} size="s" />
+                        <span>{p.name}</span>
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              )}
               {sdgs.length > 0 && (
                 <div>
                   <h2 className="label-mono mb-2">UN goals</h2>
@@ -225,6 +261,22 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
           </aside>
 
           <section aria-label="Impacts" className="flex min-w-0 flex-col gap-3">
+            {chosen && rows.length > 0 && (
+              <div className="card pfrom">
+                <PartnerLogo partner={chosen} />
+                <div>
+                  <b>{chosen.name}</b>
+                  <span className="label">Showing only impact that came through this partner</span>
+                </div>
+                <Link href={`/partners/${chosen.slug}`} className="textlink">
+                  About this partner
+                </Link>
+                <Link href={href({ partner: "" })} className="chip" aria-label={`Remove the partner filter and show all ${withoutPartner} impacts`}>
+                  <Icon name="x" />
+                  <span className="max-lg:hidden">Show all {withoutPartner}</span>
+                </Link>
+              </div>
+            )}
             {rows.length === 0 ? (
               <>
                 <p className="text-label text-subtle">
@@ -236,11 +288,24 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   </span>
                   <h2>No impact fits yet</h2>
                   <p>
-                    {active
+                    {chosen && fromChosen === 0
+                      ? `Nothing that came through ${chosen.name} is on sale on ${NETWORK.chain.name} yet.`
+                      : chosen
+                        ? `Nothing that came through ${chosen.name}${area ? ` in ${AREA_CHIP[area]}` : ""}${filter.q ? ` matches “${filter.q}”` : filter.country || filter.sdg ? " matches these filters" : ""}${filter.proof ? ` is at proof level ${filter.proof} or more` : filter.q || filter.country || filter.sdg ? "" : " is on sale"}.`
+                        : active
                       ? `Nothing${area ? ` in ${AREA_CHIP[area]}` : ""} matches${filter.q ? ` “${filter.q}”` : " these filters"}${filter.proof ? ` at proof level ${filter.proof} or more` : ""}.`
                       : "Every impact on this network is sold out or not on sale."}
                   </p>
-                  {active ? (
+                  {chosen && fromChosen > 0 ? (
+                    <>
+                      <Link href={catalogueHref({ partner: chosen.slug })} className="btn btn-primary">
+                        Show all from {chosen.name}
+                      </Link>
+                      <Link href="/marketplace" className="textlink">
+                        Clear the search and filters
+                      </Link>
+                    </>
+                  ) : active ? (
                     <Link href="/marketplace" className="btn btn-primary">
                       Clear the search and filters
                     </Link>
@@ -277,10 +342,28 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-2.5 xl:grid-cols-2 xl:gap-4">
-                  {rows.map((r) => (
-                    <ListingCard key={r.id} item={r.card} />
+                  {rows.map((r, i) => (
+                    <Fragment key={r.id}>
+                      <ListingCard item={r.card} />
+                      {shelf.length > 0 && i === phoneAt && (
+                        <div className="lg:hidden">
+                          <PartnerShelf items={shelf} id="from-partners-phone" />
+                        </div>
+                      )}
+                      {shelf.length > 0 && i === wideAt && (
+                        <div className="hidden lg:block xl:col-span-2">
+                          <PartnerShelf items={shelf} id="from-partners" />
+                        </div>
+                      )}
+                    </Fragment>
                   ))}
                 </div>
+                {chosen && (
+                  <Link href={href({ partner: "" })} className="textlink self-start lg:hidden">
+                    <Icon name="store" />
+                    See all {withoutPartner} impacts
+                  </Link>
+                )}
               </>
             )}
           </section>

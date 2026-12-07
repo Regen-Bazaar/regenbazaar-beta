@@ -16,6 +16,7 @@ import { viewerCreatorWallet } from "../../../lib/creator-viewer";
 import { awaitsAnswer, canResubmit, sentAgainAt } from "../../../lib/resubmit";
 import { NotPublic } from "../../../components/impact/NotPublic";
 import { BuyBlock } from "../../../components/impact/BuyBlock";
+import { CameThrough } from "../../../components/partners/CameThrough";
 import { BackLink, CreatorCard, SdgList, SplitBar } from "../../../components/impact/parts";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon, type IconName } from "../../../components/ui/Icon";
@@ -324,6 +325,8 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
 
   const proof = (
     <>
+      {d.came && <CameThrough partner={d.came} record={d.sourceRecord} />}
+
       <section className="sec">
         <h2>Who checked</h2>
         <div className="card px-3.5 py-1">

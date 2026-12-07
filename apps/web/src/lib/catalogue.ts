@@ -18,6 +18,7 @@ export interface CatItem {
   price: number | null; // one edition, in the network's sale currency; null = not on sale here
   left: number | null; // editions left; null = not on sale here
   buyable: boolean;
+  partner: string | null; // slug of the public partner it came through; never changes the order of a list
 }
 
 export interface CatFilter {
@@ -25,6 +26,7 @@ export interface CatFilter {
   proof?: number; // at least
   country?: string;
   sdg?: number;
+  partner?: string; // a partner's slug, or "any"
   q?: string;
   all?: boolean; // sold out and not on sale too
 }
@@ -52,6 +54,7 @@ export function filterItems<T extends CatItem>(items: T[], f: CatFilter): T[] {
     if (f.proof && r.proof < f.proof) return false;
     if (f.country && r.country !== f.country) return false;
     if (f.sdg && !r.sdg.includes(f.sdg)) return false;
+    if (f.partner && (f.partner === "any" ? !r.partner : r.partner !== f.partner)) return false;
     if (q && !r.title.toLowerCase().includes(q)) return false;
     if (!f.all && !r.buyable) return false;
     return true;

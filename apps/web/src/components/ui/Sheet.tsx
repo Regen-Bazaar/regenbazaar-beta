@@ -12,12 +12,14 @@ export function Sheet({
   onClose,
   title,
   menu = false,
+  stickyHead = false,
   children,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   menu?: boolean;
+  stickyHead?: boolean; // title and close button stay in view while a long sheet scrolls
   children: ReactNode;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -28,6 +30,13 @@ export function Sheet({
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
   }, [open]);
+
+  const heading = <h2 id={id}>{title}</h2>;
+  const close = (
+    <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
+      <Icon name="x" />
+    </button>
+  );
 
   return (
     <dialog
@@ -42,10 +51,17 @@ export function Sheet({
     >
       {open && (
         <div className="sheet-body">
-          <h2 id={id}>{title}</h2>
-          <button type="button" className="sheet-close" onClick={onClose} aria-label="Close">
-            <Icon name="x" />
-          </button>
+          {stickyHead ? (
+            <div className="psheet-top">
+              {heading}
+              {close}
+            </div>
+          ) : (
+            <>
+              {heading}
+              {close}
+            </>
+          )}
           {children}
         </div>
       )}
