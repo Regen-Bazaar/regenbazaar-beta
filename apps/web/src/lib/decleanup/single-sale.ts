@@ -133,18 +133,25 @@ export async function checkCleanupSale(
   let cleanup: DeCleanupCleanup;
   let ownership: "submitter" | "safe_owner" | null;
   const readAt = new Date();
-  try {
-    cleanup = await readCleanup(ref.source, ref.id, deps);
-    ownership = await cleanupOwnership(cleanup, owner, deps);
-  } catch (e) {
+  // 503, not 502: the page reads 502 as "approved, but the listing failed"
+  const unread = (e: unknown) => {
     if (e instanceof CleanupNotFoundError) return refuse(422, e.message);
-    // 503, not 502: the page reads 502 as "approved, but the listing failed"
     if (e instanceof CleanupReadError) return refuse(503, `${e.message}. Try again in a minute.`);
     throw e;
+  };
+  try {
+    cleanup = await readCleanup(ref.source, ref.id, deps);
+  } catch (e) {
+    return unread(e);
   }
   const name = nameOf(cleanup.source, cleanup.submissionId);
   if (cleanup.status !== "approved") return refuse(422, `DeCleanup has not approved ${name}: it is ${cleanup.status}`, cleanup);
   if (cleanup.voided) return refuse(422, `DeCleanup has voided ${name}`, cleanup);
+  try {
+    ownership = await cleanupOwnership(cleanup, owner, deps);
+  } catch (e) {
+    return unread(e);
+  }
   if (!ownership) {
     return refuse(422, `${name} was submitted by ${cleanup.submitter}, which is not the creator's wallet and not a Safe the creator owns`, cleanup);
   }
