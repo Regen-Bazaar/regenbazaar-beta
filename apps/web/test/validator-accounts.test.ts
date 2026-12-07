@@ -122,6 +122,9 @@ async function patchMember(id: string, o: Opts) {
   return validatorRoute.PATCH(req(`/api/validators/${id}`, await withSignature(o, action)), params(id));
 }
 
+const patchPartner = async (id: string, o: Opts) =>
+  partnerRoute.PATCH(req(`/api/partners/${id}`, await withSignature(o, { action: o.body?.active ? "partner_resume" : "partner_pause", partnerId: id })), params(id));
+
 const logLines = async (action?: string) => {
   const rows = await db.select().from(schema.actionLog);
   return action ? rows.filter((r) => r.action === action) : rows;
@@ -303,8 +306,8 @@ test("roles: a reviewer cannot do admin actions; an admin can", async () => {
   assert.equal(created.status, 201);
   const pid = ((await created.json()) as { id: string }).id;
 
-  assert.equal((await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: rc, body: { active: false } }), params(pid))).status, 403);
-  assert.equal((await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: ac, body: { active: false } }), params(pid))).status, 200);
+  assert.equal((await patchPartner(pid, { method: "PATCH", cookie: rc, body: { active: false } })).status, 403);
+  assert.equal((await patchPartner(pid, { method: "PATCH", cookie: ac, body: { active: false } })).status, 200);
 
   const listing = await insertListing(pid);
   assert.equal((await listingPartnerRoute.DELETE(req(`/api/listings/${listing}/partner`, { method: "DELETE", cookie: rc }), params(listing))).status, 403);
@@ -459,8 +462,8 @@ test("action log: approve, proof level, partner actions each write exactly one l
 
   const created = await addPartner({ method: "POST", cookie: ac, body: { name: "DeCleanup", payoutAddress: "0x" + "1".repeat(40), feeBps: 500 } });
   const pid = ((await created.json()) as { id: string }).id;
-  await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: ac, body: { active: false } }), params(pid));
-  await partnerRoute.PATCH(req(`/api/partners/${pid}`, { method: "PATCH", cookie: ac, body: { active: true } }), params(pid));
+  await patchPartner(pid, { method: "PATCH", cookie: ac, body: { active: false } });
+  await patchPartner(pid, { method: "PATCH", cookie: ac, body: { active: true } });
   const listing = await insertListing(pid);
   await listingPartnerRoute.DELETE(req(`/api/listings/${listing}/partner`, { method: "DELETE", cookie: ac }), params(listing));
   await addMember({ method: "POST", cookie: ac, body: { wallet: privateKeyToAccount(generatePrivateKey()).address, name: "Zed", role: "validator" } });
@@ -468,11 +471,35 @@ test("action log: approve, proof level, partner actions each write exactly one l
   const count = async (a: string) => (await logLines(a)).length;
   for (const a of ["partner_create", "partner_pause", "partner_resume", "partner_detach", "validator_add"]) assert.equal(await count(a), 1, a);
   const pause = (await logLines("partner_pause"))[0];
+  assert.ok(pause.signed, "the admin's signature is kept on the log line");
   assert.deepEqual([pause.before, pause.after, pause.objectId], [{ active: true }, { active: false }, pid]);
   const detach = (await logLines("partner_detach"))[0];
   assert.deepEqual([detach.before, detach.objectId], [{ partnerId: pid }, listing]);
   const add = (await logLines("validator_add"))[0];
   assert.equal((add.after as { name: string }).name, "Zed");
+});
+
+test("partner pause and resume need the admin's wallet signature, for exactly that change", async () => {
+  const adm = await addUser("admin");
+  const ac = await signIn(adm);
+  const rv = await addUser("validator");
+  const rc = await signIn(rv);
+  const [p] = await db.insert(schema.partners).values({ name: "DeCleanup", payoutAddress: "0x" + "1".repeat(40), feeBps: 500 }).returning();
+  const send = (cookie: string, body: Record<string, unknown>) => partnerRoute.PATCH(req(`/api/partners/${p.id}`, { method: "PATCH", cookie, body }), params(p.id));
+  const stillActive = async () => (await db.select().from(schema.partners).where(eq(schema.partners.id, p.id)))[0].active;
+
+  assert.equal((await send(ac, { active: false })).status, 401, "no signature");
+  assert.equal((await send(rc, { active: false, signed: await signTeamAction(rv.account, { action: "partner_pause", partnerId: p.id }) })).status, 403, "a validator is not an admin");
+  assert.equal((await send(ac, { active: false, signed: await signTeamAction(adm.account, { action: "partner_resume", partnerId: p.id }) })).status, 401, "signed for the other change");
+  assert.equal((await send(ac, { active: false, signed: await signTeamAction(adm.account, { action: "partner_pause", partnerId: ZERO_UUID }) })).status, 401, "signed for another partner");
+  assert.equal((await send(ac, { active: false, signed: await signTeamAction(rv.account, { action: "partner_pause", partnerId: p.id }) })).status, 401, "another wallet");
+  assert.equal(await stillActive(), true);
+
+  const signed = await signTeamAction(adm.account, { action: "partner_pause", partnerId: p.id });
+  assert.equal((await send(ac, { active: false, signed })).status, 200);
+  assert.equal(await stillActive(), false);
+  assert.equal((await send(ac, { active: false, signed })).status, 401, "a signature works once");
+  assert.equal((await logLines("partner_pause")).length, 1);
 });
 
 test("action log: a v0.2 review logs proof level and ESM with before and after", async () => {
