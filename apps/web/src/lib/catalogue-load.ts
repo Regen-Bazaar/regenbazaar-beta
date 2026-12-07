@@ -15,6 +15,7 @@ import { soldEditions, soldOf } from "./editions-sold";
 import type { CatItem } from "./catalogue";
 import type { ListingCardData } from "../components/ListingCard";
 import { notHidden } from "./hidden-impacts";
+import { publicPartners } from "./partners";
 
 export type CatalogueRow = CatItem & { card: ListingCardData };
 
@@ -38,10 +39,13 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
       tokenId: listings.tokenId,
       active: listings.active,
       withdrawnAt: listings.withdrawnAt,
+      partnerId: listings.partnerId,
     })
     .from(listings)
     .where(eq(listings.chainId, network.chain.id));
   const listingBySubmission = new Map(listingRows.map((r) => [r.submissionId, r]));
+  // Only public partners: any other gives no mark and no filter value.
+  const partnerById = new Map((await publicPartners(db)).map((p) => [p.id, { slug: p.slug, name: p.name, logoPath: p.logoPath }]));
   const sold = await soldEditions(db, network.chain.id);
   const covers = await coversFor(db, submitted.map((r) => r.id));
 
@@ -58,6 +62,7 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
       const left = l && bought !== null ? l.maxEditions - bought : null;
       const state: ListingCardData["state"] = !l ? "unlisted" : l.withdrawnAt ? "withdrawn" : !l.active ? "paused" : left === 0 ? "soldout" : "sale";
       const sdg = sdgNumbers((r.frameworkTags as { sdg?: unknown } | null)?.sdg);
+      const partner = (l?.partnerId && partnerById.get(l.partnerId)) || null;
       return {
         id: r.id,
         title: r.title,
@@ -71,7 +76,9 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
         price,
         left,
         buyable: state === "sale",
+        partner: partner?.slug ?? null,
         card: {
+          partner,
           id: r.id,
           cover: covers.get(r.id) ?? null,
           title: r.title,

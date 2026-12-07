@@ -34,4 +34,14 @@ export function partnerState(row: { active: boolean; status: string }): PartnerS
 /** Partners that are shown in lists: public ones that are still partners and whose sales are not stopped. */
 export const listedPartners = (all: PublicPartner[]) => all.filter((p) => p.state === "active" || p.state === "closed");
 
+/** What a card and a filter need to know about a partner. */
+export type PartnerTag = Pick<PublicPartner, "slug" | "name" | "logoPath">;
+
+/** The "From partners" block: listed partners with something on sale here, each with those impacts. Empty = no block. */
+export function shelfPartners<R extends { partner: string | null; buyable: boolean }>(partners: PublicPartner[], rows: R[]) {
+  return listedPartners(partners)
+    .map((partner) => ({ partner, onSale: rows.filter((r) => r.buyable && r.partner === partner.slug) }))
+    .filter((x) => x.onSale.length > 0);
+}
+
 export const impactsOnSale = (n: number) => `${n} ${n === 1 ? "impact" : "impacts"} on sale`;

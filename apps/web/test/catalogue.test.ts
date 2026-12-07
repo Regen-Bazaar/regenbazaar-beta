@@ -7,7 +7,7 @@ import { countryName, impactFacts, periodText, proofNumber } from "../src/lib/im
 import { sdgInk, sdgNumbers } from "../src/lib/sdg";
 
 const item = (id: string, p: Partial<CatItem>): CatItem => ({
-  id, title: id, area: "environment", country: null, sdg: [], proof: 2, iv: 10, v02: true, created: 0, price: 1, left: 50, buyable: true, ...p,
+  id, title: id, area: "environment", country: null, sdg: [], proof: 2, iv: 10, v02: true, created: 0, price: 1, left: 50, buyable: true, partner: null, ...p,
 });
 
 test("no sort by Impact Value across mixed areas; inside one area it is allowed", () => {

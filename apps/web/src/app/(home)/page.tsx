@@ -9,6 +9,10 @@ import { sortItems } from "../../lib/catalogue";
 import { AREA_CHIP, AREA_ICON, fmtQty, impactFacts } from "../../lib/impact-facts";
 import { ListingCard } from "../../components/ListingCard";
 import { SplitBar } from "../../components/impact/parts";
+import { PartnerCell, PartnerLogo } from "../../components/partners/PartnerBits";
+import { publicPartners } from "../../lib/partners";
+import { PARTNER_CONTACT, STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
+import { safeHref } from "../../lib/safe-link";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import "./home.css";
 import { notHidden } from "../../lib/hidden-impacts";
@@ -42,6 +46,9 @@ export default async function Home() {
     "new",
   );
   const fresh = buyable.slice(0, 3);
+  const partners = listedPartners(await publicPartners(db));
+  const one = partners.length === 1 ? partners[0] : null;
+  const site = safeHref(one?.website);
 
   // Counters: every verified impact on the test networks, counted as it is. Units of different kinds of work
   // are never added together: each tile is one kind, and the four kinds shown are those most impacts report.
@@ -244,27 +251,61 @@ export default async function Home() {
         </section>
       </div>
 
-      <section className="card hm-partner" aria-labelledby="hm-partner">
-        <div className="hm-partner-who">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/partners/decleanup.png" alt="" width={56} height={56} loading="lazy" />
-          <div>
-            <h2 id="hm-partner">First partner: DeCleanup</h2>
-            <p>
-              Volunteers photograph a place before and after they clean it, and a DeCleanup verifier checks the photos. We are connecting the two
-              apps so these cleanups can be sold here.
-            </p>
+      {one && (
+        <section className="card hm-partner" aria-labelledby="hm-partner">
+          <div className="hm-partner-who">
+            {one.logoPath ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={one.logoPath} alt="" width={56} height={56} loading="lazy" />
+            ) : (
+              <PartnerLogo partner={one} />
+            )}
+            <div>
+              <h2 id="hm-partner">First partner: {one.name}</h2>
+              {(one.intro ?? one.description) && <p>{one.intro ?? one.description}</p>}
+            </div>
           </div>
-        </div>
-        <div className="hm-partner-split">
-          <p>When a DeCleanup cleanup is sold</p>
-          <SplitBar partner={{ name: "DeCleanup", feeBps: 250 }} />
-        </div>
-        <a href="https://decleanup.net" target="_blank" rel="noopener noreferrer" className="textlink">
-          <Icon name="globe" />
-          Visit DeCleanup
-        </a>
-      </section>
+          <div className="hm-partner-split">
+            <p>{one.workNoun ? `When a ${one.name} ${one.workNoun} is sold` : "When impact from a partner is sold"}</p>
+            <SplitBar partner={{ name: one.name, feeBps: one.feeBps }} />
+          </div>
+          {site && (
+            <a href={site} target="_blank" rel="noopener noreferrer" className="textlink">
+              <Icon name="globe" />
+              Visit {one.name}
+            </a>
+          )}
+        </section>
+      )}
+      {partners.length > 1 && (
+        <section className="card hm-several" aria-labelledby="hm-partner">
+          <div className="hm-top2">
+            <div>
+              <h2 id="hm-partner">Partners</h2>
+              <p>Apps and organisations whose users, members or volunteers did the work.</p>
+            </div>
+            <div className="psplit">
+              <span>When impact from a partner is sold</span>
+              <SplitBar partner={{ name: "Partner", feeBps: STANDARD_PARTNER_BPS }} />
+            </div>
+          </div>
+          <div className="pcells">
+            {partners.map((p) => (
+              <PartnerCell key={p.id} partner={p} href={`/partners/${p.slug}`} />
+            ))}
+          </div>
+          <div className="hm-links">
+            <Link href="/partners" className="textlink">
+              <Icon name="users" />
+              All partners
+            </Link>
+            <a href={PARTNER_CONTACT} target="_blank" rel="noopener noreferrer" className="textlink">
+              <Icon name="plus" />
+              Become a partner
+            </a>
+          </div>
+        </section>
+      )}
 
       <section className="sec hm-counts" aria-labelledby="hm-done">
         <h2 id="hm-done">

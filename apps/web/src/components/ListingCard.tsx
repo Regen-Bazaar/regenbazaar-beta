@@ -2,7 +2,9 @@ import Link from "next/link";
 import { Emblem } from "./ui/Emblem";
 import { Icon } from "./ui/Icon";
 import { ProofPips } from "./ui/ProofPips";
+import { PartnerLogo } from "./partners/PartnerBits";
 import { fmt } from "../lib/impact-view";
+import type { PartnerTag } from "../lib/partner-public";
 import type { Fact } from "../lib/impact-facts";
 
 export interface ListingCardData {
@@ -19,6 +21,7 @@ export interface ListingCardData {
   price: { amount: string; symbol: string } | null; // one edition
   state: "sale" | "soldout" | "paused" | "withdrawn" | "unlisted";
   gives?: string | null; // "+0.24 Environment": points one edition gives
+  partner?: PartnerTag | null; // where the impact came from; says nothing about its proof
 }
 
 const STATE_TEXT: Record<Exclude<ListingCardData["state"], "sale">, string> = {
@@ -36,6 +39,14 @@ export function ListingCard({ item }: { item: ListingCardData }) {
       {item.v02 ? "" : ", earlier method"}
     </span>
   );
+  const via = item.partner && (
+    <span className="via">
+      <PartnerLogo partner={item.partner} size="s" />
+      <span>via {item.partner.name}</span>
+    </span>
+  );
+  // The IV chip stands on the first line under the title that can hold it: the place, the partner, or the facts.
+  const ivBelow = !item.place && !via;
   return (
     <Link href={`/submission/${item.id}`} className="card lrow">
       {item.cover ? (
@@ -57,10 +68,18 @@ export function ListingCard({ item }: { item: ListingCardData }) {
             {iv}
           </div>
         )}
-        {/* Without a place the IV chip shares the line of the facts. */}
-        {(item.facts.length > 0 || !item.place) && (
+        {via &&
+          (item.place ? (
+            via
+          ) : (
+            <div className="flex items-start justify-between gap-1.5">
+              {via}
+              {iv}
+            </div>
+          ))}
+        {(item.facts.length > 0 || ivBelow) && (
           // The chip moves under the facts when both do not fit (a long chip on a narrow phone).
-          <div className={`flex items-start justify-between gap-1.5 ${item.place ? "" : "flex-wrap"}`}>
+          <div className={`flex items-start justify-between gap-1.5 ${ivBelow ? "flex-wrap" : ""}`}>
             <div className="facts">
               {item.facts.slice(0, 2).map((f) => (
                 <span key={f.actionType} className="fact">
@@ -69,7 +88,7 @@ export function ListingCard({ item }: { item: ListingCardData }) {
                 </span>
               ))}
             </div>
-            {!item.place && iv}
+            {ivBelow && iv}
           </div>
         )}
         <div className="lrow-foot">

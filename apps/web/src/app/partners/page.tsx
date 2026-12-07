@@ -1,7 +1,8 @@
 import Link from "next/link";
 import { getDb } from "../../lib/db";
 import { currentNetwork } from "../../lib/network-server";
-import { partnerImpacts, publicPartners } from "../../lib/partners";
+import { publicPartners } from "../../lib/partners";
+import { partnerImpacts } from "../../lib/partner-impacts";
 import { PARTNER_CONTACT, STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
 import { PartnerCell, PartnerLogo } from "../../components/partners/PartnerBits";
 import { SplitBar } from "../../components/impact/parts";
