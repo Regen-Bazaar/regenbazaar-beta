@@ -90,6 +90,7 @@ const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
 const verificationsRoute = await import("../src/app/api/verifications/route");
 const cleanupRoute = await import("../src/app/api/review/[id]/cleanup/route");
+const metadataRoute = await import("../src/app/api/submissions/[id]/metadata/route");
 const { fileRequest, decideRequest } = await import("../src/lib/withdrawals");
 const db = await getDb();
 
@@ -160,6 +161,9 @@ test("the owner of the Safe that submitted Celo #10: listed and registered toget
   assert.match(meta, /"source":\{"platform":"DeCleanup","chainId":42220/);
   assert.match(meta, /"submissionIds":\["10"\]/);
   assert.doesNotMatch(meta, /"lat"|"lon"|latitude/);
+  // the public preview of the metadata shows the same block
+  const preview = (await (await metadataRoute.GET(req(`/api/submissions/${id}/metadata`, "GET"), { params: Promise.resolve({ id }) })).json()) as { properties: { source?: unknown } };
+  assert.deepEqual(preview.properties.source, (JSON.parse(meta) as { properties: { source: unknown } }).properties.source);
 });
 
 test("the wallet that submitted the cleanup itself is accepted", async () => {

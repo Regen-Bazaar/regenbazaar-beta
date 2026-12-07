@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { fetchCleanupForm, parseCleanupForm, MAX_FORM_BYTES } from "../src/lib/decleanup/form";
-import { CleanupNotFoundError, CleanupReadError, listCleanupPhotos, readCleanup } from "../src/lib/decleanup/read";
+import { CleanupNotFoundError, CleanupReadError, findApprovalTx, listCleanupPhotos, readCleanup, type ChainReader } from "../src/lib/decleanup/read";
 import { CLEANUP_SOURCES, isCleanupId, isCleanupSource } from "../src/lib/decleanup/sources";
 import { FORM_10, FORM_10_CID, replay, replayFetch } from "./decleanup-fixtures";
 
@@ -118,4 +118,10 @@ test("a form link that is not an IPFS identifier is never requested", async () =
   for (const bad of ["https://example.com/x", "../../etc", "Qm?x=1"]) {
     assert.equal((await fetchCleanupForm(bad, { fetch: never })).status, "unreadable");
   }
+});
+
+test("a chain that hangs does not hold an approval: the search for its transaction gives up", async () => {
+  const cleanup = await readCleanup("celo-submission-v1", "10", replay);
+  const hung = { getBlock: () => new Promise(() => {}) } as unknown as ChainReader;
+  assert.equal(await findApprovalTx(cleanup, { client: () => hung }, 50), null);
 });
