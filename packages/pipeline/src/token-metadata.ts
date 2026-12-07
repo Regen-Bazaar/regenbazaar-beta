@@ -35,6 +35,22 @@ export interface TokenMetadataInput {
   // The validator's signature on the approval: their wallet signed a message naming this site and the hash of the
   // decision text (impact, proof level, ESM, partner, the creator's signature). The decision text is public.
   validatorSignature?: { wallet: string; decision: string; message: string; signature: string } | null;
+  // A partner's own public record behind this impact (e.g. a DeCleanup cleanup): which records, on which chain, who
+  // approved them. The list is fixed here, and the metadata link is fixed in the attestation.
+  source?: PartnerSource | null;
+}
+
+export interface PartnerSource {
+  platform: string;
+  chainId: number;
+  contract: string;
+  submissionIds: string[];
+  approvers: string[];
+  approvalTxs: string[];
+  evidenceLevels: string[];
+  reportedWeightKg?: number; // as written by the organiser
+  bags?: number;
+  hypercertUri?: string;
 }
 
 export interface TokenAttribute {
@@ -67,6 +83,7 @@ export interface TokenMetadata {
     iris?: string[];
     creatorSignature?: { wallet: string; message: string; signature: string; scheme: "eip-4361 personal_sign" };
     validatorSignature?: { wallet: string; decision: string; message: string; signature: string; scheme: "eip-4361 personal_sign" };
+    source?: PartnerSource;
   };
 }
 
@@ -137,6 +154,7 @@ export function buildTokenMetadata(input: TokenMetadataInput): TokenMetadata {
         ? { period: { start: input.periodStart ?? undefined, end: input.periodEnd ?? undefined } }
         : {}),
       ...(input.easUID ? { easUID: input.easUID } : {}),
+      ...(input.source ? { source: input.source } : {}),
       ...(input.creatorSignature ? { creatorSignature: { ...input.creatorSignature, scheme: "eip-4361 personal_sign" as const } } : {}),
       ...(input.validatorSignature ? { validatorSignature: { ...input.validatorSignature, scheme: "eip-4361 personal_sign" as const } } : {}),
       ...(v02

@@ -4,6 +4,7 @@ import { Icon } from "../../../components/ui/Icon";
 import { bpsToPercent } from "../../../lib/partner-share";
 import { usd, type PriceAtLevel } from "../../../lib/review-marks";
 import { DRAFT_TICKS, type DraftContent, type DraftTick } from "../../../lib/review-draft";
+import { CleanupCheck, type CleanupResult } from "../../../components/verify/CleanupCheck";
 
 export type PartnerOption = { id: string; name: string; feeBps: number; active: boolean };
 export type Counted = { pagesSaved: number; earlierVerified: number; warnings: number };
@@ -41,6 +42,7 @@ export function Decision({
   onAddNote,
   notes,
   others,
+  cleanup,
 }: {
   loaded: boolean;
   v02: boolean;
@@ -57,6 +59,7 @@ export function Decision({
   onAddNote: () => void;
   notes: { id: string; at: string; by: string; body: string }[];
   others: { by: string; savedAt: string }[];
+  cleanup: { shown: boolean; result: CleanupResult | null; checking: boolean; onCheck: () => void };
 }) {
   const set = (patch: Partial<DraftContent>) => onDraft({ ...draft, ...patch });
   const toggle = (t: DraftTick) => set({ ticks: draft.ticks.includes(t) ? draft.ticks.filter((x) => x !== t) : [...draft.ticks, t] });
@@ -158,6 +161,17 @@ export function Decision({
             ))}
           </select>
         </label>
+      )}
+
+      {cleanup.shown && (
+        <CleanupCheck
+          source={draft.cleanup?.source ?? "celo-submission-v1"}
+          id={draft.cleanup?.id ?? ""}
+          onChange={(next) => set({ cleanup: next })}
+          result={cleanup.result}
+          checking={cleanup.checking}
+          onCheck={cleanup.onCheck}
+        />
       )}
 
       <label>

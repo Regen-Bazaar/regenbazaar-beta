@@ -4,7 +4,7 @@
 // Revision 4 networks only: on today's contracts there is nothing on-chain to withdraw, so requests are refused.
 import { randomUUID } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
-import { listings, withdrawalRequests } from "@rb/db/schema";
+import { externalCleanups, listings, withdrawalRequests } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { logAction } from "./action-log";
 import { NotSentError } from "./chain-errors";
@@ -233,6 +233,8 @@ export async function decideRequest(
     if (rows.length === 0) return false; // the lease expired and another attempt took over: it finalises
     // Any pause by Regen Bazaar clears the creator's stamp, so a creator's Resume can never undo it.
     await tx.update(listings).set({ withdrawnAt: now, withdrawnReason: r.reason, active: false, pausedByCreatorAt: null, pausedByRequestAt: null }).where(eq(listings.id, l.id));
+    // A partner cleanup behind the impact stays registered for good: withdrawing never frees it.
+    await tx.update(externalCleanups).set({ state: "withdrawn", updatedAt: now }).where(eq(externalCleanups.impactId, l.submissionId));
     return true;
   });
   if (!finished) return fail(409, "another admin is finishing this withdrawal; try again in a few minutes");

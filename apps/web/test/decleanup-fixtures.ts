@@ -15,17 +15,22 @@ export const SAFE = "0xf6ea014f47cf04ff218139c316a40fe2854b3690"; // submitter o
 export const SAFE_OWNER = "0xb11ab239ffce16716442ad2bb4ad24a76bc2a6bc";
 export const EOA_SUBMITTER = "0xd76c1a451b7d52405b6f4f8ee3c04989b656e9bf"; // submitter of Celo #0
 
+/** The recorded answer to one JSON-RPC call, or undefined when it was never recorded. */
+export function recordedAnswer(chainId: number, method: string, params: readonly unknown[]) {
+  if (method === "eth_call") {
+    const call = params[0] as { to: string; data: string };
+    return CALLS[`${chainId}:${call.to.toLowerCase()}:${call.data}`];
+  }
+  return method === "eth_getCode" ? CALLS[`${chainId}:code:${String(params[0]).toLowerCase()}`] : undefined;
+}
+
 export function replayClient(source: CleanupSource): ChainReader {
   const chain = source.chainId === base.id ? base : celo;
   const transport = custom(
     {
-      async request({ method, params }: { method: string; params: [{ to: string; data: string }] & [string] }) {
-        const key =
-          method === "eth_call" ? `${chain.id}:${params[0].to.toLowerCase()}:${params[0].data}`
-          : method === "eth_getCode" ? `${chain.id}:code:${String(params[0]).toLowerCase()}`
-          : method;
-        const hit = CALLS[key];
-        if (!hit) throw new Error(`no recorded answer for ${key}`);
+      async request({ method, params }: { method: string; params: unknown[] }) {
+        const hit = recordedAnswer(chain.id, method, params);
+        if (!hit) throw new Error(`no recorded answer for ${method} ${JSON.stringify(params)}`);
         if (hit.error) throw hit.error;
         return hit.result;
       },

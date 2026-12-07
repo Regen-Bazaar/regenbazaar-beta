@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { and, desc, eq, isNotNull } from "drizzle-orm";
-import { impactSubmissions, verifications } from "@rb/db/schema";
+import { externalCleanups, impactSubmissions, verifications } from "@rb/db/schema";
 import { buildTokenMetadata } from "@rb/pipeline";
 import { parseProofLevel, type DomainScoreV02, type ExtractedAction, type FrameworkTags } from "@rb/impact-engine";
 import { getDb } from "../../../../../lib/db";
 import { authenticate } from "../../../../../lib/validator-auth";
 import { siteUrl } from "../../../../../lib/site";
 import { isUuid } from "../../../../../lib/uuid";
+import type { DeCleanupCleanup } from "../../../../../lib/decleanup/read";
+import { sourceBlock } from "../../../../../lib/decleanup/single-sale";
 
 export const runtime = "nodejs";
 
@@ -32,6 +34,9 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     .orderBy(desc(verifications.createdAt))
     .limit(1);
 
+  // The partner cleanup registered with the listing, as it was read at approval.
+  const [used] = await db.select({ snapshot: externalCleanups.snapshot }).from(externalCleanups).where(eq(externalCleanups.impactId, s.id)).limit(1);
+
   const c = (s.context ?? {}) as { regionCode?: string; country?: string; periodStart?: string; periodEnd?: string };
   const meta = buildTokenMetadata({
     title: s.title,
@@ -46,6 +51,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     tablesVersion: s.tablesVersion ?? "",
     easUID: null, // set once the EAS attestation exists (at mint)
     externalUrl: siteUrl(`/submission/${s.id}`),
+    source: used ? sourceBlock(used.snapshot as DeCleanupCleanup) : null,
     methodologyVersion: s.methodologyVersion ?? null,
     domainScores: (s.domainScores ?? []) as DomainScoreV02[],
     proofLevel: parseProofLevel(s.proofLevel),

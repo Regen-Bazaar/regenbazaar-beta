@@ -179,9 +179,22 @@ export async function readCleanup(key: CleanupSourceKey, id: string, deps: ReadD
 /**
  * The transaction that approved a Celo cleanup, for the public provenance link. The contract stores the time of the
  * approval, not the transaction: the block with that time is searched and its approval event read. Null when it
- * cannot be found (public gateways may not keep old blocks); an approval never waits on it.
+ * cannot be found (public gateways may not keep old blocks) or the search outlasts its time budget: an approval
+ * never waits long on it.
  */
-export async function findApprovalTx(c: DeCleanupCleanup, deps: ReadDeps = {}): Promise<string | null> {
+export async function findApprovalTx(c: DeCleanupCleanup, deps: ReadDeps = {}, budgetMs = 8000): Promise<string | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(resolve, budgetMs, null);
+  });
+  try {
+    return await Promise.race([searchApprovalTx(c, deps, Date.now() + budgetMs), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function searchApprovalTx(c: DeCleanupCleanup, deps: ReadDeps, deadline: number): Promise<string | null> {
   const source = CLEANUP_SOURCES[c.source];
   if (source.reader !== "submission-v1" || !c.approvedAt) return null;
   try {
@@ -190,6 +203,7 @@ export async function findApprovalTx(c: DeCleanupCleanup, deps: ReadDeps = {}): 
     let low = 0n;
     let high = (await client.getBlock()).number!;
     while (low < high) {
+      if (Date.now() > deadline) return null;
       const mid = (low + high) / 2n;
       if ((await client.getBlock({ blockNumber: mid })).timestamp < at) low = mid + 1n;
       else high = mid;
