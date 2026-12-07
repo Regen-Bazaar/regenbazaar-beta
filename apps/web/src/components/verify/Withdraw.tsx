@@ -18,6 +18,7 @@ const MAX_REASON = 2000;
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const people = (n: number) => `${n} ${n === 1 ? "buyer" : "buyers"}`;
 export const isTeamAdmin = (me: Me) => me.ready && (me.mode === "shared" || me.user?.role === "admin");
+const askedByMe = (me: Me, r: WithdrawView["request"]) => !!r?.askedWallet && me.user?.wallet?.toLowerCase() === r.askedWallet;
 
 function ImpactHead({ l, sub }: { l: WithdrawListing; sub: string }) {
   return (
@@ -91,7 +92,7 @@ export function AskWithdrawSheet({ listing: l, open, onClose, onDone }: { listin
         <p className="hint">The creator reads it. If the impact is withdrawn, everyone does.</p>
       </div>
       <div className="card px-4">
-        <Fact icon="users" label="An admin decides" />
+        <Fact icon="users" label="An admin decides; you cannot decide your own request" />
         <Fact icon="pause" label={l.onSale ? "Sales stop now and stay stopped until an admin decides" : "It is not on sale now, and a request does not change that"} />
         <Fact icon="store" label="If withdrawn, the mark goes on the chain" />
         <Fact icon="grid" label="Bought editions stay in wallets, marked, with this reason" />
@@ -143,6 +144,7 @@ export function DecideWithdrawSheet({
   }, []);
   const l = view?.listing;
   const r = view?.request;
+  const own = askedByMe(me, r ?? null);
   const admin = isTeamAdmin(me);
   const resumes = !!l?.pausedByRequestAt && !l.pausedByCreator;
   const started = r?.status === "approving";
@@ -210,7 +212,7 @@ export function DecideWithdrawSheet({
               </div>
             </div>
           )}
-          {admin ? (
+          {admin && !own ? (
             <>
               <div>
                 <label className="field-label" htmlFor="withdraw-note">
@@ -240,7 +242,7 @@ export function DecideWithdrawSheet({
               </div>
             </>
           ) : (
-            <p className="hint !mt-0">An admin decides.</p>
+            <p className="hint !mt-0">{own && admin ? "You asked for this, so another admin decides." : "An admin decides."}</p>
           )}
           {reviewLink && (
             <Link href={`/verify/${l.submissionId}`} className="textlink self-start">
@@ -291,7 +293,7 @@ export function WithdrawStatus({ view, me, onChanged }: { view: WithdrawView; me
           Asked by {r.askedBy}, {day(r.askedAt)}: {r.reason}
           <div className="mt-2">
             <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
-              {isTeamAdmin(me) ? "Decide" : "See the request"}
+              {isTeamAdmin(me) && !askedByMe(me, r) ? "Decide" : "See the request"}
             </button>
           </div>
         </div>

@@ -933,10 +933,27 @@ test("withdraw screens: the open request comes with its impact, what was sold an
   assert.deepEqual([view.listing.sold, view.listing.buyers], [4, 1], "the creator's own purchase is not a buyer");
   assert.equal(view.listing.paid[0].symbol, "USDC");
   assert.deepEqual([view.request?.askedBy, view.request?.reason], ["validator", "photos are from another project"]);
+  assert.equal(view.request?.askedWallet, v.actor.wallet.toLowerCase());
 
   const cookie = await signIn(v.account);
   const body = (await (await withdrawalsRoute.GET(req("/api/withdrawals", { cookie }))).json()) as { requests: Record<string, unknown>[]; open: unknown[] };
   assert.equal(body.open.length, 1);
   assert.equal("claimToken" in body.requests[0], false);
   await db.execute(sql`delete from edition_events`);
+});
+
+test("withdraw: whoever asked cannot decide it, also under a new account; another admin can", async () => {
+  const a = await addUser("admin");
+  const b = await addUser("admin");
+  const l = await insertListing({ generation: 4 });
+  assert.equal((await fileRequest(db, a.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4)).status, 201);
+  const [r] = await db.select().from(schema.withdrawalRequests);
+  const chain = fakeChain();
+  const decide = (actor: typeof a.actor, decision: string) => decideRequest(db, actor, r.id, { decision, note: null }, chain.ops, resolveV4);
+  assert.equal((await decide(a.actor, "approve")).status, 403);
+  assert.equal((await decide(a.actor, "reject")).status, 403);
+  assert.equal((await decide({ ...a.actor, userId: b.id }, "reject")).status, 403, "the same wallet is the same person");
+  assert.deepEqual(chain.calls, { withdraw: 0, revoke: 0 });
+  assert.equal((await listingRow(l.id)).active, false, "sales stay paused");
+  assert.equal((await decide(b.actor, "reject")).status, 200);
 });
