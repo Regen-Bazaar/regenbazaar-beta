@@ -132,6 +132,12 @@ test("units: tonnes become kg; 1 t of waste scores as 1000 kg", () => {
   assert.equal(normaliseQuantity(2, "rai", "ha"), 0.32);
   assert.equal(normaliseQuantity(5000, "m2", "ha"), 0.5);
   assert.equal(normaliseQuantity(3, "dogs", "animals"), 3);
+  // a describing word before a known unit
+  assert.equal(normaliseQuantity(320, "coral fragments", "fragments"), 320);
+  assert.equal(normaliseQuantity(64, "Street dogs", "animals"), 64);
+  assert.equal(normaliseQuantity(900, "mangrove seedlings", "trees"), 900);
+  for (const u of ["thousand trees", "dozen trees", "boxes of trees", "bags trees", "10 trees", "tree boxes"]) assert.equal(normaliseQuantity(3, u, "trees"), null, u);
+  assert.equal(normaliseQuantity(3, "plastic kg", "ha"), null);
 });
 
 test("units: an impossible unit scores 0 and is flagged", () => {
