@@ -8,6 +8,7 @@ import { loadCatalogue } from "../../lib/catalogue-load";
 import { sortItems } from "../../lib/catalogue";
 import { AREA_CHIP, AREA_ICON, fmtQty, impactFacts } from "../../lib/impact-facts";
 import { ListingCard } from "../../components/ListingCard";
+import { SplitBar } from "../../components/impact/parts";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import "./home.css";
 import { notHidden } from "../../lib/hidden-impacts";
@@ -242,6 +243,28 @@ export default async function Home() {
           </Link>
         </section>
       </div>
+
+      <section className="card hm-partner" aria-labelledby="hm-partner">
+        <div className="hm-partner-who">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/partners/decleanup.png" alt="" width={56} height={56} loading="lazy" />
+          <div>
+            <h2 id="hm-partner">First partner: DeCleanup</h2>
+            <p>
+              Volunteers photograph a place before and after they clean it, and a DeCleanup verifier checks the photos. We are connecting the two
+              apps so these cleanups can be sold here.
+            </p>
+          </div>
+        </div>
+        <div className="hm-partner-split">
+          <p>When a DeCleanup cleanup is sold</p>
+          <SplitBar partner={{ name: "DeCleanup", feeBps: 250 }} />
+        </div>
+        <a href="https://decleanup.net" target="_blank" rel="noopener noreferrer" className="textlink">
+          <Icon name="globe" />
+          Visit DeCleanup
+        </a>
+      </section>
 
       <section className="sec hm-counts" aria-labelledby="hm-done">
         <h2 id="hm-done">
