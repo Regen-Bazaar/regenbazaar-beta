@@ -27,7 +27,14 @@ export function liveReader(chainId: number): LiveReader {
       for (let i = 0; i < 4; i++) {
         try {
           const r = await client.getTransactionReceipt({ hash });
-          return { status: r.status, logs: r.logs.map((l) => ({ address: l.address, topics: l.topics, data: l.data, blockNumber: l.blockNumber, transactionHash: l.transactionHash, logIndex: l.logIndex })) };
+          return {
+            status: r.status,
+            logs: r.logs.map((l) => {
+              // Celo sends the block's time with each log and may refuse the block itself; others send zero or nothing.
+              const seconds = Number((l as { blockTimestamp?: string | bigint }).blockTimestamp ?? 0);
+              return { address: l.address, topics: l.topics, data: l.data, blockNumber: l.blockNumber, transactionHash: l.transactionHash, logIndex: l.logIndex, blockTime: seconds > 0 ? new Date(seconds * 1000) : undefined };
+            }),
+          };
         } catch {
           if (i < 3) await sleep(600);
         }
@@ -59,7 +66,7 @@ export async function retirementFromChain(chainId: number, tx: string, reader?: 
       recent.set(key, Date.now());
       return [];
     }
-    const time = await r.blockTime(rows[0].blockNumber);
+    const time = rows[0].blockTime ?? (await r.blockTime(rows[0].blockNumber));
     return rows.map((e) => ({ ...e, blockTime: e.blockTime ?? time }));
   } catch {
     recent.set(key, Date.now());
