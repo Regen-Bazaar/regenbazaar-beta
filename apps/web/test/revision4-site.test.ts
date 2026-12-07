@@ -2,6 +2,7 @@
 // Real route handlers and an in-memory Postgres (PGlite); chain calls are replaced by fakes. No network.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { createSiweMessage } from "viem/siwe";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { eq, sql } from "drizzle-orm";
@@ -31,6 +32,7 @@ const withdrawalsRoute = await import("../src/app/api/withdrawals/route");
 const withdrawalRoute = await import("../src/app/api/withdrawals/[id]/route");
 const liftRoute = await import("../src/app/api/listings/[id]/edition-limit/route");
 const voucherRoute = await import("../src/app/api/listings/[id]/voucher/route");
+const listingPartnerRoute = await import("../src/app/api/listings/[id]/partner/route");
 
 const db = await getDb();
 let ip = 0;
@@ -956,4 +958,62 @@ test("withdraw: whoever asked cannot decide it, also under a new account; anothe
   assert.deepEqual(chain.calls, { withdraw: 0, revoke: 0 });
   assert.equal((await listingRow(l.id)).active, false, "sales stay paused");
   assert.equal((await decide(b.actor, "reject")).status, 200);
+});
+
+// ---- partner payout wallet (partner programme, step 1) ----------------------------------------------------------
+
+const ATTESTED = "0x" + "a1".repeat(20);
+const CHANGED = "0x" + "b2".repeat(20);
+async function attachPartner(listingId: string, payout: string | null) {
+  const [p] = await db.insert(schema.partners).values({ name: "Partner", payoutAddress: ATTESTED, feeBps: 250 }).returning();
+  await db.update(schema.listings).set({ partnerId: p.id, partnerPayout: payout }).where(eq(schema.listings.id, listingId));
+  return p;
+}
+const partnerOfVoucher = async (res: Response) => {
+  assert.equal(res.status, 200);
+  const j = (await res.json()) as { voucher: { partner: string; partnerFeeBps: string } };
+  return [j.voucher.partner, j.voucher.partnerFeeBps];
+};
+
+test("partner wallet: a revision 4 voucher signs the attested wallet after the partner's address changes", async () => {
+  process.env.VOUCHER_SIGNER_PRIVATE_KEY = generatePrivateKey();
+  try {
+    const l = await insertListing({ generation: 4 });
+    const p = await attachPartner(l.id, ATTESTED);
+    await db.update(schema.partners).set({ payoutAddress: CHANGED }).where(eq(schema.partners.id, p.id));
+    assert.deepEqual(await partnerOfVoucher(await voucherOf(l.id)), [ATTESTED, "250"]);
+    await db.update(schema.partners).set({ active: false }).where(eq(schema.partners.id, p.id));
+    assert.equal((await voucherOf(l.id)).status, 409, "a paused partner still stops the sale");
+  } finally {
+    delete process.env.VOUCHER_SIGNER_PRIVATE_KEY;
+  }
+});
+
+test("partner wallet: a row without a stored wallet falls back to the partner's; the migration back-fills it", async () => {
+  const l = await insertListing({ chainId: TODAY, generation: 3 });
+  await attachPartner(l.id, null);
+  assert.deepEqual(await partnerOfVoucher(await voucherRoute.GET(req(`/api/listings/${l.id}/voucher`), params(l.id))), [ATTESTED, "250"]);
+  const file = readFileSync(new URL("../../../packages/db/migrations/0019_listing_partner_payout.sql", import.meta.url), "utf8");
+  await db.execute(sql.raw(file.split("--> statement-breakpoint")[1]));
+  assert.equal((await listingRow(l.id)).partnerPayout, ATTESTED);
+});
+
+test("detach: refused with 409 on a revision 4 impact, as before on an older one", async () => {
+  const a = await addUser("admin");
+  const cookie = await signIn(a.account);
+  const detach = (id: string) => listingPartnerRoute.DELETE(req(`/api/listings/${id}/partner`, { method: "DELETE", cookie }), params(id));
+
+  const v4 = await insertListing({ generation: 4 });
+  const p = await attachPartner(v4.id, ATTESTED);
+  const refused = await detach(v4.id);
+  assert.equal(refused.status, 409);
+  assert.match(((await refused.json()) as { error: string }).error, /on-chain record/);
+  assert.deepEqual([(await listingRow(v4.id)).partnerId, (await listingRow(v4.id)).partnerPayout], [p.id, ATTESTED]);
+  assert.equal((await logLines("partner_detach")).length, 0);
+
+  const old = await insertListing({ chainId: TODAY, generation: 3 });
+  await attachPartner(old.id, ATTESTED);
+  assert.equal((await detach(old.id)).status, 200);
+  assert.deepEqual([(await listingRow(old.id)).partnerId, (await listingRow(old.id)).partnerPayout], [null, null]);
+  assert.equal((await logLines("partner_detach")).length, 1);
 });

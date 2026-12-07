@@ -102,20 +102,21 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   });
 
   const metadataURI = await pinJson(meta); // ipfs://<cid>
+  // Read once: the wallet in the attestation and the one kept on the listing must be the same.
+  let partnerWallet: Hex | null = null;
+  if (partnerId) {
+    const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
+    if (!p) throw new Error("partner not found");
+    partnerWallet = p.payoutAddress as Hex;
+  }
   // Revision 4 (primarySaleVersion 3) writes the v2 attestation: proof level, methodology, validator, partner.
   let claimV2: ImpactClaimV2Extra | undefined;
   if (net.primarySaleVersion === 3) {
-    let partnerWallet = zeroAddress as Hex;
-    if (partnerId) {
-      const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
-      if (!p) throw new Error("partner not found");
-      partnerWallet = p.payoutAddress as Hex;
-    }
     claimV2 = {
       proofLevel: proofLevel ? Number(proofLevel.slice(1)) : 0,
       methodologyVersion: s.methodologyVersion ?? "v0.1",
       validator: attestationValidator(actor), // approving validator's sign-in wallet; zero in shared mode
-      partner: partnerWallet,
+      partner: partnerWallet ?? (zeroAddress as Hex),
       transferable: true,
     };
   }
@@ -159,6 +160,7 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     priceUsd: priceV02 ? priceV02.totalUsd.toFixed(4) : null,
     priceModelVersion: priceV02 ? priceV02.modelVersion : null,
     partnerId,
+    partnerPayout: partnerWallet,
     nonce: 0,
     active: true,
     contractGeneration: contractGenerationOf(net),
