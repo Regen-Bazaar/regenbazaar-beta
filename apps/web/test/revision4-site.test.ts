@@ -23,6 +23,7 @@ const { getNetwork } = await import("../src/lib/networks");
 const { editionLimit, editionLimitError, limitFactsFor, EDITION_LIMIT } = await import("../src/lib/edition-limit");
 const { attestationValidator, contractGenerationOf } = await import("../src/lib/revision4");
 const { fileRequest, decideRequest } = await import("../src/lib/withdrawals");
+const { withdrawViewOf, openWithdrawViews } = await import("../src/lib/withdrawal-view");
 const { NotSentError } = await import("../src/lib/chain-errors");
 const nonceRoute = await import("../src/app/api/auth/nonce/route");
 const signInRoute = await import("../src/app/api/auth/sign-in/route");
@@ -894,4 +895,48 @@ test("withdraw: a send that fails in a way that may have broadcast keeps the cla
   assert.ok(mid.claimedAt, "the claim is still held");
   assert.equal((await decideRequest(db, a.actor, r.id, { decision: "approve", note: null }, ops, resolveV4)).status, 409);
   assert.equal(sent.withdraw, 1);
+});
+
+test("withdraw routes: declining needs the admin's own signature for this request and this decision", async () => {
+  const a = await addUser("admin");
+  const l = await insertListing({ generation: 4 });
+  const [r] = await db.insert(schema.withdrawalRequests).values({ listingId: l.id, reason: "a false claim here" }).returning();
+  const ac = await signIn(a.account);
+  const reject = (signed?: unknown) => withdrawalRoute.POST(req(`/api/withdrawals/${r.id}`, { method: "POST", cookie: ac, body: { decision: "reject", signed } }), params(r.id));
+  assert.equal((await reject()).status, 401, "unsigned");
+  assert.equal((await reject(await signTeamAction(a.account, { action: "withdraw_approve", requestId: r.id }))).status, 401, "a signature to withdraw is not one to decline");
+  const [still] = await db.select().from(schema.withdrawalRequests).where(eq(schema.withdrawalRequests.id, r.id));
+  assert.equal(still.status, "open");
+  assert.equal((await reject(await signTeamAction(a.account, { action: "withdraw_reject", requestId: r.id }))).status, 200);
+  const [line] = await logLines("withdraw_reject");
+  assert.ok(line.signed, "the signature is kept in the log");
+});
+
+test("withdraw screens: the open request comes with its impact, what was sold and the creator's share", async () => {
+  const v = await addUser("validator");
+  const l = await insertListing({ generation: 4 });
+  const buyer = "0x" + "7".repeat(40);
+  const buy = (wallet: string, logIndex: number) => ({
+    chainId: l.chainId, contract: arbV4.primarySale!, tokenContract: arbV4.trwi!.toLowerCase(), kind: "bought", tokenId: String(l.tokenId),
+    amount: "2", wallet, payer: wallet, currency: USDC_ARB.toLowerCase(), totalPaid: "2000000", blockNumber: 1, blockTime: new Date(), txHash: "0x" + "9".repeat(64), logIndex,
+  });
+  await db.insert(schema.editionEvents).values([buy(buyer, 0), buy(CREATOR, 1)]);
+  assert.equal((await withdrawViewOf(db, l.submissionId, resolveV4))?.request, null);
+  assert.deepEqual(await openWithdrawViews(db, resolveV4), []);
+
+  await fileRequest(db, v.actor, { listingId: l.id, reason: "photos are from another project" }, resolveV4);
+  const [view] = await openWithdrawViews(db, resolveV4);
+  assert.equal(view.listing.submissionId, l.submissionId);
+  assert.equal(view.listing.supported, true);
+  assert.equal(view.listing.onSale, false);
+  assert.ok(view.listing.pausedByRequestAt);
+  assert.deepEqual([view.listing.sold, view.listing.buyers], [4, 1], "the creator's own purchase is not a buyer");
+  assert.equal(view.listing.paid[0].symbol, "USDC");
+  assert.deepEqual([view.request?.askedBy, view.request?.reason], ["validator", "photos are from another project"]);
+
+  const cookie = await signIn(v.account);
+  const body = (await (await withdrawalsRoute.GET(req("/api/withdrawals", { cookie }))).json()) as { requests: Record<string, unknown>[]; open: unknown[] };
+  assert.equal(body.open.length, 1);
+  assert.equal("claimToken" in body.requests[0], false);
+  await db.execute(sql`delete from edition_events`);
 });

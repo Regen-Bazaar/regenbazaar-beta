@@ -21,10 +21,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   } catch {
     return NextResponse.json({ error: "invalid json" }, { status: 400 });
   }
-  // Approving takes the token off sale and revokes its attestation: the admin's wallet signs it. Rejecting changes nothing.
+  // Both decisions are signed by the admin's wallet: one marks the impact on-chain, the other puts it back on sale.
   let signed = null;
-  if (body.decision === "approve") {
-    const check = await checkTeamAction(a.actor, body.signed, { action: "withdraw_approve", requestId: id.toLowerCase() });
+  if (body.decision === "approve" || body.decision === "reject") {
+    const check = await checkTeamAction(a.actor, body.signed, { action: `withdraw_${body.decision}`, requestId: id.toLowerCase() });
     if (!check.ok) return check.response;
     signed = check.signed;
   }

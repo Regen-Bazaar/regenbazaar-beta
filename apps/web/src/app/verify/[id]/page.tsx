@@ -21,6 +21,8 @@ import { ClaimMarks, CostSection, FactTiles, ScoreSection, SiteSection, type Rev
 import { Evidence, type StoredPage } from "../Evidence";
 import { APPROVE_STATEMENT, approvalDecision, approvalResource } from "../../../lib/validator-constants";
 import { Decision, levelName, type Counted, type PartnerOption } from "./Decision";
+import { WithdrawAsk, WithdrawStatus } from "../../../components/verify/Withdraw";
+import type { WithdrawView } from "../../../lib/withdrawal-view";
 
 type Sub = SubmissionV02 & {
   title: string;
@@ -54,6 +56,7 @@ type Workspace = {
   consequence: PriceAtLevel[];
   aiRuns: { id: string; createdAt: string; job: string; provider: string; model: string; instructionVersion: string; inputTokens: number | null; outputTokens: number | null; durationMs: number; ok: boolean; error: string | null }[];
   decisions: { id: string; decision: string; note: string | null; at: string; by: string | null }[];
+  withdrawal: WithdrawView | null;
   role: string;
 };
 type Result =
@@ -332,8 +335,10 @@ export default function ImpactPage() {
             </div>
           )}
 
+          {w.withdrawal && <WithdrawStatus view={w.withdrawal} me={me} onChanged={() => void load()} />}
+
           <nav className="vf-jump" aria-label="Parts of the review">
-            {SECTIONS.filter(([k]) => k !== "score" || v02).map(([k, label]) => (
+            {SECTIONS.filter(([k]) => (k !== "score" || v02) && (k !== "decision" || waiting || !result)).map(([k, label]) => (
               <a key={k} href={`#${k}`} className="chip">
                 {label}
               </a>
@@ -588,7 +593,7 @@ export default function ImpactPage() {
               )}
 
               {!waiting && !result && (
-                <div className={`note ${s.status === "rejected" ? "note-bad" : "note-ok"}`}>
+                <div id="decision" className={`note scroll-mt-20 ${s.status === "rejected" ? "note-bad" : "note-ok"}`}>
                   <Icon name={s.status === "rejected" ? "x" : "check"} />
                   <div>
                     <b>
@@ -600,6 +605,8 @@ export default function ImpactPage() {
                   </div>
                 </div>
               )}
+
+              {!waiting && w.withdrawal && <WithdrawAsk view={w.withdrawal} onChanged={() => void load()} />}
 
               {!waiting && w.notes.length > 0 && (
                 <div className="vf-sec">

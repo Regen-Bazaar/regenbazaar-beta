@@ -1,15 +1,17 @@
 import { NextResponse } from "next/server";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
+import { openWithdrawViews } from "../../../lib/withdrawal-view";
 import { fileRequest, listRequests } from "../../../lib/withdrawals";
 
 export const runtime = "nodejs";
 
-// GET /api/withdrawals — withdrawal requests (any validator). POST — file one {listingId, reason} (any validator).
+// GET /api/withdrawals — withdrawal requests, and the open ones with their impact (any validator). POST — file one {listingId, reason} (any validator).
 export async function GET(req: Request) {
   const a = await requireActor(req);
   if ("response" in a) return a.response;
-  return NextResponse.json({ requests: await listRequests(await getDb()) });
+  const db = await getDb();
+  return NextResponse.json({ requests: await listRequests(db), open: await openWithdrawViews(db) });
 }
 
 export async function POST(req: Request) {

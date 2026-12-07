@@ -10,6 +10,8 @@ import { EmptyCard, Marks, SkeletonRows, ageText, areaName, dateTime, netName, s
 import { fmt } from "../../lib/impact-view";
 import { historyText, type CreatorHistorySummary, type Mark } from "../../lib/review-marks";
 import { bpsToPercent } from "../../lib/partner-share";
+import { DecideWithdrawSheet } from "../../components/verify/Withdraw";
+import type { WithdrawListing, WithdrawView } from "../../lib/withdrawal-view";
 
 type Row = {
   id: string;
@@ -39,7 +41,7 @@ type Row = {
 };
 
 // Release 1 of the workspace has two tabs only; the later tabs arrive with workspace releases 3 and 5.
-type Tab = "waiting" | "decided";
+type Tab = "waiting" | "decided" | "withdrawals";
 type Sort = "oldest" | "newest" | "value";
 type DecidedFilter = "all" | "verified" | "rejected";
 
@@ -93,8 +95,31 @@ export default function Verify() {
   const [status, setStatus] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [unlockTick, setUnlockTick] = useState(0);
+  // Open withdrawal requests: counted on every visit, so an admin sees there is something to decide.
+  const [asked, setAsked] = useState<WithdrawView[] | null>(null);
+  const [askedFailed, setAskedFailed] = useState(false);
+  // The sheet keeps its request after closing, so each request has a sheet of its own (see `key` below).
+  const [pickedId, setPickedId] = useState("");
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [outcome, setOutcome] = useState<{ ok: boolean; text: string } | null>(null);
+  const picked = sheetOpen ? (asked?.find((v) => v.request!.id === pickedId) ?? null) : null;
+
+  const loadAsked = useCallback(async () => {
+    const res = await fetch("/api/withdrawals", { headers: sharedHeaders() }).catch(() => null);
+    setAskedFailed(!res?.ok);
+    if (res?.ok) setAsked(((await res.json()) as { open: WithdrawView[] }).open);
+  }, [unlockTick]);
+  useEffect(() => {
+    void loadAsked();
+  }, [loadAsked]);
+  const decided = (decision: "approve" | "reject", l: WithdrawListing) => {
+    const text = decision === "approve" ? `${l.title} is withdrawn.` : `Declined: ${l.title} stays listed${l.pausedByCreator || !l.pausedByRequestAt ? "" : " and is on sale again"}.`;
+    setOutcome({ ok: true, text });
+    void loadAsked();
+  };
 
   const load = useCallback(async () => {
+    if (tab === "withdrawals") return;
     setLoading(true);
     setError("");
     try {
@@ -165,6 +190,9 @@ export default function Verify() {
             <button role="tab" aria-selected={tab === "decided"} className={`chip ${tab === "decided" ? "chip-tab-on" : ""}`} onClick={() => setTab("decided")}>
               Decided
             </button>
+            <button role="tab" aria-selected={tab === "withdrawals"} className={`chip ${tab === "withdrawals" ? "chip-tab-on" : ""}`} onClick={() => (setTab("withdrawals"), void loadAsked())}>
+              Withdrawals{asked?.length ? <b className="ml-1">{asked.length}</b> : null}
+            </button>
           </div>
 
           {tab === "decided" && (
@@ -208,7 +236,66 @@ export default function Verify() {
             </div>
           )}
 
-          {error && (
+          {tab === "withdrawals" && (
+            <>
+              {outcome && !picked && (
+                <div className={`note mt-5 ${outcome.ok ? "note-ok" : "note-bad"}`} role="status">
+                  <Icon name={outcome.ok ? "check" : "alert"} />
+                  <div>{outcome.text}</div>
+                </div>
+              )}
+              {askedFailed ? (
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <ErrorNote text="Could not load the requests." className="text-danger" />
+                  <button className="btn btn-secondary btn-sm" onClick={() => void loadAsked()}>
+                    <Icon name="refresh" />
+                    Try again
+                  </button>
+                </div>
+              ) : asked === null ? (
+                <div className="mt-5">
+                  <SkeletonRows />
+                </div>
+              ) : asked.length === 0 ? (
+                <EmptyCard icon="check" title="No withdrawal requests">
+                  A validator can ask to withdraw a listed impact from its review page. Open requests wait here for an admin.
+                </EmptyCard>
+              ) : (
+                <div className="card vf-table">
+                  {asked.map((v) => (
+                    <button key={v.request!.id} type="button" className="vf-row w-full text-left hover:bg-raised" onClick={() => (setOutcome(null), setPickedId(v.request!.id), setSheetOpen(true))}>
+                      <Emblem seed={v.listing.submissionId} domain={v.listing.domain} sdgs={v.listing.sdgs} />
+                      <span className="min-w-0">
+                        <span className="vf-title block">{v.listing.title}</span>
+                        <span className="vf-sub block">
+                          Asked by {v.request!.askedBy}, {dateTime(v.request!.askedAt)}. {v.listing.network}
+                        </span>
+                        <span className="vf-sub line-clamp-2">{v.request!.reason}</span>
+                        <span className="vf-marks">
+                          <span className="mark mark-warn">
+                            <Icon name={v.request!.status === "approving" ? "alert" : "pause"} />
+                            {v.request!.status === "approving" ? "withdrawal not finished" : v.listing.pausedByRequestAt ? "sales paused" : "not on sale"}
+                          </span>
+                        </span>
+                      </span>
+                      <Icon name="chev" className="self-center text-subtle" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <DecideWithdrawSheet
+                key={pickedId}
+                view={picked}
+                me={me}
+                onClose={() => setSheetOpen(false)}
+                onDone={decided}
+                onFail={(text) => (setOutcome({ ok: false, text }), void loadAsked())}
+                reviewLink
+              />
+            </>
+          )}
+
+          {tab !== "withdrawals" && error && (
             <div className="mt-6 flex flex-wrap items-center gap-3">
               <ErrorNote text={error} className="text-danger" />
               <button className="btn btn-secondary btn-sm" onClick={() => void load()}>
@@ -218,7 +305,7 @@ export default function Verify() {
             </div>
           )}
 
-          {loading ? (
+          {tab === "withdrawals" ? null : loading ? (
             <div className="mt-5">
               <SkeletonRows />
             </div>

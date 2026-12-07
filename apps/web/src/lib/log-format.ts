@@ -60,7 +60,7 @@ const FIELD_TEXT: Record<string, string> = {
 export function describeChange(l: Pick<LogLineLike, "before" | "after">): string {
   const b = obj(l.before);
   const a = obj(l.after);
-  const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== "easUid" && k !== "existing" && k !== "noteId");
+  const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== "easUid" && k !== "existing" && k !== "noteId" && k !== "requestId");
   const parts: string[] = [];
   for (const k of keys) {
     const name = FIELD_TEXT[k] ?? word(k);
