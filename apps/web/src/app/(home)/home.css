@@ -109,6 +109,41 @@
   width: 22px;
   height: 22px;
 }
+.hm-partner {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+.hm-partner h2 {
+  font-size: 1.5rem;
+}
+.hm-partner-who {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.hm-partner-who img {
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border-radius: 14px;
+}
+.hm-partner-who p {
+  max-width: 60ch;
+  margin-top: 4px;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--rb-muted);
+}
+.hm-partner-split > p {
+  margin-bottom: 8px;
+  font-size: 0.9375rem;
+  color: var(--rb-muted);
+}
+.hm-partner .textlink {
+  align-self: flex-start;
+}
 .hm-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -172,5 +207,22 @@
   }
   .hm-paths {
     order: 3;
+  }
+  .hm-partner {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 8px 40px;
+    padding: 20px;
+    order: 4;
+  }
+  .hm-partner-split {
+    grid-row: 1 / 3;
+    grid-column: 2;
+  }
+  .hm-partner .textlink {
+    justify-self: start;
+    margin-left: 70px;
   }
 }
