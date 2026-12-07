@@ -302,6 +302,7 @@ export default function ImpactPage() {
     warnings: (s?.proofChecks ?? []).reduce((n, c) => n + (c.error ? 1 : 0) + c.flags.filter((f) => f.severity !== "ok").length, 0),
   };
   const lastDecision = w?.decisions.at(-1);
+  const withdrawn = !!w?.withdrawal?.listing.withdrawnAt;
   const chosen = levelName(draft.level);
 
   return (
@@ -593,11 +594,11 @@ export default function ImpactPage() {
               )}
 
               {!waiting && !result && (
-                <div id="decision" className={`note scroll-mt-20 ${s.status === "rejected" ? "note-bad" : "note-ok"}`}>
-                  <Icon name={s.status === "rejected" ? "x" : "check"} />
+                <div id="decision" className={`note scroll-mt-20 ${s.status === "rejected" ? "note-bad" : withdrawn ? "!border-line !bg-transparent" : "note-ok"}`}>
+                  <Icon name={s.status === "rejected" ? "x" : withdrawn ? "clock" : "check"} />
                   <div>
                     <b>
-                      {s.status === "rejected" ? "Rejected" : `Verified${s.proofLevel && levelName(s.proofLevel) ? ` at level ${levelName(s.proofLevel)!.n}` : ""}`}
+                      {s.status === "rejected" ? "Rejected" : `${withdrawn ? "Was verified" : "Verified"}${s.proofLevel && levelName(s.proofLevel) ? ` at level ${levelName(s.proofLevel)!.n}` : ""}`}
                       {lastDecision?.by ? ` by ${lastDecision.by}` : ""}
                       {lastDecision ? `, ${when(lastDecision.at)}` : ""}
                     </b>

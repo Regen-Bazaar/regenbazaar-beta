@@ -82,6 +82,12 @@ export function AskWithdrawSheet({ listing: l, open, onClose, onDone }: { listin
           aria-invalid={!!error && reason.trim().length < MIN_REASON}
           onChange={(e) => (setReason(e.target.value), setError(""))}
         />
+        {error && (
+          <p className="errtxt" role="alert">
+            <Icon name="alert" />
+            {error}
+          </p>
+        )}
         <p className="hint">The creator reads it. If the impact is withdrawn, everyone does.</p>
       </div>
       <div className="card px-4">
@@ -91,12 +97,6 @@ export function AskWithdrawSheet({ listing: l, open, onClose, onDone }: { listin
         <Fact icon="grid" label="Bought editions stay in wallets, marked, with this reason" />
         <Fact icon="trophy" label="They cannot be retired or resold here, their points go to zero, no refund" />
       </div>
-      {error && (
-        <p className="errtxt" role="alert">
-          <Icon name="alert" />
-          {error}
-        </p>
-      )}
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-secondary flex-1" onClick={onClose} disabled={busy}>
           Cancel
@@ -199,7 +199,7 @@ export function DecideWithdrawSheet({
             <Fact icon="pause" label="Sales" value={sales} />
             <Fact icon="grid" label="Editions bought" value={l.sold ? `${l.sold}, by ${people(l.buyers)}` : "none"} />
             <Fact icon="wallet" label="Paid to the creator" value={l.paid.length ? `${l.paid.map((p) => `${p.amount} ${p.symbol}`).join(", ")}, no refund` : "nothing"} />
-            <Fact icon="trophy" label="Points that go to zero" value={l.buyers ? `creator and ${people(l.buyers)}` : "the creator's"} />
+            <Fact icon="trophy" label="Points that go to zero" value={l.buyers ? `creator and ${people(l.buyers)}` : "creator only"} />
           </div>
           {started && (
             <div className="note">
@@ -218,7 +218,10 @@ export function DecideWithdrawSheet({
                 </label>
                 <textarea id="withdraw-note" className="field" rows={2} maxLength={MAX_REASON} value={note} onChange={(e) => setNote(e.target.value)} />
               </div>
-              <p className="hint !mt-0">The mark goes on the chain and cannot be undone from this app. Your wallet signs either decision.</p>
+              <p className="hint !mt-0 flex gap-2">
+                <Icon name="alert" />
+                <span>Withdrawing cannot be undone from this app: the mark goes on the chain. Your wallet signs either decision.</span>
+              </p>
               {error && (
                 <p className="errtxt" role="alert">
                   <Icon name="alert" />
@@ -309,11 +312,12 @@ export function WithdrawAsk({ view, onChanged }: { view: WithdrawView; onChanged
       <span className="icbox" aria-hidden="true">
         <Icon name="alert" />
       </span>
-      <div className="min-w-0 flex-1">
+      {/* The basis keeps the text readable: on a phone the button moves to its own line. */}
+      <div className="min-w-0 flex-[1_1_12rem]">
         <div className="vf-title">Something in the claim is false?</div>
         <div className="vf-sub">Ask an admin to withdraw the impact. Sales pause until they decide.</div>
       </div>
-      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setOpen(true)}>
+      <button type="button" className="btn btn-secondary btn-sm grow sm:grow-0" onClick={() => setOpen(true)}>
         Ask to withdraw
       </button>
       <AskWithdrawSheet listing={l} open={open} onClose={() => setOpen(false)} onDone={onChanged} />
