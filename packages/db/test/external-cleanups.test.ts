@@ -69,6 +69,23 @@ test("Base #2 is refused when Celo #11 is reserved: same photos, written as a du
   assert.equal(dup.duplicateOf, celo.id);
   assert.equal(dup.impactId, null);
   assert.equal((await t.rows()).length, 2);
+  assert.equal((await t.photos()).length, 2); // the refused cleanup registered nothing of its own
+  await assert.rejects(reserveCleanup(t.db, base), /was refused before/);
+});
+
+test("a photo of a refused duplicate that nobody holds stays free", async () => {
+  const t = await setup();
+  const a = await reserveCleanup(t.db, await t.reservation(CELO, "1", [BEFORE]));
+  await noteDuplicateCleanup(t.db, await t.reservation(CELO, "2", [BEFORE, AFTER]), a.id);
+  await reserveCleanup(t.db, await t.reservation(CELO, "3", [AFTER]));
+});
+
+test("a photo text longer than the column is stored as its fingerprint and still blocks a second use", async () => {
+  const t = await setup();
+  const long = "x".repeat(500);
+  assert.match(normalizeCid(long), /^sha256:[0-9a-f]{64}$/);
+  await reserveCleanup(t.db, await t.reservation(CELO, "4", [long]));
+  await assert.rejects(reserveCleanup(t.db, await t.reservation(CELO, "5", [long])), CleanupTakenError);
 });
 
 test("one shared photo is enough, whatever the state of the row that holds it", async () => {

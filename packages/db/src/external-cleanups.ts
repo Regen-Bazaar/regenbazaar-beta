@@ -2,6 +2,7 @@
 // One cleanup is in at most one impact, forever: nothing here ever deletes or frees a row. A cleanup is refused
 // when its (source, chain, contract, id) is taken, or when ANY of its photos is already registered, from any
 // source and in any state (the same cleanup can be recorded on two chains).
+import { createHash } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import type { DB } from "./client.ts";
 import { externalCleanupPhotos, externalCleanups } from "./schema.ts";
@@ -30,9 +31,11 @@ export class CleanupTakenError extends Error {
   constructor(reason: "id" | "photo", holder: CleanupHolder) {
     const of = `${holder.source} #${holder.submissionId}`;
     super(
-      reason === "id"
-        ? `this cleanup (${of}) is already registered on Regen Bazaar; a cleanup can be used only once`
-        : `a photo of this cleanup is already registered with ${of}; the same cleanup can be used only once`,
+      reason === "photo"
+        ? `a photo of this cleanup is already registered with ${of}; the same cleanup can be used only once`
+        : holder.state === "duplicate"
+          ? `this cleanup (${of}) was refused before: its photos are registered with another cleanup`
+          : `this cleanup (${of}) is already registered on Regen Bazaar; a cleanup can be used only once`,
     );
     this.name = "CleanupTakenError";
     this.reason = reason;
@@ -40,6 +43,7 @@ export class CleanupTakenError extends Error {
   }
 }
 
+const MAX_CID = 128; // external_cleanup_photos.cid
 const BASE32 = "abcdefghijklmnopqrstuvwxyz234567";
 const BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -69,7 +73,7 @@ function base58(text: string): Uint8Array {
 /**
  * One spelling for one file: "ipfs://x", "https://gateway/ipfs/x" and a version 0 "Qm…" identifier all become the
  * same text, so a different spelling cannot register a photo twice. Anything else is kept as it is (trimmed).
- * Empty input gives an empty string. A re-encoded or cropped copy of a photo has another identifier and is not caught.
+ * Empty input gives an empty string. A text too long to be an identifier is kept as its fingerprint. A re-encoded or cropped copy of a photo has another identifier and is not caught.
  */
 export function normalizeCid(raw: string): string {
   let s = raw.trim();
@@ -78,8 +82,9 @@ export function normalizeCid(raw: string): string {
   const sub = /^https?:\/\/(b[a-z2-7]{20,})\.ipfs\.[^/]+/i.exec(s);
   if (sub) s = sub[1];
   if (/^Qm[1-9A-HJ-NP-Za-km-z]{44}$/.test(s)) return `b${base32(Uint8Array.from([1, 0x70, ...base58(s)]))}`;
-  if (/^b[a-z2-7]{20,}$/i.test(s)) return s.toLowerCase();
-  return s;
+  if (/^b[a-z2-7]{20,}$/i.test(s)) s = s.toLowerCase();
+  // the submitter of a cleanup chooses this text: it must always fit the column
+  return s.length > MAX_CID ? `sha256:${createHash("sha256").update(s).digest("hex")}` : s;
 }
 
 const cidsOf = (photoCids: string[]) => [...new Set(photoCids.map(normalizeCid).filter(Boolean))];
@@ -113,7 +118,7 @@ export async function findCleanupHolder(
   return photo ? { reason: "photo", holder: photo.holder } : null;
 }
 
-const row = (c: CleanupReservation, cids: string[]) => ({
+const row = (c: Omit<CleanupReservation, "impactId">, cids: string[]) => ({
   source: c.source,
   chainId: c.chainId,
   contract: c.contract.toLowerCase(),
@@ -156,16 +161,11 @@ export async function reserveCleanup(db: DB, c: CleanupReservation, state: "rese
 
 /**
  * Writes down a cleanup refused because one of its photos belongs to another row (state "duplicate"), so the pair is
- * visible later. Nothing is written when the cleanup already has a row.
+ * visible later. Its other photos are not registered: it was never used. Nothing is written when it already has a row.
  */
 export async function noteDuplicateCleanup(db: DB, c: Omit<CleanupReservation, "impactId">, duplicateOf: string): Promise<void> {
-  const cids = cidsOf(c.photoCids);
-  await db.transaction(async (tx) => {
-    const [r] = await tx
-      .insert(externalCleanups)
-      .values({ ...row({ ...c, impactId: "" }, cids), state: "duplicate", duplicateOf })
-      .onConflictDoNothing()
-      .returning({ id: externalCleanups.id });
-    if (r && cids.length) await tx.insert(externalCleanupPhotos).values(cids.map((cid) => ({ cid, cleanupId: r.id }))).onConflictDoNothing();
-  });
+  await db
+    .insert(externalCleanups)
+    .values({ ...row(c, cidsOf(c.photoCids)), state: "duplicate", duplicateOf })
+    .onConflictDoNothing();
 }
