@@ -188,6 +188,7 @@ ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "first_sale_at" timestamp with t
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_at" timestamp with time zone;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_by" uuid REFERENCES "users"("id");
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_creator_at" timestamp with time zone;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_request_at" timestamp with time zone;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar(42);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;
