@@ -368,4 +368,27 @@ CREATE TABLE IF NOT EXISTS "feedback" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
 CREATE INDEX IF NOT EXISTS "feedback_created_idx" ON "feedback" USING btree ("created_at");
+CREATE TABLE IF NOT EXISTS "external_cleanups" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "source" varchar(40) NOT NULL,
+  "chain_id" integer NOT NULL,
+  "contract" varchar(42) NOT NULL,
+  "submission_id" numeric(78, 0) NOT NULL,
+  "state" varchar(12) DEFAULT 'reserved' NOT NULL,
+  "impact_id" uuid REFERENCES "impact_submissions"("id"),
+  "submitter" varchar(42) NOT NULL,
+  "owner_wallet" varchar(42),
+  "photo_cids" jsonb NOT NULL,
+  "snapshot" jsonb NOT NULL,
+  "read_at" timestamp with time zone NOT NULL,
+  "duplicate_of" uuid,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "external_cleanups_key_idx" ON "external_cleanups" ("source","chain_id","contract","submission_id");
+CREATE INDEX IF NOT EXISTS "external_cleanups_impact_idx" ON "external_cleanups" ("impact_id");
+CREATE TABLE IF NOT EXISTS "external_cleanup_photos" (
+  "cid" varchar(128) PRIMARY KEY NOT NULL,
+  "cleanup_id" uuid NOT NULL REFERENCES "external_cleanups"("id")
+);
 `;
