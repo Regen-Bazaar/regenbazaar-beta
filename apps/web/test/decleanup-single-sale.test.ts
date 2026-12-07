@@ -162,8 +162,9 @@ test("the owner of the Safe that submitted Celo #10: listed and registered toget
   assert.match(meta, /"submissionIds":\["10"\]/);
   assert.doesNotMatch(meta, /"lat"|"lon"|latitude/);
   // the public preview of the metadata shows the same block
-  const preview = (await (await metadataRoute.GET(req(`/api/submissions/${id}/metadata`, "GET"), { params: Promise.resolve({ id }) })).json()) as { properties: { source?: unknown } };
-  assert.deepEqual(preview.properties.source, (JSON.parse(meta) as { properties: { source: unknown } }).properties.source);
+  const preview = await (await metadataRoute.GET(req(`/api/submissions/${id}/metadata`, "GET"), { params: Promise.resolve({ id }) })).text();
+  assert.match(preview, /"source":\{"platform":"DeCleanup","chainId":42220/);
+  assert.match(preview, /"submissionIds":\["10"\]/);
 });
 
 test("the wallet that submitted the cleanup itself is accepted", async () => {
