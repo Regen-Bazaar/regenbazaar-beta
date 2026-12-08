@@ -239,6 +239,28 @@ export const partners = pgTable("partners", {
   endedAt: timestamp("ended_at", { withTimezone: true }),
 });
 
+// The wallets that may open a partner's cabinet. A removed member keeps its row (removedAt); only a row without
+// removedAt gives access, and it is read on every cabinet request.
+export const partnerMembers = pgTable(
+  "partner_members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id),
+    wallet: varchar("wallet", { length: 42 }).notNull(), // lowercase
+    role: varchar("role", { length: 10 }).notNull(), // owner | member
+    name: text("name").notNull(),
+    addedBy: varchar("added_by", { length: 42 }), // wallet of who added the row (an admin, later the partner itself)
+    addedAt: timestamp("added_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("partner_members_active_idx").on(t.partnerId, t.wallet).where(sql`removed_at is null`),
+    index("partner_members_wallet_idx").on(t.wallet),
+  ],
+);
+
 // Off-chain primary listing for a v2 "impact collection": registered at approve-time (no mint), an
 // EIP-712 voucher is signed on demand from these fields, and the buyer lazily mints on redeem.
 export const listings = pgTable("listings", {
@@ -500,6 +522,10 @@ export const editionEvents = pgTable(
     payer: varchar("payer", { length: 42 }), // bought only
     currency: varchar("currency", { length: 42 }), // bought only (zero address = native coin)
     totalPaid: numeric("total_paid", { precision: 78, scale: 0 }), // bought only, smallest unit of the currency
+    // bought only: the partner paid inside the purchase and its amount ("0" = no partner share). A null amount on a
+    // bought row means it was recorded before these columns existed; the job reads it again.
+    partnerWallet: varchar("partner_wallet", { length: 42 }),
+    partnerPaid: numeric("partner_paid", { precision: 78, scale: 0 }),
     statementId: numeric("statement_id", { precision: 78, scale: 0 }), // retired on revision 4 only
     inNameOf: text("in_name_of"), // retired on revision 4 only; public on the chain
     blockNumber: bigint("block_number", { mode: "number" }).notNull(),

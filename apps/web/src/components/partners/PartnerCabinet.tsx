@@ -1,0 +1,651 @@
+"use client";
+
+// The partner cabinet, read only: Overview, Impacts, Sales and payouts, Team and wallet. Everything comes from
+// GET /api/partner/<id>, which answers only active members.
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { Cabinet, CabinetImpact, ImpactStatus } from "../../lib/partner-cabinet";
+import type { Membership, MemberRole } from "../../lib/partner-members";
+import { CreatorSignIn, useCreatorSession } from "../my-impact/CreatorSignIn";
+import { SplitBar } from "../impact/parts";
+import { Emblem } from "../ui/Emblem";
+import { Icon, type IconName } from "../ui/Icon";
+import { Sheet } from "../ui/Sheet";
+import { PartnerLogo } from "./PartnerBits";
+import "./cabinet.css";
+
+type Data = Cabinet & { wallet: string; role: MemberRole };
+type Tab = "overview" | "impacts" | "sales" | "team";
+
+const TABS: [Tab, string, IconName][] = [
+  ["overview", "Overview", "grid"],
+  ["impacts", "Impacts", "layers"],
+  ["sales", "Sales", "wallet"],
+  ["team", "Team and wallet", "users"],
+];
+
+const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+const editionsWord = (n: number) => `${n} ${n === 1 ? "edition" : "editions"}`;
+
+const STATE: Record<Data["partner"]["state"], [string, string, IconName]> = {
+  active: ["Active", "", "check"],
+  waiting: ["Waiting for Regen Bazaar", "mark-warn", "clock"],
+  closed: ["New impacts paused", "mark-warn", "pause"],
+  suspended: ["Sales stopped", "mark-bad", "lock"],
+  ended: ["Ended", "mark-q", "calendar"],
+};
+
+const STATUS: Record<ImpactStatus, [string, string, IconName]> = {
+  sale: ["On sale", "", "store"],
+  sold: ["Sold out", "", "check"],
+  paused: ["Sales paused", "mark-warn", "pause"],
+  withdrawn: ["Withdrawn", "mark-bad", "x"],
+  removed: ["Partner removed", "mark-q", "minus"],
+};
+
+export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string }) {
+  const session = useCreatorSession();
+  const [mine, setMine] = useState<Membership[] | null>(null);
+  const [data, setData] = useState<Data | null>(null);
+  const [failed, setFailed] = useState(false);
+  const router = useRouter();
+  const [switching, setSwitching] = useState(false);
+
+  const current: Tab = TABS.some(([t]) => t === tab) ? (tab as Tab) : "overview";
+  const partnerId = mine?.find((m) => m.partnerId === chosen)?.partnerId ?? mine?.[0]?.partnerId;
+  const { refresh } = session;
+
+  const loadList = useCallback(async () => {
+    setFailed(false);
+    try {
+      const r = await fetch("/api/partner", { cache: "no-store" });
+      if (r.status === 401) return void (await refresh());
+      if (!r.ok) throw new Error();
+      setMine(((await r.json()) as { partners: Membership[] }).partners);
+    } catch {
+      setFailed(true);
+    }
+  }, [refresh]);
+
+  const loadOne = useCallback(
+    async (id: string) => {
+      setFailed(false);
+      try {
+        const r = await fetch(`/api/partner/${id}`, { cache: "no-store" });
+        if (r.status === 401) return void (await refresh());
+        // 404: this wallet is no longer in the team. The list says which partners are left.
+        if (r.status === 404) return void (await loadList());
+        if (!r.ok) throw new Error();
+        setData((await r.json()) as Data);
+      } catch {
+        setFailed(true);
+      }
+    },
+    [refresh, loadList],
+  );
+
+  useEffect(() => {
+    setMine(null);
+    setData(null);
+    if (session.wallet) void loadList();
+  }, [session.wallet, loadList]);
+
+  // Read again on every change of tab, so a removed member and a new sale show at once.
+  useEffect(() => {
+    if (partnerId) void loadOne(partnerId);
+  }, [partnerId, current, loadOne]);
+
+  if (session.wallet === undefined) return <Loading />;
+  if (!session.wallet) {
+    return (
+      <>
+        <h1>Partner cabinet</h1>
+        <div className="narrow pc-col">
+          <CreatorSignIn title="Sign in to see your partner page" text="Your impacts, your sales and your team." onSignedIn={() => void session.refresh()} />
+          <Link href="/partners" className="textlink pc-start">
+            <Icon name="plus" />
+            Not a partner yet? Become one
+          </Link>
+        </div>
+      </>
+    );
+  }
+  if (failed && !data) return <Unread what="Your partner page" retry={() => void (partnerId ? loadOne(partnerId) : loadList())} />;
+  if (!mine) return <Loading />;
+  if (mine.length === 0) return <NotMember wallet={session.wallet} signOut={() => void session.signOut()} />;
+  if (!data || data.partner.id !== partnerId) return <Loading />;
+
+  const p = data.partner;
+  const [stateText, stateClass, stateIcon] = STATE[p.state];
+  const href = (t: Tab, id = p.id) => `/partner?tab=${t}${mine.length > 1 ? `&p=${id}` : ""}`;
+
+  return (
+    <>
+      <header className="pc-head">
+        <PartnerLogo partner={p} />
+        <div>
+          <h1 className={p.name.length > 28 ? "long" : ""}>{p.name}</h1>
+          <div className="pc-marks">
+            <span className={`mark ${stateClass}`}>
+              <Icon name={stateIcon} className="ic-sm" />
+              {p.state === "ended" && p.endedAt ? `Ended ${day(p.endedAt)}` : stateText}
+            </span>
+            {data.role === "member" && (
+              <span className="mark mark-q">
+                <Icon name="user" className="ic-sm" />
+                Member
+              </span>
+            )}
+          </div>
+        </div>
+      </header>
+      {mine.length > 1 && (
+        <button type="button" className="namedbtn pc-switch" aria-haspopup="dialog" onClick={() => setSwitching(true)}>
+          <Icon name="switch" />
+          Switch partner
+          <Icon name="down" />
+        </button>
+      )}
+      <nav className="chips-scroll pc-tabs" aria-label="Partner cabinet">
+        {TABS.map(([t, label, icon]) => (
+          <Link key={t} className="chip" href={href(t)} aria-current={t === current ? "page" : undefined} scroll={false} ref={t === current ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}>
+            <Icon name={icon} />
+            {label}
+          </Link>
+        ))}
+      </nav>
+
+      {current === "overview" && <Overview data={data} />}
+      {current === "impacts" && <Impacts data={data} />}
+      {current === "sales" && <Sales data={data} impactsHref={href("impacts")} retry={() => void loadOne(p.id)} />}
+      {current === "team" && <Team data={data} signOut={() => void session.signOut()} />}
+
+      <Sheet open={switching} onClose={() => setSwitching(false)} title="Your partners">
+        <div className="popt" role="radiogroup" aria-label="Your partners">
+          {mine.map((m) => {
+            const on = m.partnerId === p.id;
+            return (
+              <button
+                key={m.partnerId}
+                type="button"
+                role="radio"
+                aria-checked={on}
+                className={`opt ${on ? "opt-on" : ""}`}
+                onClick={() => {
+                  setSwitching(false);
+                  router.push(href(current, m.partnerId));
+                }}
+              >
+                <PartnerLogo partner={m} />
+                <span>
+                  <b>{m.name}</b>
+                  <span className="label">{m.role === "owner" ? "You are an owner" : "You are a member"}</span>
+                </span>
+                {on ? <Icon name="check" /> : <span />}
+              </button>
+            );
+          })}
+        </div>
+      </Sheet>
+    </>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="pc-col" aria-busy="true" aria-label="Loading">
+      <span className="skel h-[72px] max-w-[640px]" />
+      <span className="skel h-[120px]" />
+      <span className="skel h-[200px]" />
+    </div>
+  );
+}
+
+function State({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
+  return (
+    <div className="card state">
+      <span className="medal medal-off">
+        <Icon name={icon} />
+      </span>
+      <h2>{title}</h2>
+      {children}
+    </div>
+  );
+}
+
+function Unread({ what, retry }: { what: string; retry: () => void }) {
+  return (
+    <div className="narrow" role="alert">
+      <State icon="alert" title={`${what} cannot be read just now`}>
+        <p>Nothing is lost. Try again in a minute.</p>
+        <button type="button" className="btn btn-secondary" onClick={retry}>
+          <Icon name="refresh" />
+          Try again
+        </button>
+      </State>
+    </div>
+  );
+}
+
+function Row({ left, title, sub, right }: { left: ReactNode; title: ReactNode; sub: ReactNode; right?: ReactNode }) {
+  return (
+    <div className={`ev ${right ? "ev-act" : ""}`}>
+      {left}
+      <div>
+        <b>{title}</b>
+        <span className="label">{sub}</span>
+      </div>
+      {right}
+    </div>
+  );
+}
+
+const Box = ({ icon }: { icon: IconName }) => (
+  <span className="icbox">
+    <Icon name={icon} />
+  </span>
+);
+
+function NotMember({ wallet, signOut }: { wallet: string; signOut: () => void }) {
+  return (
+    <>
+      <h1>Partner cabinet</h1>
+      <div className="narrow">
+        <State icon="lock" title="This wallet is not in a partner's team">
+          <p>
+            You signed in as <b className="mono">{short(wallet)}</b>.
+          </p>
+          <div className="card pc-rows w-full text-left">
+            <Row left={<Box icon="users" />} title="Your organisation is already a partner" sub="Ask Regen Bazaar to add this wallet." />
+            <Row left={<Box icon="refresh" />} title="You use another wallet there" sub="Sign out and sign in with that one." />
+          </div>
+          <div className="pc-links justify-center">
+            <Link className="btn btn-primary" href="/partners">
+              Become a partner
+            </Link>
+            <button type="button" className="textlink" onClick={signOut}>
+              Sign out
+            </button>
+          </div>
+        </State>
+      </div>
+    </>
+  );
+}
+
+function Share({ data }: { data: Data }) {
+  return (
+    <section className="sec">
+      <h2>Your share</h2>
+      <div className="card pc-pad">
+        <div className="psplit">
+          <span>When an edition is sold</span>
+          <SplitBar partner={{ name: "You", feeBps: data.partner.feeBps }} />
+        </div>
+        <Wallet address={data.partner.payoutAddress} text="gets your share inside each purchase" />
+      </div>
+    </section>
+  );
+}
+
+function Wallet({ address, text }: { address: string; text: string }) {
+  return (
+    <div className="walletbox">
+      <Box icon="wallet" />
+      <div>
+        <b className="mono">{short(address)}</b>
+        <span className="label">{text}</span>
+      </div>
+    </div>
+  );
+}
+
+const PublicLink = ({ path }: { path: string | null }) =>
+  path ? (
+    <Link className="textlink pc-start" href={path}>
+      <Icon name="eye" />
+      See your public page
+    </Link>
+  ) : null;
+
+function Overview({ data }: { data: Data }) {
+  const { partner: p, sales, onSale } = data;
+  const note =
+    p.state === "suspended" ? (
+      <div className="note note-bad">
+        <Icon name="alert" />
+        <div>
+          <b>Regen Bazaar stopped your sales</b>
+          Nobody can buy your impacts until this is closed. Editions already bought stay with their buyers.
+        </div>
+      </div>
+    ) : p.state === "closed" ? (
+      <div className="note">
+        <Icon name="pause" />
+        <div>
+          <b>New impacts are paused</b>
+          What is on sale goes on selling and paying you.
+        </div>
+      </div>
+    ) : p.state === "ended" ? (
+      <div className="note">
+        <Icon name="calendar" />
+        <div>
+          <b>This partnership has ended</b>
+          Your impacts stay on sale and still pay your wallet. No new impact can name you.
+        </div>
+      </div>
+    ) : null;
+
+  if (data.impacts.length === 0) {
+    return (
+      <>
+        {note}
+        <div className="pc-cols">
+          <div className="pc-col">
+            <State icon="layers" title="No impact has come through you yet">
+              <p>When an impact that came through you is verified, it shows here.</p>
+            </State>
+          </div>
+          <div className="pc-col">
+            <Share data={data} />
+            <PublicLink path={p.publicPath} />
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  const totals = sales?.totals ?? [];
+  return (
+    <>
+      {note}
+      <div className="pc-cols">
+        <div className="pc-col">
+          <div className="tiles">
+            <div className="tile">
+              <Icon name="store" />
+              <span className="num">{onSale}</span>
+              <span className="label">{onSale === 1 ? "impact" : "impacts"} on sale</span>
+            </div>
+            <div className="tile">
+              <Icon name="grid" />
+              <span className="num">{sales ? sales.editions : "–"}</span>
+              <span className="label">editions sold</span>
+            </div>
+            {(totals.length ? totals : [{ symbol: "", amount: sales ? "0" : "–" }]).map((t) => (
+              <div className="tile" key={t.symbol}>
+                <Icon name="wallet" />
+                <span className="num">{t.amount}</span>
+                <span className="label">{t.symbol} received</span>
+              </div>
+            ))}
+          </div>
+          <PublicLink path={p.publicPath} />
+        </div>
+        <div className="pc-col">
+          <Share data={data} />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function ImpactRow({ i }: { i: CabinetImpact }) {
+  const [label, cls, icon] = STATUS[i.status];
+  const got = i.received?.map((r) => `${r.amount} ${r.symbol}`).join(", ");
+  return (
+    <li className="pi-r">
+      <Emblem seed={i.submissionId} domain={i.domain} sdgs={i.sdgs} />
+      <div className="t">
+        <b>
+          <Link href={`/submission/${i.submissionId}`}>{i.title}</Link>
+        </b>
+        <span className="label">{i.creator}</span>
+      </div>
+      <div className="s">
+        <span className={`mark ${cls}`}>
+          <Icon name={icon} className="ic-sm" />
+          {label}
+        </span>
+        {i.why && <span className="label">{i.why}</span>}
+      </div>
+      <div className="m">
+        <span>
+          {i.proof && (
+            <>
+              <span className="lab">Proof </span>level {i.proof} of 4
+            </>
+          )}
+        </span>
+        <span>
+          {i.sold !== null && (
+            <>
+              {i.sold} of {i.maxEditions}
+              <span className="lab"> sold</span>
+            </>
+          )}
+        </span>
+        <span className="mono">
+          {got && (
+            <>
+              {got}
+              <span className="lab"> received</span>
+            </>
+          )}
+        </span>
+      </div>
+    </li>
+  );
+}
+
+function Impacts({ data }: { data: Data }) {
+  const [onlySale, setOnlySale] = useState(false);
+  if (data.impacts.length === 0) {
+    return (
+      <State icon="layers" title="No impact has come through you yet">
+        <p>When an impact that came through you is verified, it shows here.</p>
+      </State>
+    );
+  }
+  const rows = onlySale ? data.impacts.filter((i) => i.status === "sale") : data.impacts;
+  return (
+    <>
+      <div className="chips" role="group" aria-label="Show">
+        <button type="button" className="chip" aria-pressed={!onlySale} onClick={() => setOnlySale(false)}>
+          All {data.impacts.length}
+        </button>
+        <button type="button" className="chip" aria-pressed={onlySale} onClick={() => setOnlySale(true)}>
+          On sale {data.onSale}
+        </button>
+      </div>
+      {rows.length === 0 ? (
+        <State icon="store" title="Nothing is on sale now">
+          <button type="button" className="btn btn-secondary" onClick={() => setOnlySale(false)}>
+            Show all {data.impacts.length}
+          </button>
+        </State>
+      ) : (
+        <ul className="pi">
+          <li className="pi-h" aria-hidden="true">
+            <span />
+            <span>Impact and creator</span>
+            <span>Where it is</span>
+            <span>Proof</span>
+            <span>Sold</span>
+            <span>You received</span>
+          </li>
+          {rows.map((i) => (
+            <ImpactRow key={i.submissionId} i={i} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; retry: () => void }) {
+  const { sales, partner: p } = data;
+  if (!sales) {
+    return (
+      <div className="narrow">
+        <State icon="alert" title="The list of sales cannot be read just now">
+          <p>Each purchase pays your wallet directly. This list is only a view of it.</p>
+          <button type="button" className="btn btn-secondary" onClick={retry}>
+            <Icon name="refresh" />
+            Try again
+          </button>
+          {p.walletUrl && (
+            <a className="textlink" href={p.walletUrl} target="_blank" rel="noopener noreferrer">
+              <Icon name="out" />
+              See the wallet on the explorer
+            </a>
+          )}
+        </State>
+      </div>
+    );
+  }
+  if (sales.purchases.length === 0) {
+    return (
+      <div className="narrow">
+        <State icon="wallet" title="No sale yet">
+          <p>When someone buys an impact that came through you, your share arrives in your wallet in the same purchase. It is listed here.</p>
+          <Link className="btn btn-secondary" href={impactsHref}>
+            See your impacts
+          </Link>
+        </State>
+      </div>
+    );
+  }
+  const bars = (c: (typeof sales.months)[number]) => (
+    <div className="card pc-pad">
+      <div className="pmon">
+        {c.months.map((m) => (
+          <div className="contents" key={m.month}>
+            <span>{m.month}</span>
+            <span className="bar" aria-hidden="true">
+              <i style={{ width: `${m.part}%` }} />
+            </span>
+            <b>{m.amount}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+  const wallets = [...new Set(sales.purchases.map((x) => x.wallet))];
+  return (
+    <>
+      {sales.months.length === 1 ? (
+        <div className="pc-cols">
+          <section className="sec">
+            <h2>Received, {sales.months[0].symbol}</h2>
+            {bars(sales.months[0])}
+          </section>
+          <section className="sec">
+            <h2>In total</h2>
+            <div className="card pc-pad">
+              <p>
+                <span className="num pc-total">{sales.months[0].total}</span> {sales.months[0].symbol}
+              </p>
+              {wallets.map((w) => (
+                <Wallet key={w} address={w} text="already in this wallet, nothing to withdraw" />
+              ))}
+            </div>
+          </section>
+        </div>
+      ) : (
+        <>
+          <div className="pc-cols even">
+            {sales.months.map((c) => (
+              <section className="sec" key={c.symbol}>
+                <h2>
+                  {c.total} {c.symbol}
+                </h2>
+                {bars(c)}
+              </section>
+            ))}
+          </div>
+          <p className="hint">
+            <Icon name="wallet" />
+            <span>Each coin is counted by itself. All of it is already in your {wallets.length === 1 ? "wallet" : "wallets"}.</span>
+          </p>
+        </>
+      )}
+      <section className="sec">
+        <h2>
+          {sales.purchases.length} {sales.purchases.length === 1 ? "purchase" : "purchases"}
+        </h2>
+        <ul className="card">
+          {sales.purchases.map((x, i) => (
+            <li className="ps-r" key={`${x.txUrl}-${i}`}>
+              <span className="d">
+                {day(x.date)}
+                <span className="q">, {editionsWord(x.editions)}</span>
+              </span>
+              <div className="t">
+                <b>{x.title}</b>
+                <span className="label">to {short(x.wallet)}</span>
+              </div>
+              <span className="q2">{editionsWord(x.editions)}</span>
+              <span className="amt">
+                {x.amount} {x.symbol}
+              </span>
+              {x.txUrl ? (
+                <a className="textlink" href={x.txUrl} target="_blank" rel="noopener noreferrer">
+                  <Icon name="out" />
+                  Transaction
+                </a>
+              ) : (
+                <span />
+              )}
+            </li>
+          ))}
+        </ul>
+      </section>
+    </>
+  );
+}
+
+function Team({ data, signOut }: { data: Data; signOut: () => void }) {
+  return (
+    <div className="pc-cols even">
+      <section className="sec">
+        <h2>Team</h2>
+        <div className="card pc-rows">
+          {data.members.map((m) => (
+            <Row
+              key={m.id}
+              left={
+                <span className="avatar" aria-hidden="true">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+              }
+              title={m.wallet === data.wallet ? `${m.name}, you` : m.name}
+              sub={
+                <>
+                  {m.role === "owner" ? "Owner" : "Member"}, <span className="mono">{short(m.wallet)}</span>
+                </>
+              }
+            />
+          ))}
+        </div>
+        <p className="hint">
+          <Icon name="users" />
+          <span>Regen Bazaar adds and removes people. Ask it when someone joins or leaves.</span>
+        </p>
+        <button type="button" className="textlink pc-start" onClick={signOut}>
+          <Icon name="out" />
+          Sign out
+        </button>
+      </section>
+      <section className="sec">
+        <h2>Payout wallet</h2>
+        <div className="card pc-pad">
+          <Wallet address={data.partner.payoutAddress} text="gets your share inside each purchase" />
+        </div>
+      </section>
+    </div>
+  );
+}

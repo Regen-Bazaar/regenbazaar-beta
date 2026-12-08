@@ -1,0 +1,212 @@
+// Everything a partner's cabinet shows, read only. Server only; the caller has already checked that the signed-in
+// wallet is an active member of this partner (lib/partner-members.ts).
+// Money: what the partner received is read from the purchase record, never calculated from prices or shares. A
+// purchase counts when it is of an impact attached to this partner (or detached from it by an admin) and the sale
+// contract paid one of this partner's wallets in it.
+import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { formatUnits } from "viem";
+import { actionLog, editionEvents, impactSubmissions, listings, organizations, partners } from "@rb/db/schema";
+import type { DB } from "@rb/db";
+import { networkByChainId } from "./networks";
+import { contractGenerationOf } from "./revision4";
+import { recordedCurrency, tokenGeneration } from "./purchase-record/contracts";
+import { partnerState, type PartnerState } from "./partner-public";
+import { membersOf, type Member } from "./partner-members";
+import { sdgNumbers } from "./sdg";
+
+export type ImpactStatus = "sale" | "sold" | "paused" | "withdrawn" | "removed";
+
+export interface CoinAmount {
+  symbol: string;
+  amount: string; // exact, at least four decimals
+}
+
+export interface CabinetImpact {
+  submissionId: string;
+  title: string;
+  creator: string;
+  domain: string | null;
+  sdgs: number[];
+  status: ImpactStatus;
+  why: string | null;
+  proof: number | null; // 1..4; not shown once withdrawn
+  sold: number | null; // editions bought; null when the purchase record cannot be read
+  maxEditions: number;
+  received: CoinAmount[] | null;
+}
+
+export interface CabinetPurchase {
+  date: string;
+  title: string;
+  submissionId: string;
+  editions: number;
+  amount: string;
+  symbol: string;
+  wallet: string;
+  txUrl: string | null;
+}
+
+export interface CabinetSales {
+  purchases: CabinetPurchase[]; // newest first
+  totals: CoinAmount[];
+  months: { symbol: string; total: string; months: { month: string; amount: string; part: number }[] }[];
+  editions: number;
+}
+
+export interface Cabinet {
+  partner: {
+    id: string;
+    name: string;
+    logoPath: string | null;
+    state: PartnerState | "waiting";
+    feeBps: number;
+    payoutAddress: string;
+    publicPath: string | null;
+    endedAt: string | null;
+    walletUrl: string | null;
+  };
+  impacts: CabinetImpact[];
+  onSale: number;
+  sales: CabinetSales | null; // null: the purchase record cannot be read, so no number is shown
+  members: Member[];
+}
+
+const lower = (s: string) => s.toLowerCase();
+
+/** The exact amount in the coin's units, with at least four decimals. */
+export function coinText(units: bigint, decimals: number): string {
+  const [whole, part = ""] = formatUnits(units, decimals).split(".");
+  return `${whole}.${part.padEnd(4, "0")}`;
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+const monthName = (key: string) => `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
+
+type Paid = { symbol: string; decimals: number; units: bigint };
+const addTo = (map: Map<string, Paid>, p: Paid) => {
+  const key = `${p.symbol}:${p.decimals}`;
+  map.set(key, { ...p, units: (map.get(key)?.units ?? 0n) + p.units });
+};
+const amounts = (map: Map<string, Paid>): CoinAmount[] => [...map.values()].map((p) => ({ symbol: p.symbol, amount: coinText(p.units, p.decimals) }));
+
+/** Listing ids an admin detached from this partner (old-generation impacts only), from the action log. */
+async function detachedListingIds(db: DB, partnerId: string): Promise<string[]> {
+  const lines = await db.select({ objectId: actionLog.objectId, before: actionLog.before }).from(actionLog).where(and(eq(actionLog.action, "partner_detach"), eq(actionLog.result, "done")));
+  return lines.filter((l) => (l.before as { partnerId?: string } | null)?.partnerId === partnerId && l.objectId).map((l) => l.objectId as string);
+}
+
+export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | null> {
+  const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
+  if (!p) return null;
+  const state: PartnerState | "waiting" = partnerState(p) ?? "waiting";
+
+  const detached = await detachedListingIds(db, partnerId);
+  const rows = await db
+    .select({ l: listings, title: impactSubmissions.title, domain: impactSubmissions.domain, tags: impactSubmissions.frameworkTags, proofLevel: impactSubmissions.proofLevel, creator: organizations.name })
+    .from(listings)
+    .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
+    .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
+    .where(detached.length ? or(eq(listings.partnerId, partnerId), inArray(listings.id, detached)) : eq(listings.partnerId, partnerId))
+    .orderBy(desc(listings.createdAt));
+
+  const wallets = new Set([lower(p.payoutAddress), ...rows.flatMap((r) => (r.l.partnerId === partnerId && r.l.partnerPayout ? [lower(r.l.partnerPayout)] : []))]);
+
+  // Every purchase of these tokens. A recording problem, or a row not yet completed with its partner share, means no
+  // numbers at all rather than wrong ones.
+  let events: (typeof editionEvents.$inferSelect)[] | null = [];
+  if (rows.length) {
+    try {
+      events = await db
+        .select()
+        .from(editionEvents)
+        .where(and(eq(editionEvents.kind, "bought"), or(...rows.map((r) => and(eq(editionEvents.chainId, r.l.chainId), eq(editionEvents.tokenId, String(r.l.tokenId)))))))
+        .orderBy(desc(editionEvents.blockTime), desc(editionEvents.blockNumber), desc(editionEvents.logIndex));
+    } catch {
+      events = null;
+    }
+  }
+  const complete = events !== null && events.every((e) => e.partnerPaid !== null);
+
+  const purchases: CabinetPurchase[] = [];
+  const totals = new Map<string, Paid>();
+  const byMonth = new Map<string, bigint>(); // `${coin}|${month}`
+  let editions = 0;
+  const impacts: CabinetImpact[] = [];
+  const dated: { time: number; row: CabinetPurchase }[] = [];
+
+  for (const r of rows) {
+    const l = r.l;
+    const mine = (events ?? []).filter((e) => e.chainId === l.chainId && String(e.tokenId) === String(l.tokenId) && tokenGeneration(e.chainId, e.tokenContract) === l.contractGeneration);
+    const received = new Map<string, Paid>();
+    for (const e of mine) {
+      if (!e.partnerWallet || !wallets.has(lower(e.partnerWallet)) || !e.partnerPaid || !e.currency) continue;
+      const units = BigInt(String(e.partnerPaid));
+      if (units === 0n) continue;
+      const coin = recordedCurrency(e.chainId, e.currency);
+      const paid = { symbol: coin?.symbol ?? "units", decimals: coin?.decimals ?? 0, units };
+      addTo(received, paid);
+      addTo(totals, paid);
+      const month = `${paid.symbol}:${paid.decimals}|${monthKey(e.blockTime)}`;
+      byMonth.set(month, (byMonth.get(month) ?? 0n) + units);
+      editions += Number(e.amount);
+      const explorer = networkByChainId(e.chainId)?.chain.blockExplorers?.default.url;
+      dated.push({
+        time: e.blockTime.getTime(),
+        row: { date: e.blockTime.toISOString(), title: r.title, submissionId: l.submissionId, editions: Number(e.amount), amount: coinText(units, paid.decimals), symbol: paid.symbol, wallet: lower(e.partnerWallet), txUrl: explorer ? `${explorer}/tx/${e.txHash}` : null },
+      });
+    }
+
+    const sold = complete ? Math.min(l.maxEditions, mine.reduce((n, e) => n + Number(e.amount), 0)) : null;
+    const net = networkByChainId(l.chainId);
+    let status: ImpactStatus = "sale";
+    let why: string | null = null;
+    if (l.partnerId !== partnerId) [status, why] = ["removed", "By Regen Bazaar"];
+    else if (l.withdrawnAt) [status, why] = ["withdrawn", l.withdrawnReason];
+    else if (sold !== null && sold >= l.maxEditions) status = "sold";
+    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? "A withdrawal request is open" : "Paused by Regen Bazaar"];
+    else if (!net || l.contractGeneration !== contractGenerationOf(net)) [status, why] = ["paused", "Listed on the previous contracts"];
+    else if (state === "suspended") [status, why] = ["paused", "Regen Bazaar stopped your sales"];
+    const level = /^P([1-4])$/.exec(r.proofLevel ?? "");
+    impacts.push({
+      submissionId: l.submissionId,
+      title: r.title,
+      creator: r.creator,
+      domain: r.domain,
+      sdgs: sdgNumbers((r.tags as { sdg?: unknown } | null)?.sdg),
+      status,
+      why,
+      proof: status === "withdrawn" || !level ? null : Number(level[1]),
+      sold,
+      maxEditions: l.maxEditions,
+      received: complete ? amounts(received) : null,
+    });
+  }
+  purchases.push(...dated.sort((a, b) => b.time - a.time).map((d) => d.row));
+
+  const months = [...totals.entries()].map(([coin, t]) => {
+    const own = [...byMonth].filter(([k]) => k.startsWith(`${coin}|`)).map(([k, units]) => ({ key: k.slice(coin.length + 1), units }));
+    own.sort((a, b) => a.key.localeCompare(b.key));
+    const max = own.reduce((m, x) => (x.units > m ? x.units : m), 1n);
+    return { symbol: t.symbol, total: coinText(t.units, t.decimals), months: own.map((x) => ({ month: monthName(x.key), amount: coinText(x.units, t.decimals), part: Number((x.units * 1000n) / max) / 10 })) };
+  });
+
+  const explorer = networkByChainId(rows[0]?.l.chainId ?? 421614)?.chain.blockExplorers?.default.url;
+  return {
+    partner: {
+      id: p.id,
+      name: p.name,
+      logoPath: p.logoPath,
+      state,
+      feeBps: p.feeBps,
+      payoutAddress: p.payoutAddress,
+      publicPath: p.public && p.slug && partnerState(p) ? `/partners/${p.slug}` : null,
+      endedAt: p.endedAt?.toISOString() ?? null,
+      walletUrl: explorer ? `${explorer}/address/${p.payoutAddress}` : null,
+    },
+    impacts,
+    onSale: impacts.filter((i) => i.status === "sale").length,
+    sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
+    members: await membersOf(db, partnerId),
+  };
+}

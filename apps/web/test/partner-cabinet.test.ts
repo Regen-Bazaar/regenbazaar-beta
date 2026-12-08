@@ -1,0 +1,264 @@
+// The partner cabinet (step 4): who may read it, who may add people to it, and that its money is the purchase
+// record's. Real route handlers on an in-memory Postgres (PGlite); the chain is made of encoded logs.
+import { test, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { encodeAbiParameters, encodeEventTopics, type AbiEvent } from "viem";
+import { createSiweMessage } from "viem/siwe";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { eq, sql } from "drizzle-orm";
+
+process.env.PGLITE_DIR = "memory://";
+process.env.VALIDATOR_AUTH = "personal";
+
+const ORIGIN = "https://app.regenbazaar.com";
+const HOST = "app.regenbazaar.com";
+
+const { getDb } = await import("../src/lib/db");
+const schema = await import("@rb/db/schema");
+const { signTeamAction } = await import("./sign-approval");
+const { issueNonce } = await import("../src/lib/validator-auth");
+const { createCreatorSession } = await import("../src/lib/creator-auth");
+const { decodeLogs, RECORD_EVENTS } = await import("../src/lib/purchase-record/events");
+const { fillPartnerShares } = await import("../src/lib/purchase-record/sync");
+const { RECORDED_CHAINS } = await import("../src/lib/purchase-record/contracts");
+const signInRoute = await import("../src/app/api/auth/sign-in/route");
+const listRoute = await import("../src/app/api/partner/route");
+const cabinetRoute = await import("../src/app/api/partner/[id]/route");
+const membersRoute = await import("../src/app/api/partners/[id]/members/route");
+const partnersRoute = await import("../src/app/api/partners/route");
+
+const db = await getDb();
+type Account = ReturnType<typeof privateKeyToAccount>;
+const fresh = () => privateKeyToAccount(generatePrivateKey());
+const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}` as `0x${string}`;
+const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+
+const chain = RECORDED_CHAINS.find((c) => c.chainId === 421614)!;
+const SALE_V2 = chain.contracts.find((c) => c.role === "sale" && c.address === "0xf405669244d45e1c9d65c4af059921dde76493f4")!;
+const SALE_V3 = chain.contracts.find((c) => c.role === "sale" && c.generation === 4 && c.address === "0x0abbea7a36eb4d66a264e5908032fd8835a9a34c")!;
+const USDC = chain.currencies.find((c) => c.symbol === "USDC")!.address;
+const WALLET_A = addr(0xaaaa);
+const WALLET_B = addr(0xbbbb);
+const BUYER = addr(0xb1);
+
+let ip = 0;
+function req(url: string, o: { method?: string; cookie?: string; body?: unknown } = {}) {
+  const headers: Record<string, string> = { "x-real-ip": `10.14.${Math.floor(++ip / 250) % 250}.${ip % 250}` };
+  if (o.body !== undefined) headers["content-type"] = "application/json";
+  if (o.cookie) headers.cookie = o.cookie;
+  if ((o.method ?? "GET") !== "GET") headers.origin = ORIGIN;
+  return new Request(`${ORIGIN}${url}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
+}
+const params = (id: string) => ({ params: Promise.resolve({ id }) });
+
+beforeEach(async () => {
+  for (const t of ["action_log", "validator_sessions", "creator_sessions", "auth_nonces", "edition_events", "partner_members", "listings", "impact_submissions", "organizations", "partners"]) {
+    await db.execute(sql.raw(`delete from ${t}`));
+  }
+  await db.execute(sql`delete from users`);
+});
+
+async function staff(role: "validator" | "admin") {
+  const account = fresh();
+  await db.insert(schema.users).values({ walletAddress: account.address.toLowerCase(), displayName: role, role });
+  const now = new Date();
+  const message = createSiweMessage({ address: account.address, chainId: 421614, domain: HOST, nonce: await issueNonce(), uri: ORIGIN, version: "1", statement: "Sign in to Regen Bazaar as validator", issuedAt: now, expirationTime: new Date(now.getTime() + 300_000) });
+  const res = await signInRoute.POST(req("/api/auth/sign-in", { method: "POST", body: { message, signature: await account.signMessage({ message }) } }));
+  assert.equal(res.status, 200);
+  return { account, cookie: (res.headers.get("set-cookie") ?? "").split(";")[0] };
+}
+
+const signedIn = async (wallet: string) => `rb_creator=${await createCreatorSession(db, wallet)}`;
+
+async function partner(name: string, payoutAddress: string, v: Partial<typeof schema.partners.$inferInsert> = {}) {
+  const [p] = await db.insert(schema.partners).values({ name, payoutAddress, feeBps: 250, ...v }).returning();
+  return p;
+}
+
+async function listing(partnerId: string, payout: string, tokenId: string, title: string, generation: 3 | 4 = 3, v: Partial<typeof schema.listings.$inferInsert> = {}) {
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: fresh().address.toLowerCase(), name: `${title} org`, slug: `org-${tokenId}` }).returning();
+  const [s] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title, description: "d", status: "tokenized", proofLevel: "P2", chainId: 421614 }).returning();
+  const [l] = await db
+    .insert(schema.listings)
+    .values({ submissionId: s.id, chainId: 421614, tokenId, totalIvWei: "1", maxEditions: 100, pricePerEdition: "1000000", currency: USDC, beneficiary: addr(0xc1), easUid: hash(9), metadataUri: "ipfs://x", partnerId, partnerPayout: payout, contractGeneration: generation, ...v })
+    .returning();
+  return l;
+}
+
+// ---- chain logs, as the sale contracts emit them
+let counter = 0;
+const event = (name: string, inputs: number) => RECORD_EVENTS.find((e) => e.name === name && e.inputs.length === inputs) as AbiEvent;
+function log(address: string, e: AbiEvent, args: Record<string, unknown>, block: number, tx: string) {
+  const topics = encodeEventTopics({ abi: [e], eventName: e.name, args } as never) as string[];
+  const plain = e.inputs.filter((i) => !i.indexed);
+  const data = encodeAbiParameters(plain as never, plain.map((i) => args[i.name!]) as never);
+  return { address, topics, data, blockNumber: block, transactionHash: tx, logIndex: ++counter, blockTime: new Date(Date.UTC(2026, 10, 1) + block * 60_000) };
+}
+/** A purchase on the v2 sale: PartnerPaid (when there is a partner share), then Sold. */
+function buyV2(tokenId: bigint, editions: bigint, total: bigint, block: number, partnerWallet: string | null, share: bigint, tx = hash(++counter)) {
+  return [
+    ...(partnerWallet ? [log(SALE_V2.address, event("PartnerPaid", 4), { tokenId, partner: partnerWallet, amount: share, currency: USDC }, block, tx)] : []),
+    log(SALE_V2.address, event("Sold", 5), { tokenId, buyer: BUYER, amount: editions, total, currency: USDC }, block, tx),
+  ];
+}
+function buyV3(tokenId: bigint, editions: bigint, total: bigint, block: number, partnerWallet: string, share: bigint) {
+  const payout = { total, creatorPaid: total - 2n * share, platformPaid: share, partnerPaid: share, beneficiary: addr(0xc1), partner: partnerWallet };
+  return [log(SALE_V3.address, event("Sold", 6), { tokenId, payer: BUYER, recipient: BUYER, amount: editions, currency: USDC, payout }, block, hash(++counter))];
+}
+async function record(logs: ReturnType<typeof log>[]) {
+  const rows = decodeLogs(chain, logs).map((e) => ({ ...e, blockTime: e.blockTime! }));
+  await db.insert(schema.editionEvents).values(rows);
+}
+
+const open = async (id: string, cookie?: string) => {
+  const res = await cabinetRoute.GET(req(`/api/partner/${id}`, { cookie }), params(id));
+  return { status: res.status, body: await res.json() };
+};
+
+async function twoPartners() {
+  const a = await partner("Partner A", WALLET_A);
+  const b = await partner("Partner B", WALLET_B);
+  const alice = fresh().address.toLowerCase();
+  const bob = fresh().address.toLowerCase();
+  await db.insert(schema.partnerMembers).values([
+    { partnerId: a.id, wallet: alice, role: "owner", name: "Alice" },
+    { partnerId: b.id, wallet: bob, role: "owner", name: "Bob" },
+  ]);
+  await listing(a.id, WALLET_A, "11", "Impact of A");
+  await listing(a.id, WALLET_A, "12", "Impact of A on revision 4", 4);
+  await listing(b.id, WALLET_B, "21", "Impact of B");
+  await record([
+    ...buyV2(11n, 3n, 3_000_000n, 100, WALLET_A, 75_000n),
+    ...buyV3(12n, 2n, 2_000_000n, 40_000, WALLET_A, 50_000n),
+    ...buyV2(11n, 1n, 1_000_000n, 50_000, WALLET_A, 25_000n),
+    ...buyV2(11n, 5n, 5_000_000n, 60_000, null, 0n), // a purchase that paid no partner
+    ...buyV2(11n, 1n, 1_000_000n, 60_001, WALLET_B, 25_000n), // a purchase of A's impact that paid someone else
+    ...buyV2(21n, 4n, 4_000_000n, 200, WALLET_B, 100_000n),
+  ]);
+  return { a, b, alice, bob };
+}
+
+test("without a sign-in and for a wallet in no team, every cabinet route gives nothing", async () => {
+  const { a, b } = await twoPartners();
+  assert.equal((await listRoute.GET(req("/api/partner"))).status, 401);
+  assert.equal((await open(a.id)).status, 401);
+  const stranger = await signedIn(fresh().address);
+  const list = (await (await listRoute.GET(req("/api/partner", { cookie: stranger }))).json()) as { partners: unknown[] };
+  assert.deepEqual(list.partners, []);
+  for (const id of [a.id, b.id, "00000000-0000-0000-0000-000000000000", "not-an-id"]) {
+    const r = await open(id, stranger);
+    assert.equal(r.status, 404, id);
+    assert.deepEqual(r.body, { error: "not found" });
+  }
+});
+
+test("a member of partner A reads A and never B", async () => {
+  const { a, b, alice } = await twoPartners();
+  const cookie = await signedIn(alice);
+  const list = (await (await listRoute.GET(req("/api/partner", { cookie }))).json()) as { partners: { partnerId: string }[] };
+  assert.deepEqual(list.partners.map((p) => p.partnerId), [a.id]);
+  const own = await open(a.id, cookie);
+  assert.equal(own.status, 200);
+  const text = JSON.stringify(own.body);
+  assert.ok(!text.includes("Impact of B") && !text.includes("Bob") && !text.includes(WALLET_B), "nothing of B in A's answer");
+  assert.equal((await open(b.id, cookie)).status, 404);
+});
+
+test("the partner's totals are the sum of partnerPaid for its wallet and its impacts in the purchase record", async () => {
+  const { a, alice } = await twoPartners();
+  const { body } = await open(a.id, await signedIn(alice));
+  const ids = (await db.select().from(schema.listings).where(eq(schema.listings.partnerId, a.id))).map((l) => String(l.tokenId));
+  const rows = await db.select().from(schema.editionEvents);
+  const sum = rows.filter((e) => ids.includes(String(e.tokenId)) && e.partnerWallet === WALLET_A).reduce((n, e) => n + BigInt(String(e.partnerPaid)), 0n);
+  assert.equal(sum, 150_000n);
+  assert.deepEqual(body.sales.totals, [{ symbol: "USDC", amount: "0.1500" }]);
+  assert.equal(body.sales.editions, 6);
+  assert.deepEqual(body.sales.purchases.map((p: { amount: string }) => p.amount), ["0.0250", "0.0500", "0.0750"]);
+  const byImpact = Object.fromEntries(body.impacts.map((i: { title: string; received: { amount: string }[]; sold: number }) => [i.title, [i.received[0]?.amount, i.sold]]));
+  assert.deepEqual(byImpact["Impact of A"], ["0.1000", 10]);
+  assert.deepEqual(byImpact["Impact of A on revision 4"], ["0.0500", 2]);
+});
+
+test("two purchases of one token in one transaction do not share a partner payment", () => {
+  const tx = hash(999);
+  const rows = decodeLogs(chain, [...buyV2(11n, 1n, 1_000_000n, 10, WALLET_A, 25_000n, tx), ...buyV2(11n, 2n, 2_000_000n, 10, null, 0n, tx)]);
+  assert.deepEqual(rows.map((r) => [r.amount, r.partnerWallet, r.partnerPaid]), [["1", WALLET_A, "25000"], ["2", null, "0"]]);
+});
+
+test("rows recorded before the record kept the share show no numbers until the job has read them again", async () => {
+  const a = await partner("Partner A", WALLET_A);
+  const alice = fresh().address.toLowerCase();
+  await db.insert(schema.partnerMembers).values({ partnerId: a.id, wallet: alice, role: "owner", name: "Alice" });
+  await listing(a.id, WALLET_A, "11", "Impact of A");
+  const logs = buyV2(11n, 3n, 3_000_000n, 100, WALLET_A, 75_000n);
+  await record(logs);
+  await db.update(schema.editionEvents).set({ partnerWallet: null, partnerPaid: null });
+  const cookie = await signedIn(alice);
+  const before = (await open(a.id, cookie)).body;
+  assert.equal(before.sales, null);
+  assert.equal(before.impacts[0].received, null);
+  const reader = { chainId: async () => 421614, blockNumber: async () => 1_000, blockTime: async () => new Date(), logs: async () => logs };
+  assert.equal(await fillPartnerShares(db, chain, reader), 1);
+  assert.equal(await fillPartnerShares(db, chain, reader), 0, "nothing left to read");
+  assert.deepEqual((await open(a.id, cookie)).body.sales.totals, [{ symbol: "USDC", amount: "0.0750" }]);
+});
+
+test("a person is added only with an admin's signature naming the partner, the wallet and the role, and the line is logged", async () => {
+  const a = await partner("Partner A", WALLET_A);
+  const adm = await staff("admin");
+  const val = await staff("validator");
+  const person = fresh().address.toLowerCase();
+  const body = { wallet: person, name: "Alice", role: "owner" };
+  const action = { action: "partner_member_add" as const, partnerId: a.id, ...body };
+  const add = (cookie: string | undefined, signed?: unknown) => membersRoute.POST(req(`/api/partners/${a.id}/members`, { method: "POST", cookie, body: { ...body, signed } }), params(a.id));
+  assert.equal((await add(undefined)).status, 401, "nobody signed in");
+  assert.ok([401, 403].includes((await add(val.cookie, await signTeamAction(val.account, action))).status), "a validator is not enough");
+  assert.equal((await add(adm.cookie)).status, 401, "not signed");
+  assert.equal((await add(adm.cookie, await signTeamAction(fresh(), action))).status, 401, "another wallet");
+  assert.equal((await add(adm.cookie, await signTeamAction(adm.account, { ...action, role: "member" }))).status, 401, "signed another role");
+  assert.equal((await add(adm.cookie, await signTeamAction(adm.account, { ...action, wallet: fresh().address }))).status, 401, "signed another wallet to add");
+  assert.equal((await db.select().from(schema.partnerMembers)).length, 0, "nothing added");
+
+  const good = await signTeamAction(adm.account, action);
+  assert.equal((await add(adm.cookie, good)).status, 201);
+  assert.equal((await add(adm.cookie, await signTeamAction(adm.account, action))).status, 409, "already in the team");
+  const lines = (await db.select().from(schema.actionLog)).filter((l) => l.action === "partner_member_add");
+  assert.equal(lines.length, 1);
+  assert.deepEqual(lines[0].signed, { wallet: adm.account.address.toLowerCase(), ...good });
+});
+
+test("the first person of a team is an owner, and a partner not yet activated gets nobody", async () => {
+  const adm = await staff("admin");
+  const add = async (p: { id: string }, role: "owner" | "member") => {
+    const body = { wallet: fresh().address.toLowerCase(), name: "Person", role };
+    const signed = await signTeamAction(adm.account, { action: "partner_member_add", partnerId: p.id, ...body });
+    return (await membersRoute.POST(req(`/api/partners/${p.id}/members`, { method: "POST", cookie: adm.cookie, body: { ...body, signed } }), params(p.id))).status;
+  };
+  const a = await partner("Partner A", WALLET_A);
+  assert.equal(await add(a, "member"), 422);
+  assert.equal(await add(a, "owner"), 201);
+  assert.equal(await add(a, "member"), 201);
+  assert.equal(await add(await partner("Invited", WALLET_B, { status: "invited" }), "owner"), 409);
+});
+
+test("a removed person loses the cabinet on the very next request", async () => {
+  const { a, alice } = await twoPartners();
+  const adm = await staff("admin");
+  const cookie = await signedIn(alice);
+  assert.equal((await open(a.id, cookie)).status, 200);
+  const remove = (signed?: unknown) => membersRoute.DELETE(req(`/api/partners/${a.id}/members`, { method: "DELETE", cookie: adm.cookie, body: { wallet: alice, signed } }), params(a.id));
+  assert.equal((await remove()).status, 401);
+  assert.equal((await remove(await signTeamAction(adm.account, { action: "partner_member_remove", partnerId: a.id, wallet: alice }))).status, 200);
+  assert.equal((await open(a.id, cookie)).status, 404);
+  assert.deepEqual(((await (await listRoute.GET(req("/api/partner", { cookie }))).json()) as { partners: unknown[] }).partners, []);
+  assert.equal((await db.select().from(schema.actionLog)).filter((l) => l.action === "partner_member_remove").length, 1);
+});
+
+test("the admin's partner list carries the teams; a validator's does not", async () => {
+  const { a } = await twoPartners();
+  const adm = await staff("admin");
+  const val = await staff("validator");
+  const read = async (cookie: string) => (await (await partnersRoute.GET(req("/api/partners", { cookie }))).json()) as { id: string; members?: unknown[] }[];
+  assert.equal((await read(adm.cookie)).find((p) => p.id === a.id)?.members?.length, 1);
+  assert.equal((await read(val.cookie)).find((p) => p.id === a.id)?.members, undefined);
+});

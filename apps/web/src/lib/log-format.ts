@@ -25,6 +25,8 @@ const ACTION_TEXT: Record<string, string> = {
   partner_pause: "Partner paused",
   partner_resume: "Partner resumed",
   partner_detach: "Partner detached from a listing",
+  partner_member_add: "Person added to a partner team",
+  partner_member_remove: "Person removed from a partner team",
   validator_add: "Validator added",
   validator_remove: "Validator removed",
   role_change: "Role changed",

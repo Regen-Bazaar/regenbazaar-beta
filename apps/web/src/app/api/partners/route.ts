@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { impactSubmissions, listings, partners } from "@rb/db/schema";
-import { desc, eq, isNotNull } from "drizzle-orm";
+import { impactSubmissions, listings, partnerMembers, partners } from "@rb/db/schema";
+import { asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
@@ -35,9 +35,15 @@ export async function GET(req: Request) {
   // Editions already bought, from our purchase record (the detach dialog says whether a partner can be attached again).
   const soldByChain = new Map<number, Map<string, number> | null>();
   for (const chainId of new Set(attached.map((l) => l.chainId))) soldByChain.set(chainId, await soldEditions(db, chainId));
+  // The teams of the cabinets are for admins only.
+  const team =
+    a.actor.role === "admin"
+      ? await db.select({ partnerId: partnerMembers.partnerId, wallet: partnerMembers.wallet, name: partnerMembers.name, role: partnerMembers.role }).from(partnerMembers).where(isNull(partnerMembers.removedAt)).orderBy(asc(partnerMembers.addedAt))
+      : null;
   return NextResponse.json(
     rows.map((p) => ({
       ...p,
+      members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
       listings: attached
         .filter((l) => l.partnerId === p.id)
         .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, ...l }) => ({
@@ -82,5 +88,5 @@ export async function POST(req: Request) {
     after: { name, payoutAddress, feeBps },
     signed: signed.signed,
   });
-  return NextResponse.json({ ...created, listings: [] }, { status: 201 });
+  return NextResponse.json({ ...created, listings: [], members: [] }, { status: 201 });
 }

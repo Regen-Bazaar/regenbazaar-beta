@@ -90,9 +90,22 @@ const SoldV3 = ev({
   ],
 });
 
+// RegenPrimarySale v2 pays the partner with its own event, just before Sold (revision 4 carries it inside Sold).
+const PartnerPaid = ev({
+  type: "event",
+  name: "PartnerPaid",
+  inputs: [
+    { name: "tokenId", type: "uint256", indexed: true },
+    { name: "partner", type: "address", indexed: true },
+    { name: "amount", type: "uint256", indexed: false },
+    { name: "currency", type: "address", indexed: false },
+  ],
+});
+
 const TOKEN_EVENTS = [TransferSingle, TransferBatch, ImpactRetired, ContributionStatement] as const;
-const SALE_EVENTS = [SoldV2, SoldV3] as const;
+const SALE_EVENTS = [SoldV2, SoldV3, PartnerPaid] as const;
 export const RECORD_EVENTS = [...TOKEN_EVENTS, ...SALE_EVENTS] as const;
+const PARTNER_PAID_TOPIC = toEventSelector(PartnerPaid);
 export const RECORD_TOPICS: Hex[] = RECORD_EVENTS.map((e) => toEventSelector(e));
 
 export interface RawLog {
@@ -121,6 +134,8 @@ export interface DecodedEvent {
   payer: string | null;
   currency: string | null;
   totalPaid: string | null;
+  partnerWallet: string | null; // bought only: the partner paid in this purchase
+  partnerPaid: string | null; // bought only: its amount, "0" when the purchase had no partner share
   statementId: string | null;
   inNameOf: string | null;
   blockNumber: number;
@@ -132,6 +147,37 @@ export interface DecodedEvent {
 
 const lc = (a: string) => a.toLowerCase();
 
+interface Payment {
+  logIndex: number;
+  partner: string;
+  amount: string;
+}
+const saleKey = (sale: string, tx: string, tokenId: bigint) => `${sale}:${lc(tx)}:${tokenId}`;
+
+/** PartnerPaid logs of the known sale contracts, by sale, transaction and token, in the order they were emitted. */
+function partnerPayments(byAddress: Map<string, RecordedContract>, logs: readonly RawLog[]): Map<string, Payment[]> {
+  const out = new Map<string, Payment[]>();
+  for (const log of logs) {
+    const contract = byAddress.get(lc(log.address));
+    if (contract?.role !== "sale" || log.topics[0] !== PARTNER_PAID_TOPIC) continue;
+    try {
+      const d = decodeEventLog({ abi: [PartnerPaid], topics: log.topics as [Hex, ...Hex[]], data: log.data as Hex, strict: true });
+      const key = saleKey(contract.address, log.transactionHash, d.args.tokenId);
+      out.set(key, [...(out.get(key) ?? []), { logIndex: log.logIndex, partner: lc(d.args.partner), amount: d.args.amount.toString() }].sort((a, b) => a.logIndex - b.logIndex));
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** The last unused payment before `before`; it is then used, so two purchases in one transaction never share one. */
+function takePayment(payments: Map<string, Payment[]>, key: string, before: number): Payment | undefined {
+  const list = payments.get(key) ?? [];
+  const i = list.map((p) => p.logIndex < before).lastIndexOf(true);
+  return i < 0 ? undefined : list.splice(i, 1)[0];
+}
+
 /**
  * Turns raw logs into rows. A log from a contract the record does not know, an event the contract's role
  * does not emit, or a log that does not decode is skipped: it can never become a purchase.
@@ -139,6 +185,7 @@ const lc = (a: string) => a.toLowerCase();
 export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, logs: readonly RawLog[]): DecodedEvent[] {
   const byAddress = new Map<string, RecordedContract>(chain.contracts.map((c) => [c.address, c]));
   const out: DecodedEvent[] = [];
+  const partnerLogs = partnerPayments(byAddress, logs);
   for (const log of logs) {
     const contract = byAddress.get(lc(log.address));
     if (!contract || !log.topics.length) continue;
@@ -157,6 +204,8 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
       payer: null,
       currency: null,
       totalPaid: null,
+      partnerWallet: null,
+      partnerPaid: null,
       statementId: null,
       inNameOf: null,
     } satisfies Partial<DecodedEvent>;
@@ -181,10 +230,14 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
         }
       } else {
         const d = decodeEventLog({ abi: SALE_EVENTS, topics, data, strict: true });
+        if (d.eventName === "PartnerPaid") continue; // read by partnerPayments, joined to its Sold below
         if ("buyer" in d.args) {
-          out.push({ ...base, kind: "bought", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.buyer), payer: lc(d.args.buyer), currency: lc(d.args.currency), totalPaid: d.args.total.toString() });
+          // The v2 sale: take the partner payment of the same token that stands before this Sold in its transaction.
+          const paid = takePayment(partnerLogs, saleKey(contract.address, log.transactionHash, d.args.tokenId), log.logIndex);
+          out.push({ ...base, kind: "bought", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.buyer), payer: lc(d.args.buyer), currency: lc(d.args.currency), totalPaid: d.args.total.toString(), partnerWallet: paid?.partner ?? null, partnerPaid: paid?.amount ?? "0" });
         } else {
-          out.push({ ...base, kind: "bought", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.recipient), payer: lc(d.args.payer), currency: lc(d.args.currency), totalPaid: d.args.payout.total.toString() });
+          const { partner, partnerPaid } = d.args.payout;
+          out.push({ ...base, kind: "bought", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.recipient), payer: lc(d.args.payer), currency: lc(d.args.currency), totalPaid: d.args.payout.total.toString(), partnerWallet: partnerPaid > 0n ? lc(partner) : null, partnerPaid: partnerPaid.toString() });
         }
       }
     } catch {

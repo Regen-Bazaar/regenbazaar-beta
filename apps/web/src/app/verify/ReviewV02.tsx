@@ -284,7 +284,7 @@ function CostRows({ cost, country }: { cost: CostDeclaration; country?: string }
       </div>
       <p className="hint">
         <Icon name="alert" />
-        <span>The cost can raise the price by up to 50%. The minimum wage is a reference, not a limit.</span>
+        <span>The cost can raise the price by up to 50%. A declared rate may be above the minimum wage shown here.</span>
       </p>
     </>
   );

@@ -406,4 +406,18 @@ ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "empty_note" text;
 ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "work_noun" varchar(40);
 ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "ended_at" timestamp with time zone;
 CREATE UNIQUE INDEX IF NOT EXISTS "partners_slug_unique" ON "partners" ("slug");
+CREATE TABLE IF NOT EXISTS "partner_members" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "partner_id" uuid NOT NULL REFERENCES "partners"("id"),
+  "wallet" varchar(42) NOT NULL,
+  "role" varchar(10) NOT NULL,
+  "name" text NOT NULL,
+  "added_by" varchar(42),
+  "added_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "removed_at" timestamp with time zone
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "partner_members_active_idx" ON "partner_members" ("partner_id","wallet") WHERE removed_at is null;
+CREATE INDEX IF NOT EXISTS "partner_members_wallet_idx" ON "partner_members" ("wallet");
+ALTER TABLE "edition_events" ADD COLUMN IF NOT EXISTS "partner_wallet" varchar(42);
+ALTER TABLE "edition_events" ADD COLUMN IF NOT EXISTS "partner_paid" numeric(78, 0);
 `;

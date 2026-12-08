@@ -3,7 +3,7 @@
 // reads the chain and writes its own three tables. Safe to run twice, at the same time, or after a gap:
 // an event is stored once (unique key), holdings are sums over the stored events (order does not matter),
 // and the last block read moves forward only together with the events of that range.
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createPublicClient, http, defineChain } from "viem";
 import { editionEvents, recordCursors, holdings } from "@rb/db/schema";
 import type { DB } from "@rb/db";
@@ -172,10 +172,37 @@ export async function syncChain(db: DB, chain: RecordedChain, reader: ChainReade
       });
       result.inserted += inserted;
     }
+    await fillPartnerShares(db, chain, reader, opts);
   } catch (e) {
     result.error = e instanceof Error ? e.message.slice(0, 300) : String(e).slice(0, 300);
   }
   return result;
+}
+
+const FILL_BLOCKS = 25; // blocks read again per run
+
+/**
+ * Purchases recorded before the record kept the partner's share (partner_paid is null) are read again from their
+ * block and completed, a few per run, until none is left. Only these two columns are written.
+ */
+export async function fillPartnerShares(db: DB, chain: RecordedChain, reader: ChainReader, opts: SyncOptions = {}): Promise<number> {
+  const unread = and(eq(editionEvents.chainId, chain.chainId), eq(editionEvents.kind, "bought"), isNull(editionEvents.partnerPaid));
+  const blocks = await db.selectDistinct({ block: editionEvents.blockNumber }).from(editionEvents).where(unread).orderBy(editionEvents.blockNumber).limit(FILL_BLOCKS);
+  const sales = chain.contracts.filter((c) => c.role === "sale").map((c) => c.address);
+  let filled = 0;
+  for (const { block } of blocks) {
+    if (opts.deadline && Date.now() > opts.deadline) break;
+    for (const e of decodeLogs(chain, await reader.logs(sales, block, block))) {
+      if (e.kind !== "bought") continue;
+      const done = await db
+        .update(editionEvents)
+        .set({ partnerWallet: e.partnerWallet, partnerPaid: e.partnerPaid })
+        .where(and(unread, eq(editionEvents.txHash, e.txHash), eq(editionEvents.logIndex, e.logIndex)))
+        .returning({ id: editionEvents.id });
+      filled += done.length;
+    }
+  }
+  return filled;
 }
 
 /** One run over every network. A network that fails does not stop the others. */
