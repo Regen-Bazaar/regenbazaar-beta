@@ -280,7 +280,7 @@ export default function Partners() {
   const hasOwner = (p: Partner) => !!p.members?.some((m) => m.role === "owner");
   const needsOwner = (p: Partner) => isAdmin && me.mode === "personal" && p.status === "active" && !hasOwner(p);
   // The route behind these is the emergency stop (status "suspended"), not a pause of new impacts.
-  const stopNote = (p: Partner) => `For emergencies. Stops sales of its impacts until resumed${p.listings.some((l) => !l.partnerFixed) ? " or detached" : ""}.`;
+  const stopNote = (p: Partner) => `For emergencies. Stops sales of its impacts until resumed${p.listings.some((l) => !l.partnerFixed) ? " or detached" : ""}. A purchase already started can still finish within an hour.`;
 
   // One action stands on a card; the rest are under "More".
   const moreItems = (p: Partner) => {
@@ -402,7 +402,7 @@ export default function Partners() {
             const hasMore = moreItems(p).length > 0;
             return (
             <div key={p.id} className="card vf-pcard">
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
                 <div className="walletbox min-w-0">
                   <PartnerLogo partner={{ name: p.name, logoPath: p.logoPath ?? null }} />
                   <div className="min-w-0">
@@ -418,7 +418,7 @@ export default function Partners() {
                     )}
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
+                <div className="flex shrink-0 items-baseline gap-2 sm:block sm:text-right">
                   <div className="vf-share">{bpsToPercent(p.feeBps)}</div>
                   <div className="text-sm text-subtle">of each sale</div>
                 </div>

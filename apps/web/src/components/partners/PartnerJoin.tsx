@@ -441,8 +441,8 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
             <span className="mt-1 block text-label text-subtle">Shown to your team and to Regen Bazaar.</span>
           </label>
           {error && (
-            <p className="note note-bad" role="alert">
-              <Icon name="x" />
+            <p className={`note ${error.startsWith("Connect ") ? "" : "note-bad"}`} role="alert">
+              <Icon name={error.startsWith("Connect ") ? "wallet" : "x"} />
               {error === CLOSED ? (
                 <span>
                   <b>You closed the request in your wallet</b>

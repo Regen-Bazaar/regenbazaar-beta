@@ -10,23 +10,34 @@ import { useConnectWallet } from "../useConnectWallet";
 import { Icon, type IconName } from "../ui/Icon";
 import { ErrorNote } from "../ErrorNote";
 
+// Every reader of the session (a page and the header) hears when it starts or ends.
+const SESSION_EVENT = "rb-creator-session";
+const announce = (wallet: string | null) => window.dispatchEvent(new CustomEvent(SESSION_EVENT, { detail: wallet }));
+
 /** The wallet this browser proved with creator sign-in (null = none), and a way to end it. */
 export function useCreatorSession() {
   const [wallet, setWallet] = useState<string | null | undefined>(undefined);
   const refresh = useCallback(async () => {
     try {
       const r = await fetch("/api/creator/me", { cache: "no-store" });
-      setWallet(r.ok ? (((await r.json()) as { wallet: string | null }).wallet ?? null) : null);
+      // Only an answer is shared: a failed request must not sign other readers out.
+      if (r.ok) announce(((await r.json()) as { wallet: string | null }).wallet ?? null);
+      else setWallet(null);
     } catch {
       setWallet(null);
     }
+  }, []);
+  useEffect(() => {
+    const hear = (e: Event) => setWallet((e as CustomEvent<string | null>).detail);
+    window.addEventListener(SESSION_EVENT, hear);
+    return () => window.removeEventListener(SESSION_EVENT, hear);
   }, []);
   useEffect(() => {
     void refresh();
   }, [refresh]);
   const signOut = useCallback(async () => {
     await fetch("/api/creator/sign-out", { method: "POST" }).catch(() => null);
-    setWallet(null);
+    announce(null);
   }, []);
   return { wallet, refresh, signOut };
 }

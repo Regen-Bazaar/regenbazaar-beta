@@ -663,6 +663,14 @@ export default function ImpactPage() {
               <ol className="vf-timeline" aria-label="Timeline">
                 {w.timeline.map((e, i) => {
                   const text = e.kind === "log" ? describeLine(e.line) : { title: e.title, detail: e.detail };
+                  // A partner's answer reads as one sentence: who, of which partner, signed what.
+                  if (e.kind === "log" && e.line.action === "partner_confirm_impact" && w.partnerClaim) {
+                    return (
+                      <li key={i}>
+                        <span className="text-subtle">{when(e.at)}</span>, {e.by ?? "A team member"} of {w.partnerClaim.name} {text.detail}
+                      </li>
+                    );
+                  }
                   return (
                     <li key={i}>
                       <span className="text-subtle">{when(e.at)}</span>, {text.title.toLowerCase()} <span className="text-subtle">by {e.by ?? "unknown"}</span>

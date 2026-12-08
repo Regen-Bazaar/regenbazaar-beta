@@ -1,7 +1,7 @@
 // The check of a shared payout wallet (Safe): on every network where the partner sells, the address must have code
 // and the person's sign-in wallet must be one of its owners. A network that does not answer is never "accepted".
 import { and, eq, isNotNull } from "drizzle-orm";
-import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, http, parseAbi } from "viem";
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, http, parseAbi, getAddress, isAddress } from "viem";
 import { listings } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { enabledNetworks, networkByChainId, type Network } from "./networks";
@@ -73,7 +73,10 @@ export async function checkSafe(address: string, owner: string, networks: Networ
   return { ok: true, networks: networks.map((n) => n.chain.name), owners: count };
 }
 
-const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+const short = (w: string) => {
+  const a = isAddress(w, { strict: false }) ? getAddress(w) : w;
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+};
 
 /** The sentence a person reads when a Safe is refused. */
 export function safeRefusal(c: Extract<SafeCheck, { ok: false }>, owner: string): string {

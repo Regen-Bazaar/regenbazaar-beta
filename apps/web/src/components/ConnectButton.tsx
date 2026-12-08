@@ -3,6 +3,9 @@
 import { useAccount, useDisconnect, useSwitchChain } from "wagmi";
 import { useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { getAddress, isAddress } from "viem";
+import { useCreatorSession } from "./my-impact/CreatorSignIn";
 import { hasInjectedWallet, NO_WALLET_HINT, WALLET_TIP } from "../lib/wallet";
 import { useNetwork } from "./NetworkProvider";
 import { useConnectWallet } from "./useConnectWallet";
@@ -15,6 +18,47 @@ const MENU: { href: string; label: string; note?: string; icon: IconName }[] = [
   { href: "/guide", label: "Guide", icon: "book" },
 ];
 
+// The pages that act on the creator sign-in session, with or without a connected wallet.
+const SESSION_PAGES = /^\/(partner(\/|$)|partners\/apply|my-impacts)/;
+
+/** Signed in, no wallet connected: the account, not "Sign in", so the header agrees with the page. */
+function SessionAccount({ wallet, connect, signOut }: { wallet: string; connect: () => void; signOut: () => void }) {
+  const [menu, setMenu] = useState(false);
+  const address = isAddress(wallet, { strict: false }) ? getAddress(wallet) : wallet;
+  const short = `${address.slice(0, 6)}…${address.slice(-4)}`;
+  return (
+    <>
+      <button type="button" onClick={() => setMenu(true)} className="avatar" aria-haspopup="dialog" aria-label={`Signed in as ${short}: open menu`} title={short}>
+        <Icon name="user" />
+      </button>
+      <Sheet open={menu} onClose={() => setMenu(false)} title="Account" menu>
+        <p className="fact">
+          <Icon name="check" />
+          Signed in as {short}
+        </p>
+        <div>
+          {MENU.map((l) => (
+            <Link key={l.href} href={l.href} onClick={() => setMenu(false)} className="opt opt-flat">
+              <Icon name={l.icon} />
+              <span>
+                <b>{l.label}</b>
+                {l.note && <span className="label">{l.note}</span>}
+              </span>
+              <Icon name="chev" />
+            </Link>
+          ))}
+        </div>
+        <button type="button" onClick={() => (setMenu(false), connect())} className="btn btn-secondary btn-sm btn-block">
+          Connect a wallet
+        </button>
+        <button type="button" onClick={() => (setMenu(false), signOut())} className="btn btn-secondary btn-sm btn-block">
+          Sign out
+        </button>
+      </Sheet>
+    </>
+  );
+}
+
 export function ConnectButton() {
   const net = useNetwork();
   const { address, isConnected, chainId } = useAccount();
@@ -23,6 +67,8 @@ export function ConnectButton() {
   const { disconnect } = useDisconnect();
   const [menu, setMenu] = useState(false);
   const [copied, setCopied] = useState(false);
+  const session = useCreatorSession();
+  const onSessionPage = SESSION_PAGES.test(usePathname() ?? "");
 
   if (isConnected && address) {
     const wrong = chainId !== net.chain.id;
@@ -90,21 +136,21 @@ export function ConnectButton() {
       </>
     );
   }
+  // Extension only and no QR option: connect straight away. With email sign-in on, Privy's own window offers the rest.
+  const connect = () => (signInWindow || (hasInjectedWallet() && !hasQr) ? connectBrowser() : setMenu(true));
+  const account = onSessionPage ? session.wallet : null;
   // Long network names leave no room for the word on a 375px phone; below 360px there is never room.
   const tight = net.chain.name.length > 18 ? "max-sm:sr-only" : "max-[359px]:sr-only";
   return (
     <>
-      <button
-        // Extension only and no QR option: connect straight away, as before.
-        // With email sign-in on, Privy's own window offers email, Google and wallets.
-        onClick={() => (signInWindow || (hasInjectedWallet() && !hasQr) ? connectBrowser() : setMenu(true))}
-        disabled={isPending}
-        className="btn btn-primary btn-sm"
-        aria-haspopup="dialog"
-      >
-        <Icon name={isPending ? "refresh" : "wallet"} />
-        <span className={tight}>{isPending ? "Connecting…" : signInWindow ? "Sign in" : "Connect"}</span>
-      </button>
+      {account ? (
+        <SessionAccount wallet={account} connect={connect} signOut={() => void session.signOut()} />
+      ) : (
+        <button onClick={connect} disabled={isPending} className="btn btn-primary btn-sm" aria-haspopup="dialog">
+          <Icon name={isPending ? "refresh" : "wallet"} />
+          <span className={tight}>{isPending ? "Connecting…" : signInWindow ? "Sign in" : "Connect"}</span>
+        </button>
+      )}
       <Sheet open={menu} onClose={() => setMenu(false)} title="Connect a wallet" menu>
         {hasInjectedWallet() ? (
           <button type="button" onClick={() => (setMenu(false), connectBrowser())} className="opt">

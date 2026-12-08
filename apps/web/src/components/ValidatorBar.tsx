@@ -143,7 +143,6 @@ export function ValidatorBar({ me, current }: { me: Me; current?: "queue" | "par
               else setError("Could not sign out. Try again.");
             }}
           >
-            <Icon name="out" />
             Sign out
           </button>
           {error && <span className="errtxt">{error}</span>}
