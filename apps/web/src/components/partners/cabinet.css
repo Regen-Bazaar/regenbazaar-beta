@@ -23,6 +23,8 @@
 .pc .mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pc .ev-act { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .pc .ev b { text-wrap: pretty; }
+/* A proof address stays on one line: the rule above would otherwise undo "truncate". */
+.pc .ev b.truncate { text-wrap: nowrap; }
 .pc .ev .emblem { width: 44px; }
 .pc .ev .avatar { border-color: var(--rb-line); background: var(--rb-raised); font-weight: 600; }
 .pc-total { font-size: 2rem; }
