@@ -420,4 +420,19 @@ CREATE UNIQUE INDEX IF NOT EXISTS "partner_members_active_idx" ON "partner_membe
 CREATE INDEX IF NOT EXISTS "partner_members_wallet_idx" ON "partner_members" ("wallet");
 ALTER TABLE "edition_events" ADD COLUMN IF NOT EXISTS "partner_wallet" varchar(42);
 ALTER TABLE "edition_events" ADD COLUMN IF NOT EXISTS "partner_paid" numeric(78, 0);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "terms_version" integer;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "accepted" jsonb;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "activated_by" varchar(42);
+CREATE TABLE IF NOT EXISTS "partner_invites" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "partner_id" uuid NOT NULL REFERENCES "partners"("id"),
+  "token_hash" varchar(64) NOT NULL CONSTRAINT "partner_invites_token_hash_unique" UNIQUE,
+  "created_by" varchar(42) NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "expires_at" timestamp with time zone NOT NULL,
+  "used_at" timestamp with time zone,
+  "used_by" varchar(42),
+  "revoked_at" timestamp with time zone
+);
+CREATE INDEX IF NOT EXISTS "partner_invites_partner_idx" ON "partner_invites" ("partner_id");
 `;

@@ -237,7 +237,43 @@ export const partners = pgTable("partners", {
   emptyNote: text("empty_note"), // said while nothing of this partner is on sale
   workNoun: varchar("work_noun", { length: 40 }), // what one piece of its work is called, e.g. "cleanup"
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  // Set by the join page: what the partner's own wallet signed. Null for records made before invitations.
+  termsVersion: integer("terms_version"),
+  accepted: jsonb("accepted").$type<PartnerAcceptance>(),
+  activatedBy: varchar("activated_by", { length: 42 }),
 });
+
+export interface PartnerAcceptance {
+  wallet: string; // the person's sign-in wallet, lowercase
+  name: string;
+  at: string;
+  payoutWallet: string;
+  walletKind: "same" | "other" | "safe";
+  termsVersion: number;
+  termsHash: string;
+  message: string; // Sign-In with Ethereum message whose statement carries the partner, share, wallet and terms
+  signature: string;
+  walletProof: { message: string; signature: string } | null; // signed by another ordinary payout wallet
+}
+
+// One-time invitation links. Only the fingerprint of the link is stored.
+export const partnerInvites = pgTable(
+  "partner_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id),
+    tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+    createdBy: varchar("created_by", { length: 42 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+    usedBy: varchar("used_by", { length: 42 }),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }), // a newer link replaced this one
+  },
+  (t) => [index("partner_invites_partner_idx").on(t.partnerId)],
+);
 
 // The wallets that may open a partner's cabinet. A removed member keeps its row (removedAt); only a row without
 // removedAt gives access, and it is read on every cabinet request.

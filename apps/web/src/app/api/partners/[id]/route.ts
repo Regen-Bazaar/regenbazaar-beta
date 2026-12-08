@@ -24,8 +24,10 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
   }
   if (typeof body.active !== "boolean") return NextResponse.json({ error: "active (true/false) is required" }, { status: 422 });
   const db = await getDb();
-  const [before] = await db.select({ active: partners.active }).from(partners).where(eq(partners.id, id)).limit(1);
+  const [before] = await db.select({ active: partners.active, status: partners.status }).from(partners).where(eq(partners.id, id)).limit(1);
   if (!before) return NextResponse.json({ error: "partner not found" }, { status: 404 });
+  // Only activation (with the partner's signature on record) turns an invitation into a partner.
+  if (before.status === "invited" || before.status === "accepted") return NextResponse.json({ error: "this partner has not been activated yet" }, { status: 409 });
   // A pause stops the sales of every impact the partner is attached to: the admin's wallet signs it, like the creation.
   const action = body.active ? "partner_resume" : "partner_pause";
   const signed = await checkTeamAction(a.actor, body.signed, { action, partnerId: id.toLowerCase() });

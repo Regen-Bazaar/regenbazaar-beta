@@ -7,6 +7,7 @@ import { logAction } from "../../../lib/action-log";
 import { checkTeamAction } from "../../../lib/action-signature";
 import { partnerShareError } from "../../../lib/partner-share";
 import { soldEditions, soldOf } from "../../../lib/editions-sold";
+import { latestInvites } from "../../../lib/partner-invites";
 
 export const runtime = "nodejs";
 
@@ -35,14 +36,17 @@ export async function GET(req: Request) {
   // Editions already bought, from our purchase record (the detach dialog says whether a partner can be attached again).
   const soldByChain = new Map<number, Map<string, number> | null>();
   for (const chainId of new Set(attached.map((l) => l.chainId))) soldByChain.set(chainId, await soldEditions(db, chainId));
-  // The teams of the cabinets are for admins only.
+  // The teams, signatures and invitation links of partners are for admins only.
   const team =
     a.actor.role === "admin"
       ? await db.select({ partnerId: partnerMembers.partnerId, wallet: partnerMembers.wallet, name: partnerMembers.name, role: partnerMembers.role }).from(partnerMembers).where(isNull(partnerMembers.removedAt)).orderBy(asc(partnerMembers.addedAt))
       : null;
+  const links = a.actor.role === "admin" ? await latestInvites(db) : null;
   return NextResponse.json(
-    rows.map((p) => ({
+    rows.map(({ accepted, ...p }) => ({
       ...p,
+      invite: links?.get(p.id) ?? null,
+      signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
       listings: attached
         .filter((l) => l.partnerId === p.id)
@@ -88,5 +92,5 @@ export async function POST(req: Request) {
     after: { name, payoutAddress, feeBps },
     signed: signed.signed,
   });
-  return NextResponse.json({ ...created, listings: [], members: [] }, { status: 201 });
+  return NextResponse.json({ ...created, listings: [], members: [], invite: null, signedBy: null }, { status: 201 });
 }
