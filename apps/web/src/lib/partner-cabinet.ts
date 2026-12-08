@@ -157,7 +157,8 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       });
     }
 
-    const sold = complete ? Math.min(l.maxEditions, mine.reduce((n, e) => n + Number(e.amount), 0)) : null;
+    // The edition count does not depend on the partner share, so it shows even while shares are being read again.
+    const sold = events ? Math.min(l.maxEditions, mine.reduce((n, e) => n + Number(e.amount), 0)) : null;
     const net = networkByChainId(l.chainId);
     let status: ImpactStatus = "sale";
     let why: string | null = null;

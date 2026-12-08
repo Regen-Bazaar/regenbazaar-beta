@@ -183,16 +183,25 @@ const FILL_BLOCKS = 25; // blocks read again per run
 
 /**
  * Purchases recorded before the record kept the partner's share (partner_paid is null) are read again from their
- * block and completed, a few per run, until none is left. Only these two columns are written.
+ * block and completed, a few per run, until none is left. Only these two columns are written. A block that cannot
+ * be read does not stop the others, and the order is random so such blocks never hold back the rest.
  */
 export async function fillPartnerShares(db: DB, chain: RecordedChain, reader: ChainReader, opts: SyncOptions = {}): Promise<number> {
   const unread = and(eq(editionEvents.chainId, chain.chainId), eq(editionEvents.kind, "bought"), isNull(editionEvents.partnerPaid));
-  const blocks = await db.selectDistinct({ block: editionEvents.blockNumber }).from(editionEvents).where(unread).orderBy(editionEvents.blockNumber).limit(FILL_BLOCKS);
+  const blocks = await db.select({ block: editionEvents.blockNumber }).from(editionEvents).where(unread).groupBy(editionEvents.blockNumber).orderBy(sql`random()`).limit(FILL_BLOCKS);
   const sales = chain.contracts.filter((c) => c.role === "sale").map((c) => c.address);
   let filled = 0;
+  let failure: unknown;
   for (const { block } of blocks) {
     if (opts.deadline && Date.now() > opts.deadline) break;
-    for (const e of decodeLogs(chain, await reader.logs(sales, block, block))) {
+    let logs: RawLog[];
+    try {
+      logs = await reader.logs(sales, block, block);
+    } catch (e) {
+      failure = e;
+      continue;
+    }
+    for (const e of decodeLogs(chain, logs)) {
       if (e.kind !== "bought") continue;
       const done = await db
         .update(editionEvents)
@@ -202,6 +211,7 @@ export async function fillPartnerShares(db: DB, chain: RecordedChain, reader: Ch
       filled += done.length;
     }
   }
+  if (failure) throw failure; // reported by the run, after every other block was tried
   return filled;
 }
 

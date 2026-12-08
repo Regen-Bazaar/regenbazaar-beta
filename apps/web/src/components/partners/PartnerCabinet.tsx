@@ -4,7 +4,7 @@
 // GET /api/partner/<id>, which answers only active members.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Cabinet, CabinetImpact, ImpactStatus } from "../../lib/partner-cabinet";
 import type { Membership, MemberRole } from "../../lib/partner-members";
 import { CreatorSignIn, useCreatorSession } from "../my-impact/CreatorSignIn";
@@ -53,6 +53,8 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
 
+  const asked = useRef(""); // the partner of the latest request: a late answer for another one is dropped
+  const strip = useRef<HTMLElement>(null);
   const current: Tab = TABS.some(([t]) => t === tab) ? (tab as Tab) : "overview";
   const partnerId = mine?.find((m) => m.partnerId === chosen)?.partnerId ?? mine?.[0]?.partnerId;
   const { refresh } = session;
@@ -71,6 +73,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
 
   const loadOne = useCallback(
     async (id: string) => {
+      asked.current = id;
       setFailed(false);
       try {
         const r = await fetch(`/api/partner/${id}`, { cache: "no-store" });
@@ -78,9 +81,10 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
         // 404: this wallet is no longer in the team. The list says which partners are left.
         if (r.status === 404) return void (await loadList());
         if (!r.ok) throw new Error();
-        setData((await r.json()) as Data);
+        const answer = (await r.json()) as Data;
+        if (asked.current === id) setData(answer);
       } catch {
-        setFailed(true);
+        if (asked.current === id) setFailed(true);
       }
     },
     [refresh, loadList],
@@ -97,6 +101,16 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
     if (partnerId) void loadOne(partnerId);
   }, [partnerId, current, loadOne]);
 
+  // Bring the current tab into view inside the strip only: the page itself must not move.
+  const shown = data?.partner.id;
+  useEffect(() => {
+    const nav = strip.current;
+    const tabEl = nav?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!nav || !tabEl) return;
+    const left = tabEl.getBoundingClientRect().left - nav.getBoundingClientRect().left;
+    if (left < 0 || left + tabEl.offsetWidth > nav.clientWidth) nav.scrollLeft += left - 16;
+  }, [current, shown, partnerId]);
+
   if (session.wallet === undefined) return <Loading />;
   if (!session.wallet) {
     return (
@@ -112,7 +126,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
       </>
     );
   }
-  if (failed && !data) return <Unread what="Your partner page" retry={() => void (partnerId ? loadOne(partnerId) : loadList())} />;
+  if (failed && (!data || data.partner.id !== partnerId)) return <Unread what="Your partner page" retry={() => void (partnerId ? loadOne(partnerId) : loadList())} />;
   if (!mine) return <Loading />;
   if (mine.length === 0) return <NotMember wallet={session.wallet} signOut={() => void session.signOut()} />;
   if (!data || data.partner.id !== partnerId) return <Loading />;
@@ -148,9 +162,9 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
           <Icon name="down" />
         </button>
       )}
-      <nav className="chips-scroll pc-tabs" aria-label="Partner cabinet">
+      <nav ref={strip} className="chips-scroll pc-tabs" aria-label="Partner cabinet">
         {TABS.map(([t, label, icon]) => (
-          <Link key={t} className="chip" href={href(t)} aria-current={t === current ? "page" : undefined} scroll={false} ref={t === current ? (el) => el?.scrollIntoView({ block: "nearest", inline: "nearest" }) : undefined}>
+          <Link key={t} className="chip" href={href(t)} aria-current={t === current ? "page" : undefined} scroll={false}>
             <Icon name={icon} />
             {label}
           </Link>

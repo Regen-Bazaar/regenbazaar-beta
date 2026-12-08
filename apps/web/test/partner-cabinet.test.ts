@@ -197,10 +197,29 @@ test("rows recorded before the record kept the share show no numbers until the j
   const before = (await open(a.id, cookie)).body;
   assert.equal(before.sales, null);
   assert.equal(before.impacts[0].received, null);
+  assert.equal(before.impacts[0].sold, 3, "the edition count does not wait for the shares");
   const reader = { chainId: async () => 421614, blockNumber: async () => 1_000, blockTime: async () => new Date(), logs: async () => logs };
   assert.equal(await fillPartnerShares(db, chain, reader), 1);
   assert.equal(await fillPartnerShares(db, chain, reader), 0, "nothing left to read");
   assert.deepEqual((await open(a.id, cookie)).body.sales.totals, [{ symbol: "USDC", amount: "0.0750" }]);
+});
+
+test("a block that cannot be read does not stop the other blocks from being completed", async () => {
+  const logs = [...buyV2(11n, 1n, 1_000_000n, 100, WALLET_A, 25_000n), ...buyV2(11n, 1n, 1_000_000n, 200, WALLET_A, 25_000n), ...buyV2(11n, 1n, 1_000_000n, 300, WALLET_A, 25_000n)];
+  await record(logs);
+  await db.update(schema.editionEvents).set({ partnerWallet: null, partnerPaid: null });
+  const reader = {
+    chainId: async () => 421614,
+    blockNumber: async () => 1_000,
+    blockTime: async () => new Date(),
+    logs: async (_: string[], from: number) => {
+      if (from === 100) throw new Error("this block is not served");
+      return logs.filter((l) => l.blockNumber === from);
+    },
+  };
+  await assert.rejects(fillPartnerShares(db, chain, reader), /not served/);
+  const rows = await db.select().from(schema.editionEvents);
+  assert.deepEqual(rows.filter((r) => r.partnerPaid !== null).map((r) => r.blockNumber).sort((a, b) => a - b), [200, 300]);
 });
 
 test("a person is added only with an admin's signature naming the partner, the wallet and the role, and the line is logged", async () => {

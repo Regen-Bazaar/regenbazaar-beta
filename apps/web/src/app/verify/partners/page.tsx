@@ -109,9 +109,9 @@ function TeamSheet({ members, busy, error, add, remove }: { members: TeamMember[
             <span className="mt-1 block text-label text-subtle">The wallet they sign in with.</span>
           </label>
           {!first && (
-            <div className="chips" role="radiogroup" aria-label="Role">
+            <div className="chips" role="group" aria-label="Role">
               {(["member", "owner"] as const).map((r) => (
-                <button key={r} type="button" role="radio" aria-checked={role === r} aria-pressed={role === r} className="chip" onClick={() => setRole(r)}>
+                <button key={r} type="button" aria-pressed={role === r} className="chip" onClick={() => setRole(r)}>
                   {r === "owner" ? "Owner" : "Member"}
                 </button>
               ))}
