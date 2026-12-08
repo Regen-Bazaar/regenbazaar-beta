@@ -8,13 +8,16 @@ import { eq, sql } from "drizzle-orm";
 
 process.env.PGLITE_DIR = "memory://";
 process.env.VALIDATOR_AUTH = "personal";
+// The approval route looks at the partner only when it would write on-chain; the refusal comes before any write.
+process.env.OPERATOR_PRIVATE_KEY = `0x${"11".repeat(32)}`;
 
 const ORIGIN = "https://app.regenbazaar.com";
 const HOST = "app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
-const { signTeamAction } = await import("./sign-approval");
+const { signApproval, signTeamAction } = await import("./sign-approval");
+const verificationsRoute = await import("../src/app/api/verifications/route");
 const { issueNonce } = await import("../src/lib/validator-auth");
 const { createCreatorSession } = await import("../src/lib/creator-auth");
 const { acceptStatement, walletStatement, termsText, termsHash } = await import("../src/lib/partner-terms");
@@ -246,23 +249,33 @@ test("an invited or accepted partner cannot be attached, paused into life, or sh
     const signed = await signTeamAction(adm.account, { action: "partner_resume", partnerId: inv.id });
     return (await pauseRoute.PATCH(req(`/api/partners/${inv.id}`, { method: "PATCH", cookie: adm.cookie, body: { active: true, signed } }), params(inv.id))).status;
   };
-  const attachable = async () => {
-    const p = await record(inv.id);
-    return p.active && p.status === "active"; // the rule of POST /api/verifications
+  const val = await staff("validator");
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: lc(fresh().address), name: "Org", slug: "org-attach" }).returning();
+  const [impact] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "T", description: "d", status: "pending_verification", proofLevel: "P2", chainId: 421614 }).returning();
+  const attach = async () => {
+    const approval = await signApproval(val.account, impact, { partnerId: inv.id });
+    const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: val.cookie, body: { submissionId: impact.id, decision: "approve", partnerId: inv.id, approval } }));
+    return { status: res.status, error: ((await res.json()) as { error?: string }).error };
   };
-  assert.equal(await attachable(), false);
+  const NOT_ACTIVE = { status: 422, error: "partner not found or not active" };
+  assert.deepEqual(await attach(), NOT_ACTIVE);
   assert.equal((await publicPartners(db)).length, 0);
   assert.equal(await resume(), 409);
   const who = await person();
   await accept(who, await acceptBody(who, inv));
-  assert.equal(await attachable(), false);
+  assert.deepEqual(await attach(), NOT_ACTIVE);
+  // The status alone refuses it, whatever the old switch says.
+  await db.update(schema.partners).set({ active: true }).where(eq(schema.partners.id, inv.id));
+  assert.deepEqual(await attach(), NOT_ACTIVE);
+  await db.update(schema.partners).set({ active: false }).where(eq(schema.partners.id, inv.id));
   assert.equal((await publicPartners(db)).length, 0);
   assert.equal(await resume(), 409);
   const waiting = await cabinetRoute.GET(req(`/api/partner/${inv.id}`, { cookie: who.cookie }), params(inv.id));
   assert.equal(((await waiting.json()) as { partner: { state: string } }).partner.state, "waiting");
 
   assert.equal((await activate(adm, inv.id)).status, 200);
-  assert.equal(await attachable(), true);
+  const activated = await record(inv.id);
+  assert.deepEqual([activated.status, activated.active], ["active", true]);
   assert.deepEqual((await publicPartners(db)).map((p) => p.slug), [NEW.slug]);
 });
 
