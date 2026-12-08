@@ -67,6 +67,9 @@ const FIELD_TEXT: Record<string, string> = {
 export function describeChange(l: Pick<LogLineLike, "before" | "after">): string {
   const b = obj(l.before);
   const a = obj(l.after);
+  // A partner's answer is read as a sentence; the partner's id is not shown.
+  if (a.answer === "ours") return "signed that it is theirs";
+  if (a.answer === "not_ours") return `signed that it is not theirs${a.reason ? `: “${a.reason}”` : ""}`;
   const keys = [...new Set([...Object.keys(b), ...Object.keys(a)])].filter((k) => k !== "easUid" && k !== "existing" && k !== "noteId" && k !== "requestId");
   const parts: string[] = [];
   for (const k of keys) {

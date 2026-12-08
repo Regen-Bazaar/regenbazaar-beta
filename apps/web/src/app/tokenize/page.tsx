@@ -399,7 +399,7 @@ export default function Tokenize() {
             type="button"
             className="textlink"
             onClick={() => {
-              setF(exampleForm(address));
+              setF((cur) => ({ ...exampleForm(address), partnerId: cur.partnerId }));
               setReader("ai");
               setTried([]);
             }}
@@ -501,7 +501,7 @@ export default function Tokenize() {
                   disabled={sending || connecting || (address ? problems.length > 0 : problems.some((p) => p.field !== "payoutWallet"))}
                 >
                   <Icon name={address ? "sign" : "wallet"} />
-                  {!address ? (connecting ? "Connecting…" : "Connect wallet to sign") : sending ? "Confirm in your wallet…" : edit || sendError ? "Sign and send again" : "Sign and send for verification"}
+                  {!address ? (connecting ? "Connecting…" : "Connect wallet to sign") : sending ? "Confirm in your wallet…" : edit || sendError ? "Sign and send again" : "Sign and send"}
                 </button>
               )}
             </div>

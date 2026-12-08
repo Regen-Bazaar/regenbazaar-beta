@@ -28,6 +28,13 @@ export interface CabinetClaim {
 
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
+/** "2 to 28 Nov 2026" within one month, both dates in full otherwise. */
+function periodText(from: string, to: string): string | null {
+  if (!from || !to || from === to) return from || to || null;
+  const [first, ...month] = from.split(" ");
+  return to.endsWith(` ${month.join(" ")}`) ? `${first} to ${to}` : `${from} to ${to}`;
+}
+
 function reportsOf(actions: unknown): string {
   if (!Array.isArray(actions)) return "";
   return (actions as { actionType?: unknown; quantity?: unknown }[])
@@ -49,21 +56,21 @@ export async function claimsOf(db: DB, partnerId: string, listedIds: string[]): 
   const open = rows.filter((r) => !listedIds.includes(r.s.id));
   if (!open.length) return [];
   const answers = await answersFor(db, open.map((r) => r.s));
-  const asked = await db
+  const decided = await db
     .select()
     .from(verifications)
-    .where(and(inArray(verifications.submissionId, open.map((r) => r.s.id)), eq(verifications.decision, "request_info")))
+    .where(and(inArray(verifications.submissionId, open.map((r) => r.s.id)), inArray(verifications.decision, ["request_info", "reject"])))
     .orderBy(desc(verifications.createdAt));
   const mayAnswer = p.active && (p.status === "active" || p.status === "closed") && confirmationKind(p) === "member";
 
   const out: CabinetClaim[] = [];
   for (const { s, creator, wallet } of open) {
     const a = answers.get(s.id);
-    const request = asked.find((v) => v.submissionId === s.id);
+    const request = decided.find((v) => v.submissionId === s.id && v.decision === "request_info");
     let state: ClaimState = "review";
     let why: string | null = null;
     if (a?.answer === "not_ours") [state, why] = ["no", "It went on without a partner"];
-    else if (s.status === "rejected") state = "rejected";
+    else if (s.status === "rejected") [state, why] = ["rejected", decided.find((v) => v.submissionId === s.id && v.decision === "reject")?.note ?? null];
     else if (s.status === "verified" || s.status === "tokenized") [state, why] = ["without", "It went on without a partner"];
     else if (s.status !== "pending_verification") continue; // not sent yet
     else if (!a && mayAnswer) state = "ask";
@@ -82,7 +89,7 @@ export async function claimsOf(db: DB, partnerId: string, listedIds: string[]): 
       domain: s.domain,
       sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg),
       sentAt: s.createdAt.toISOString(),
-      period: from && to ? `${from} to ${to}` : from || to || null,
+      period: periodText(from, to),
       reports: reportsOf(s.extractedActions),
       proofLinks: Array.isArray(s.proofLinks) ? (s.proofLinks as unknown[]).filter((u): u is string => typeof u === "string" && /^https:\/\//.test(u)).slice(0, 5) : [],
       state,

@@ -202,3 +202,20 @@
 .pline .label { display: block; font-size: 0.875rem; color: var(--rb-muted); overflow-wrap: anywhere; }
 .pline-ok { background: var(--rb-ok-tint); }
 .pline-no { background: var(--rb-accent-tint); }
+
+/* Join and admin invitation: the chosen option stays green under the pointer; a field with an error is never green. */
+.popt .opt-on,
+.sheet-body .opt-on { border-color: var(--rb-primary); }
+.popt .field[aria-invalid="true"]:focus,
+.sheet-body .field[aria-invalid="true"]:focus { border-color: var(--rb-danger); box-shadow: inset 0 0 0 1px var(--rb-danger); }
+/* The check did not answer: the address is neither accepted nor refused. */
+.popt .field.field-unchecked:focus { border-color: var(--rb-fg); box-shadow: inset 0 0 0 1px var(--rb-fg); }
+
+/* Admin partner list: the intro with its button, one split for every standard share. */
+.vp-lead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 32px; margin-top: 16px; }
+.vp-lead .vf-lead { flex: 1 1 320px; margin: 0; }
+.vp-lead .btn { margin-left: auto; }
+.vp-split { max-width: 560px; margin-top: 16px; }
+@media (max-width: 699.98px) {
+  .vp-lead .btn { width: 100%; }
+}

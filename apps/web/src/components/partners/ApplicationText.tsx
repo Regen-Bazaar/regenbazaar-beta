@@ -4,6 +4,9 @@ import { areaName } from "../my-impact/data";
 
 const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
+// "About 40 dives" follows the countries, so its first word loses the capital; names keep theirs.
+const midSentence = (v: string) => v.replace(/^(About|Around|Roughly|Approximately|Up to|Nearly|Almost|Some|Over|Under|Between)\b/, (w) => w.toLowerCase());
+
 const Site = ({ url }: { url: string }) =>
   /^https?:\/\//.test(url) ? (
     <a className="textlink max-w-full break-all" href={url} target="_blank" rel="noopener noreferrer nofollow">
@@ -20,7 +23,7 @@ export function ApplicationText({ fields: f, contactLabel }: { fields: Applicati
     ["Who does the work", f.whoDoes],
     ["The record", <Site key="r" url={f.recordUrl} />],
     ["Who checks it", f.recordCheck],
-    ["Where and how much", `${f.countries}, ${f.volume} in a month`],
+    ["Where and how much", `${f.countries}, ${midSentence(f.volume)} in a month`],
     [contactLabel, f.contact],
   ];
   return (

@@ -4,13 +4,13 @@
 // statement from the record, so nothing typed here can change the partner, the share or the terms.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useAccount } from "wagmi";
-import { isAddress } from "viem";
+import { getAddress, isAddress } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
 import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, bpsToPercent } from "../../lib/partner-share";
-import { OUR_RIGHTS, PROMISES, TERMS_VERSION, acceptStatement, termsHash, termsText, walletStatement } from "../../lib/partner-terms";
+import { OUR_RIGHTS, PROMISES, TERMS_VERSION, acceptStatement, termsHash, walletStatement } from "../../lib/partner-terms";
 import { CreatorSignIn, useCreatorSession } from "../my-impact/CreatorSignIn";
 import { FeedbackButton } from "../feedback/FeedbackButton";
 import { SPLIT_COLORS, SplitBar } from "../impact/parts";
@@ -18,7 +18,8 @@ import { useConnectWallet } from "../useConnectWallet";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
-import { useSignAt } from "./useSignAt";
+import { TermsText } from "./TermsText";
+import { CLOSED, useSignAt } from "./useSignAt";
 import "./partners.css";
 import "./cabinet.css";
 
@@ -31,7 +32,9 @@ type Info =
   | { state: "open"; wallet: string | null; partner: Partner; recordWallet: { address: string; safe: boolean; refusal: string | null } | null };
 type SafeState = { checking: boolean; ok?: { networks: string[]; owners: number }; error?: string; again?: boolean };
 
-const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+const cut = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+/** A wallet is shown in its checksummed form everywhere. */
+const short = (w: string) => cut(isAddress(w, { strict: false }) ? getAddress(w) : w);
 const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
 const OPTIONS: [Kind, IconName, string, (me: string) => string][] = [
@@ -94,7 +97,7 @@ export function PartnerJoin({ token }: { token: string }) {
     return (
       <Message icon="clock" title={`This link ended on ${day(info.expiresAt)}`}>
         <p>A link works for 14 days. Ask for a new one; nothing you agreed is lost.</p>
-        <FeedbackButton label="Write to Regen Bazaar" className="btn btn-secondary" about="invitation link ended" />
+        <FeedbackButton label="Write to Regen Bazaar" className="btn btn-primary" about="invitation link ended" />
       </Message>
     );
   }
@@ -102,7 +105,7 @@ export function PartnerJoin({ token }: { token: string }) {
     return (
       <Message icon="link" title="This link does not work">
         <p>It may have been replaced by a newer one. Use the latest link you were sent.</p>
-        <FeedbackButton label="Write to Regen Bazaar" className="btn btn-secondary" about="invitation link does not work" />
+        <FeedbackButton label="Write to Regen Bazaar" className="btn btn-primary" about="invitation link does not work" />
       </Message>
     );
   }
@@ -113,16 +116,20 @@ export function PartnerJoin({ token }: { token: string }) {
       <>
         <h1>Partner invitation</h1>
         <div className="narrow pc-col">
-          <div className="card pc-pad">
-            <div className="walletbox">
-              <PartnerLogo partner={p} />
-              <div>
-                <b>{p.name}</b>
-                <span className="label">{p.existing ? "asks you to confirm its terms" : "is invited to become a partner"}</span>
+          <CreatorSignIn
+            partner="button"
+            head={
+              <div className="walletbox">
+                <PartnerLogo partner={p} />
+                <div>
+                  <b>{p.name}</b>
+                  <span className="label">{p.existing ? "asks you to confirm its terms" : "is invited to become a partner"}</span>
+                </div>
               </div>
-            </div>
-          </div>
-          <CreatorSignIn title="Sign in with a wallet or email" text="The wallet you use becomes the owner of the partner page." onSignedIn={() => void session.refresh()} />
+            }
+            text="The wallet you use becomes the owner of the partner page."
+            onSignedIn={() => void session.refresh()}
+          />
         </div>
       </>
     );
@@ -179,6 +186,8 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
   const [error, setError] = useState("");
   const [proofError, setProofError] = useState("");
   const [full, setFull] = useState(false);
+  const [noName, setNoName] = useState(false);
+  const nameRef = useRef<HTMLInputElement>(null);
 
   const typed = address.trim().toLowerCase();
   const typedOk = isAddress(typed, { strict: false });
@@ -204,7 +213,6 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
   }, [recordKind, kind, typed, typedOk, checkSafe]);
 
   const ready =
-    name.trim().length >= 2 &&
     !!payout &&
     !recordWallet?.refusal &&
     (chosen === "same" || (chosen === "other" && proof?.for === payout) || (chosen === "safe" && (recordKind ? true : !!safe.ok && payout !== me)));
@@ -224,6 +232,11 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
   };
 
   const accept = async () => {
+    // The button stays active without a name, so the press says what is missing.
+    if (name.trim().length < 2) {
+      setNoName(true);
+      return void nameRef.current?.focus();
+    }
     if (!isConnected) return void connectAny();
     setBusy("terms");
     setError("");
@@ -256,14 +269,14 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
       {busy === "terms" ? "Confirm in your wallet…" : "Sign the terms"}
     </button>
   );
-  const proofBlock = proof?.for === payout && payout ? (
+  const proofBlock = (cls: string) => proof?.for === payout && payout ? (
     <span className="fact">
       <Icon name="check" />
       This wallet signed that it is yours
     </span>
   ) : (
     <>
-      <button type="button" className="btn btn-secondary btn-sm self-start" disabled={!payout || payout === me || !!busy} onClick={() => void signProof()}>
+      <button type="button" className={cls} disabled={!payout || payout === me || !!busy} onClick={() => void signProof()}>
         <Icon name={busy === "proof" ? "spin" : "sign"} />
         {busy === "proof" ? "Confirm in your wallet…" : "Sign with that wallet"}
       </button>
@@ -279,10 +292,11 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
       )}
     </>
   );
-  const field = (label: string, bad: boolean) => (
+  const otherProof = () => proofBlock("btn btn-secondary btn-sm self-start");
+  const field = (label: string, bad: boolean, unchecked = false) => (
     <label>
       <span className="field-label">{label}</span>
-      <textarea className="field font-mono" rows={2} value={address} aria-invalid={bad} placeholder="0x…" spellCheck={false} onChange={(e) => (setAddress(e.target.value.replace(/\s/g, "")), setProofError(""))} />
+      <textarea className={`field font-mono ${unchecked ? "field-unchecked" : ""}`} rows={2} value={address} aria-invalid={bad} placeholder="0x…" spellCheck={false} onChange={(e) => (setAddress(e.target.value.replace(/\s/g, "")), setProofError(""))} />
     </label>
   );
   const inner =
@@ -290,11 +304,11 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
       <div className="flex flex-col gap-3">
         {field("Its address", !!typed && (!typedOk || typed === me))}
         {typed === me && <p className="errtxt">That is the wallet you signed in with. Choose it above.</p>}
-        {proofBlock}
+        {otherProof()}
       </div>
     ) : kind === "safe" ? (
       <div className="flex flex-col gap-3">
-        {field("Safe address", (!!typed && !typedOk) || (!!safe.error && !safe.again))}
+        {field("Safe address", (!!typed && !typedOk) || (!!safe.error && !safe.again), !!safe.again)}
         {safe.checking && <p className="hint !mt-0">Checking…</p>}
         {safe.ok && (
           <ul className="flex flex-col gap-1">
@@ -331,7 +345,7 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
           <h1 className={partner.name.length > 20 ? "long" : ""}>{recordWallet ? `Confirm the terms for ${partner.name}` : `Join as ${partner.name}`}</h1>
         </div>
       </header>
-      <p className="jlead">{recordWallet ? `${partner.name} is already a partner. Sign the terms, and this wallet opens its cabinet.` : "Impacts that came through you are sold here, and you get a share of each sale."}</p>
+      <p className="jlead">{recordWallet ? `${partner.name} is already a partner. Sign the terms, and this wallet opens its cabinet.` : "Your local groups sell the good they have done here, and you get a share of each sale."}</p>
       <div className="pc-cols">
         <div className="pc-col">
           <section className="sec">
@@ -345,14 +359,14 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
                 <span>A buyer sells it on later</span>
                 <Resale />
               </div>
+              <p className="hint !mt-0">
+                <Icon name="lock" />
+                <span>The share never changes. It is paid to your wallet inside each purchase.</span>
+              </p>
             </div>
-            <p className="hint">
-              <Icon name="lock" />
-              <span>The share never changes. It is paid to your wallet inside each purchase.</span>
-            </p>
           </section>
-          <Rows title="You promise" icon="check" rows={PROMISES} />
-          <Rows title="Regen Bazaar may" icon="shield" rows={OUR_RIGHTS} />
+          <Rows title="You promise" icons={["list", "flag", "copy"]} rows={PROMISES} />
+          <Rows title="Regen Bazaar may" icons={["pause", "alert", "calendar"]} rows={OUR_RIGHTS} />
         </div>
         <div className="pc-col">
           <section className="sec">
@@ -375,7 +389,7 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
                       <span>{recordWallet.refusal}</span>
                     </p>
                   ) : recordKind === "other" ? (
-                    proofBlock
+                    proofBlock("btn btn-primary btn-block")
                   ) : (
                     <span className="fact">
                       <Icon name="check" />
@@ -417,40 +431,62 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
           </section>
           <label>
             <span className="field-label">Your name</span>
-            <input className="field" value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
+            <input ref={nameRef} className="field" value={name} maxLength={80} autoComplete="name" aria-invalid={noName && name.trim().length < 2} onChange={(e) => setName(e.target.value)} />
+            {noName && name.trim().length < 2 && (
+              <span className="errtxt" role="alert">
+                <Icon name="alert" />
+                <span>Enter your name</span>
+              </span>
+            )}
             <span className="mt-1 block text-label text-subtle">Shown to your team and to Regen Bazaar.</span>
           </label>
           {error && (
             <p className="note note-bad" role="alert">
               <Icon name="x" />
-              <span>{error}</span>
+              {error === CLOSED ? (
+                <span>
+                  <b>You closed the request in your wallet</b>
+                  Nothing was signed and nothing changed.
+                </span>
+              ) : (
+                <span>{error}</span>
+              )}
             </p>
           )}
           {busy === "terms" && payout && (
-            <dl className="card pc-pad dl">
-              <div>
-                <dt>Partner</dt>
-                <dd>
-                  {partner.name}
-                  <br />
-                  {partner.id}
-                </dd>
+            <div className="card pc-pad">
+              <div className="walletbox">
+                <PartnerLogo partner={partner} />
+                <div>
+                  <b>The message you sign</b>
+                  <span className="label">for {window.location.host}</span>
+                </div>
               </div>
-              <div>
-                <dt>Share</dt>
-                <dd>{share} of each sale and resale</dd>
-              </div>
-              <div>
-                <dt>Payout wallet</dt>
-                <dd>{payout}</dd>
-              </div>
-              <div>
-                <dt>Terms</dt>
-                <dd>
-                  version {TERMS_VERSION}, fingerprint {short(termsHash(partner.feeBps))}
-                </dd>
-              </div>
-            </dl>
+              <dl className="dl">
+                <div>
+                  <dt>Partner</dt>
+                  <dd>
+                    {partner.name}
+                    <br />
+                    {partner.id}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Share</dt>
+                  <dd>{share} of each sale and resale</dd>
+                </div>
+                <div>
+                  <dt>Payout wallet</dt>
+                  <dd>{payout}</dd>
+                </div>
+                <div>
+                  <dt>Terms</dt>
+                  <dd>
+                    version {TERMS_VERSION}, fingerprint {short(termsHash(partner.feeBps))}
+                  </dd>
+                </div>
+              </dl>
+            </div>
           )}
           <div className="jgo">{button("btn btn-primary btn-block")}</div>
           <div className="pc-links">
@@ -473,21 +509,21 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
         {button("btn btn-primary")}
       </div>
       <Sheet open={full} onClose={() => setFull(false)} title={`Partner terms, version ${TERMS_VERSION}`}>
-        <p className="whitespace-pre-line">{termsText(partner.feeBps)}</p>
+        <TermsText feeBps={partner.feeBps} />
       </Sheet>
     </>
   );
 }
 
-function Rows({ title, icon, rows }: { title: string; icon: IconName; rows: [string, string][] }) {
+function Rows({ title, icons, rows }: { title: string; icons: IconName[]; rows: [string, string][] }) {
   return (
     <section className="sec">
       <h2>{title}</h2>
       <div className="card pc-rows">
-        {rows.map(([a, b]) => (
+        {rows.map(([a, b], i) => (
           <div className="ev" key={a}>
             <span className="icbox">
-              <Icon name={icon} />
+              <Icon name={icons[i]} />
             </span>
             <div>
               <b>{a}</b>
@@ -503,8 +539,8 @@ function Rows({ title, icon, rows }: { title: string; icon: IconName; rows: [str
 /** Who gets what when a buyer sells an edition on: the same bar as the first sale. */
 function Resale() {
   const parts: [string, string, number][] = [
-    ["Seller", SPLIT_COLORS.creator, 10_000 - RESALE_ROYALTY_BPS - RESALE_PARTNER_BPS - RESALE_FEE_BPS],
-    ["Creator", "var(--rb-accent)", RESALE_ROYALTY_BPS],
+    ["Seller", "var(--rb-fg)", 10_000 - RESALE_ROYALTY_BPS - RESALE_PARTNER_BPS - RESALE_FEE_BPS],
+    ["Creator", SPLIT_COLORS.creator, RESALE_ROYALTY_BPS],
     ["You", SPLIT_COLORS.partner, RESALE_PARTNER_BPS],
     ["Regen Bazaar", SPLIT_COLORS.platform, RESALE_FEE_BPS],
   ];

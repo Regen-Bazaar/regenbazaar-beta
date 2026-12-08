@@ -1585,3 +1585,32 @@
     color: var(--rb-muted);
   }
 }
+
+/* Admin, All partners / Applications: the open one is a light pill with the green edge, counts are light.
+   Unlayered where it has to win over cabinet.css. */
+@layer components {
+  .chip.chip-tab-on[aria-pressed="true"] {
+    background: var(--rb-surface);
+    color: var(--rb-fg);
+  }
+}
+.pc-subtabs .pc-count {
+  background: var(--rb-accent-tint);
+  color: var(--rb-accent);
+}
+/* Applications on a phone: each row is its own card. */
+@media (max-width: 1023.98px) {
+  .card.pc-cards {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .pc-cards > .pc-row {
+    border: 1px solid var(--rb-line);
+    border-radius: var(--rb-r-card);
+    background: var(--rb-surface);
+  }
+}

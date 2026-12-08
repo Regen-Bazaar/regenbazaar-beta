@@ -19,10 +19,11 @@
 .pc-start { align-self: flex-start; }
 .narrow { width: 100%; max-width: 640px; }
 .pc .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.pc .tile .num { overflow-wrap: anywhere; }
+.pc .tile .num { white-space: nowrap; }
 .pc .mono { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pc .ev-act { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .pc .ev b { text-wrap: pretty; }
+.pc .ev .emblem { width: 44px; }
 .pc .ev .avatar { border-color: var(--rb-line); background: var(--rb-raised); font-weight: 600; }
 .pc-total { font-size: 2rem; }
 .jlead { max-width: 60ch; margin-top: -8px; font-size: 1.125rem; line-height: 1.45; }
@@ -62,6 +63,11 @@
 .pi-r .s .mark { white-space: normal; }
 .pi-act { justify-self: start; min-height: 44px; margin-top: 6px; }
 .pc-count { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding-inline: 6px; border-radius: 11px; background: var(--rb-accent); color: var(--rb-on-primary); font-size: 0.8125rem; font-weight: 600; }
+.pc-tabs .pc-count { background: var(--rb-accent-tint); color: var(--rb-accent); }
+.pc-tabs [aria-current] .pc-count { background: var(--rb-surface); color: var(--rb-fg); }
+.pc-pad .quote { font-size: 1rem; white-space: normal; }
+.pc-sechead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; }
+.pc .pc-sechead h2 { font-size: 1.375rem; }
 .walletbox-l { grid-template-columns: 56px minmax(0, 1fr); }
 .walletbox-l .emblem { width: 56px; }
 .pi-r .m { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 1rem; }
@@ -79,7 +85,8 @@
 
 @media (max-width: 699.98px) {
   .pc-tabs { gap: 6px; }
-  .pc-tabs .chip { padding: 0 11px; }
+  .pc-tabs .chip { padding: 0 9px; }
+  .pc .legend { column-gap: 8px; }
   .pc-tabs .chip > .ic { display: none; }
   .pi-r .m span:empty { display: none; }
 }
@@ -93,6 +100,7 @@
   .ps-r .d { order: 3; grid-column: 1; align-self: center; font-size: 0.875rem; color: var(--rb-subtle); }
   .ps-r .textlink { order: 4; grid-column: 2; margin: 0; justify-self: end; }
   .ps-r .q2 { display: none; }
+  .pi-r .m > .pi-act { flex: 1; }
 }
 @media (max-width: 359.98px) {
   .pc .tiles .num { font-size: 1.25rem; }

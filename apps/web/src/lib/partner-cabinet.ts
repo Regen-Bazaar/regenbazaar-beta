@@ -66,7 +66,9 @@ export interface Cabinet {
     payoutAddress: string;
     publicPath: string | null;
     endedAt: string | null;
+    stoppedAt: string | null; // when an admin stopped the sales, from the action log
     walletUrl: string | null;
+    walletExplorer: string | null;
   };
   impacts: CabinetImpact[];
   claims: CabinetClaim[]; // name this partner and are not listed with it
@@ -76,6 +78,7 @@ export interface Cabinet {
   sales: CabinetSales | null; // null: the purchase record cannot be read, so no number is shown
   members: Member[];
   signed: { name: string; at: string; wallet: string; termsVersion: number; text: string } | null; // the accepted terms
+  safeSince: string | null; // the payout wallet is the Safe named at acceptance
 }
 
 const lower = (s: string) => s.toLowerCase();
@@ -89,6 +92,7 @@ export function coinText(units: bigint, decimals: number): string {
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const monthKey = (d: Date) => `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
 const monthName = (key: string) => `${MONTHS[Number(key.slice(5)) - 1]} ${key.slice(0, 4)}`;
+const shortDay = (d: Date) => `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
 
 type Paid = { symbol: string; decimals: number; units: bigint };
 const addTo = (map: Map<string, Paid>, p: Paid) => {
@@ -107,6 +111,16 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
   const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
   if (!p) return null;
   const state: PartnerState | "waiting" = partnerState(p) ?? "waiting";
+
+  const [stop] =
+    state === "suspended"
+      ? await db
+          .select({ at: actionLog.createdAt })
+          .from(actionLog)
+          .where(and(eq(actionLog.action, "partner_pause"), eq(actionLog.objectId, partnerId), eq(actionLog.result, "done")))
+          .orderBy(desc(actionLog.createdAt))
+          .limit(1)
+      : [];
 
   const detached = await detachedListingIds(db, partnerId);
   const rows = await db
@@ -174,7 +188,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     else if (sold !== null && sold >= l.maxEditions) status = "sold";
     else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? "A withdrawal request is open" : "Paused by Regen Bazaar"];
     else if (!net || l.contractGeneration !== contractGenerationOf(net)) [status, why] = ["paused", "Listed on the previous contracts"];
-    else if (state === "suspended") [status, why] = ["paused", "Regen Bazaar stopped your sales"];
+    else if (state === "suspended") [status, why] = ["paused", `Regen Bazaar stopped your sales${stop ? ` on ${shortDay(stop.at)}` : ""}`];
     const level = /^P([1-4])$/.exec(r.proofLevel ?? "");
     impacts.push({
       submissionId: l.submissionId,
@@ -192,14 +206,15 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
   }
   purchases.push(...dated.sort((a, b) => b.time - a.time).map((d) => d.row));
 
+  // Every coin gets the same month rows, so they line up; a month without income reads 0.
+  const monthKeys = [...new Set([...byMonth.keys()].map((k) => k.slice(k.indexOf("|") + 1)))].sort();
   const months = [...totals.entries()].map(([coin, t]) => {
-    const own = [...byMonth].filter(([k]) => k.startsWith(`${coin}|`)).map(([k, units]) => ({ key: k.slice(coin.length + 1), units }));
-    own.sort((a, b) => a.key.localeCompare(b.key));
+    const own = monthKeys.map((key) => ({ key, units: byMonth.get(`${coin}|${key}`) ?? 0n }));
     const max = own.reduce((m, x) => (x.units > m ? x.units : m), 1n);
-    return { symbol: t.symbol, total: coinText(t.units, t.decimals), months: own.map((x) => ({ month: monthName(x.key), amount: coinText(x.units, t.decimals), part: Number((x.units * 1000n) / max) / 10 })) };
+    return { symbol: t.symbol, total: coinText(t.units, t.decimals), months: own.map((x) => ({ month: monthName(x.key), amount: x.units ? coinText(x.units, t.decimals) : "0", part: Number((x.units * 1000n) / max) / 10 })) };
   });
 
-  const explorer = networkByChainId(rows[0]?.l.chainId ?? 421614)?.chain.blockExplorers?.default.url;
+  const explorer = networkByChainId(rows[0]?.l.chainId ?? 421614)?.chain.blockExplorers?.default;
   return {
     partner: {
       id: p.id,
@@ -210,7 +225,9 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       payoutAddress: p.payoutAddress,
       publicPath: p.public && p.slug && partnerState(p) ? `/partners/${p.slug}` : null,
       endedAt: p.endedAt?.toISOString() ?? null,
-      walletUrl: explorer ? `${explorer}/address/${p.payoutAddress}` : null,
+      stoppedAt: stop?.at.toISOString() ?? null,
+      walletUrl: explorer ? `${explorer.url}/address/${p.payoutAddress}` : null,
+      walletExplorer: explorer?.name ?? null,
     },
     impacts,
     claims: await claimsOf(db, partnerId, impacts.map((i) => i.submissionId)),
@@ -220,5 +237,6 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
     members: await membersOf(db, partnerId),
     signed: p.accepted ? { name: p.accepted.name, at: p.accepted.at, wallet: p.accepted.wallet, termsVersion: p.accepted.termsVersion, text: termsText(p.feeBps) } : null,
+    safeSince: p.accepted?.walletKind === "safe" && lower(p.accepted.payoutWallet) === lower(p.payoutAddress) ? p.accepted.at : null,
   };
 }

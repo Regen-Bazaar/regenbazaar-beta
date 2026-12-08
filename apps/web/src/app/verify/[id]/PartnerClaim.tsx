@@ -79,7 +79,15 @@ export function PartnerClaim({ claim, named, record }: { claim: ReviewClaim | nu
     if (!record) line = <Line icon="store">Without the record this impact is verified without a partner.</Line>;
   } else if (!a) {
     fact = <Fact icon="clock" warn>They have not answered yet, asked {day(named)}</Fact>;
-    line = <Line icon="clock">Wait for its answer, or verify without a partner. If you verify now, the creator gets {creator} and no partner can be added later.</Line>;
+    line = (
+      <div className="note">
+        <Icon name="clock" />
+        <div>
+          <b>Wait for its answer, or verify without a partner</b>
+          If you verify now, the creator gets {creator} and no partner can be added later.
+        </div>
+      </div>
+    );
   } else if (a.answer === "ours") {
     fact = <Fact>{a.by ?? "A team member"}, a team member, signed that it is theirs, {day(a.at)}</Fact>;
   } else {
