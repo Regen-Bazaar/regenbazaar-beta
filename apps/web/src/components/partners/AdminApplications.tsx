@@ -39,13 +39,16 @@ const mark = (a: AdminApplication): [string, string, IconName | null] =>
         : ["declined", "mark-bad", "x"];
 
 const cut = (v: string, max: number) => (v.length > max ? `${v.slice(0, max).replace(/\s+\S*$/, "")}…` : v);
+// The countries follow the description as a new sentence.
+const closed = (v: string) => (/[.!?…]$/.test(v) ? v : `${v}.`);
+const sentAtFull = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 
 function Rows({ title, rows, open }: { title: string; rows: AdminApplication[]; open: (a: AdminApplication) => void }) {
   if (!rows.length) return null;
   return (
     <section className="sec mt-5 max-w-[900px]">
       <h2>{title}</h2>
-      <div className="card overflow-hidden">
+      <div className="card pc-cards overflow-hidden">
         {rows.map((a) => {
           const [text, cls, icon] = mark(a);
           return (
@@ -56,7 +59,7 @@ function Rows({ title, rows, open }: { title: string; rows: AdminApplication[]; 
               <span className="min-w-0">
                 <b>{a.name}</b>
                 <span className="label">
-                  {cut(a.whoDoes, 70)} · {cut(a.countries, 40)}
+                  {closed(cut(a.whoDoes, 70))} {cut(a.countries, 40)}
                 </span>
                 <span className="vf-marks">
                   <span className={`mark ${cls}`}>
@@ -111,7 +114,7 @@ function One({ a, adminToken, back, invite, answered }: { a: AdminApplication; a
             <div>
               <b>{a.name}</b>
               <span className="label">
-                sent {dateTime(a.sentAt)} from <span className="font-mono">{shortWallet(a.wallet)}</span>
+                sent {sentAtFull(a.sentAt)} from <span className="font-mono">{shortWallet(a.wallet)}</span>
               </span>
             </div>
           </div>
@@ -206,7 +209,7 @@ export function AdminApplications({ queue, adminToken, invite }: { queue: Return
         <div>
           <b>Applications cannot be read just now</b>
           Nothing was changed.
-          <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => void load()}>
+          <button type="button" className="btn btn-secondary btn-sm mt-3 flex w-fit" onClick={() => void load()}>
             <Icon name="refresh" />
             Try again
           </button>

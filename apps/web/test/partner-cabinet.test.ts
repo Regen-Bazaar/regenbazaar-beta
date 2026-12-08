@@ -52,7 +52,7 @@ function req(url: string, o: { method?: string; cookie?: string; body?: unknown 
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 beforeEach(async () => {
-  for (const t of ["action_log", "validator_sessions", "creator_sessions", "auth_nonces", "edition_events", "partner_members", "listings", "impact_submissions", "organizations", "partners"]) {
+  for (const t of ["action_log", "verifications", "validator_sessions", "creator_sessions", "auth_nonces", "edition_events", "partner_members", "listings", "impact_submissions", "organizations", "partners"]) {
     await db.execute(sql.raw(`delete from ${t}`));
   }
   await db.execute(sql`delete from users`);
@@ -280,4 +280,32 @@ test("the admin's partner list carries the teams; a validator's does not", async
   const read = async (cookie: string) => (await (await partnersRoute.GET(req("/api/partners", { cookie }))).json()) as { id: string; members?: unknown[] }[];
   assert.equal((await read(adm.cookie)).find((p) => p.id === a.id)?.members?.length, 1);
   assert.equal((await read(val.cookie)).find((p) => p.id === a.id)?.members, undefined);
+});
+
+test("every coin has the same month rows, and a stopped partner is told the day, also when an answer is refused", async () => {
+  const { a, alice } = await twoPartners();
+  const celo = chain.currencies.find((c) => c.address !== USDC)!;
+  const [first] = await db.select().from(schema.editionEvents).where(eq(schema.editionEvents.tokenId, "11")).limit(1);
+  await db.insert(schema.editionEvents).values({ ...first, id: undefined, txHash: hash(4242), logIndex: 4242, currency: celo.address, blockTime: new Date(Date.UTC(2026, 11, 3)) });
+  await db.update(schema.partners).set({ active: false, status: "suspended" }).where(eq(schema.partners.id, a.id));
+  await db.insert(schema.actionLog).values({ action: "partner_pause", objectType: "partner", objectId: a.id, createdAt: new Date(Date.UTC(2026, 11, 7)) });
+  const cookie = await signedIn(alice);
+  const { body } = await open(a.id, cookie);
+  const rows = body.sales.months.map((c: { months: { month: string; amount: string }[] }) => c.months.map((m) => m.month));
+  assert.equal(rows.length, 2);
+  assert.deepEqual(rows[0], rows[1]);
+  assert.ok(body.sales.months.some((c: { months: { amount: string }[] }) => c.months.some((m) => m.amount === "0")));
+  assert.equal(body.partner.stoppedAt, "2026-12-07T00:00:00.000Z");
+  assert.equal(body.impacts[0].why, "Regen Bazaar stopped your sales on 7 Dec");
+
+  const [org] = await db.select().from(schema.organizations).limit(1);
+  const [s] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "Claimed", description: "d", status: "rejected", claimedPartnerId: a.id, context: { periodStart: "2026-11-02", periodEnd: "2026-11-28" } }).returning();
+  await db.insert(schema.verifications).values({ submissionId: s.id, decision: "reject", note: "Same work as an impact from October" });
+  const [claim] = (await open(a.id, cookie)).body.claims;
+  assert.deepEqual([claim.state, claim.why, claim.period], ["rejected", "Same work as an impact from October", "2 to 28 Nov 2026"]);
+
+  // The cabinet shows its own note for this refusal: it recognises it by these words.
+  const { answerImpact } = await import("../src/lib/partner-answer");
+  const refused = await answerImpact(db, a.id, alice, { submissionId: s.id, answer: "ours", nonce: "abcdefgh12345678", signature: `0x${"1".repeat(130)}` });
+  assert.deepEqual(refused, { status: 409, body: { error: "answers are closed while the partnership is stopped or ended" } });
 });

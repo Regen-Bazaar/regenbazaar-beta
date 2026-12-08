@@ -55,8 +55,8 @@
   font-weight: 500;
   line-height: 1.25;
 }
-.mi-lead span,
-.mi-next-up span {
+.mi-lead span:not(.medal),
+.mi-next-up span:not(.medal) {
   display: block;
   color: var(--rb-muted);
 }

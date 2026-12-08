@@ -445,6 +445,11 @@
 .tk-nav.one {
   grid-template-columns: minmax(0, 1fr);
 }
+/* A long label wraps instead of running off a phone screen. */
+.tk-nav .btn {
+  white-space: normal;
+  text-align: center;
+}
 
 /* Phone: one line above the tab bar that opens the preview */
 .tk-sofar {

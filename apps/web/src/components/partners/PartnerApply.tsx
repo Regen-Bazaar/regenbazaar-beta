@@ -100,7 +100,7 @@ export function PartnerApply() {
       <Frame title="Become a partner">
         <div className="pc-cols">
           <div className="pc-col">
-            <CreatorSignIn title="Sign in, then tell us about your work" text="About 5 minutes. You see our answer here when you come back." onSignedIn={() => void session.refresh()} />
+            <CreatorSignIn title="Sign in, then tell us about your work" text="About 5 minutes. You see our answer here when you come back." icon="text" partner="button" onSignedIn={() => void session.refresh()} />
           </div>
           <WhatNext />
         </div>
@@ -113,7 +113,7 @@ export function PartnerApply() {
       <Frame title="Become a partner">
         <Note icon="alert" title="This page cannot be read just now">
           Nothing was changed.
-          <button type="button" className="btn btn-secondary btn-sm mt-3" onClick={() => void load()}>
+          <button type="button" className="btn btn-secondary btn-sm mt-3 flex w-fit" onClick={() => void load()}>
             <Icon name="refresh" />
             Try again
           </button>
@@ -135,7 +135,6 @@ export function PartnerApply() {
 
   const signOut = (
     <button type="button" className="textlink pc-start" onClick={() => void session.signOut()}>
-      <Icon name="out" />
       Sign out of this wallet
     </button>
   );
@@ -145,7 +144,7 @@ export function PartnerApply() {
       <Frame title="Become a partner">
         <Note icon="users" title={`This wallet is in the team of ${data.member.name}`}>
           To apply for another organisation, sign in with another wallet.
-          <Link href="/partner" className="btn btn-secondary btn-sm mt-3">
+          <Link href="/partner" className="btn btn-secondary btn-sm mt-3 flex w-fit">
             Open the cabinet
           </Link>
         </Note>
@@ -315,14 +314,13 @@ function Form({ start, sent, changed }: { start: ApplicationFields; sent: () => 
       <label>
         <span className="field-label">{label}</span>
         {area ? <textarea rows={3} {...props} /> : <input {...props} />}
-        {errors[key] ? (
+        {errors[key] && (
           <span className="errtxt">
             <Icon name="alert" />
             <span>{errors[key]}</span>
           </span>
-        ) : (
-          hint
         )}
+        {hint}
       </label>
     );
   };

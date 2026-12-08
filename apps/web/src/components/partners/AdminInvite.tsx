@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { partnerShareError, bpsToPercent } from "../../lib/partner-share";
 import { slugError, slugOf } from "../../lib/partner-slug";
+import { getAddress, isAddress } from "viem";
 import type { useWalletSign } from "../useWalletSign";
 import { SplitBar } from "../impact/parts";
 import { Icon, type IconName } from "../ui/Icon";
@@ -18,8 +19,12 @@ export type MadeLink = { partnerId: string; name: string; token: string; expires
 export type FromApplication = { applicationId: string; name: string; contact: string };
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
-const KINDS = { verifying: ["Checks the work itself", "it has its own verifier", "shield"], introducing: ["Brings its members", "it confirms who they are", "users"] } as const;
+export const shortChecksum = (w: string) => {
+  const a = isAddress(w, { strict: false }) ? getAddress(w) : w;
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+};
+export type TakenSlug = { id: string; name: string; slug?: string | null };
+const KINDS = { verifying: ["Checks the work itself", "it has its own verifier", "search"], introducing: ["Brings its members", "it confirms who they are", "users"] } as const;
 type Kind = keyof typeof KINDS;
 
 /** Signs and sends one admin action. Throws with the words to show. */
@@ -58,16 +63,28 @@ const VISIBILITY: [string, IconName, string, string][] = [
   ["test", "eyeoff", "Not public, a test partner", "it never gets a public page"],
 ];
 
-function Address({ slug, isPublic, onChange }: { slug: string; isPublic: boolean; onChange: (v: string) => void }) {
-  const bad = slug.length > 0 && slugError(slug);
+/** Why this page address cannot be used, from the rule and from the partners already listed. The server checks again. */
+function slugProblem(slug: string, taken: TakenSlug[], ownId?: string): string | null {
+  const owner = taken.find((p) => p.slug === slug && p.id !== ownId);
+  return slugError(slug) ?? (owner ? `${owner.name} already has this address. Choose another.` : null);
+}
+
+function Address({ slug, isPublic, problem, onChange }: { slug: string; isPublic: boolean; problem: string | null; onChange: (v: string) => void }) {
+  const bad = slug.length > 0 && problem;
   return (
     <label>
       <span className="field-label">Page address</span>
       <input className="field" value={slug} maxLength={80} spellCheck={false} aria-invalid={!!bad} onChange={(e) => onChange(e.target.value.toLowerCase())} />
       {bad ? (
-        <span className="errtxt">{bad}</span>
+        <span className="errtxt" role="alert">
+          <Icon name="alert" />
+          <span>{bad}</span>
+        </span>
       ) : (
-        <span className="mt-1 block break-all text-label text-subtle">{isPublic ? `app.regenbazaar.com/partners/${slug}` : "No page opens at this address."}</span>
+        <span className="hint">
+          <Icon name={isPublic ? "link" : "eyeoff"} />
+          <span className="min-w-0 break-all">{isPublic ? `app.regenbazaar.com/partners/${slug}` : "No page opens at this address."}</span>
+        </span>
       )}
     </label>
   );
@@ -81,7 +98,7 @@ const Failed = ({ text }: { text: string }) =>
     </p>
   ) : null;
 
-export function InviteForm({ sign, adminToken, made, from }: { sign: Sign; adminToken: string; made: (l: MadeLink) => void; from?: FromApplication | null }) {
+export function InviteForm({ sign, adminToken, made, from, taken }: { sign: Sign; adminToken: string; made: (l: MadeLink) => void; from?: FromApplication | null; taken: TakenSlug[] }) {
   const [name, setName] = useState(from?.name ?? "");
   const [kind, setKind] = useState<Kind>("verifying");
   const [typedSlug, setSlug] = useState<string | null>(null);
@@ -92,7 +109,8 @@ export function InviteForm({ sign, adminToken, made, from }: { sign: Sign; admin
   const slug = typedSlug ?? slugOf(name);
   const bps = /^\d{1,2}(\.\d{1,2})?$/.test(share.trim()) ? Math.round(Number(share) * 100) : NaN;
   const shareOk = !partnerShareError({ name: "partner", payoutAddress: "0x0000000000000000000000000000000000000001", feeBps: bps });
-  const ready = name.trim().length >= 2 && !slugError(slug) && shareOk;
+  const problem = slugProblem(slug, taken);
+  const ready = name.trim().length >= 2 && !problem && shareOk;
 
   return (
     <form
@@ -117,12 +135,19 @@ export function InviteForm({ sign, adminToken, made, from }: { sign: Sign; admin
         <input className="field" value={name} maxLength={120} onChange={(e) => setName(e.target.value)} />
       </label>
       <Choice label="Kind of partner" value={kind} onChange={(v) => setKind(v as Kind)} options={(Object.keys(KINDS) as Kind[]).map((k) => [k, KINDS[k][2], KINDS[k][0], KINDS[k][1]])} />
-      <Address slug={slug} isPublic={visibility === "public"} onChange={setSlug} />
+      <Address slug={slug} isPublic={visibility === "public"} problem={problem} onChange={setSlug} />
       <Choice label="Who sees it" value={visibility} onChange={setVisibility} options={VISIBILITY} />
       <label>
         <span className="field-label">Share of each sale, %</span>
         <input className="field" value={share} inputMode="decimal" aria-invalid={!shareOk} onChange={(e) => setShare(e.target.value)} />
-        {shareOk ? <span className="mt-1 block text-label text-subtle">It is set once. 2.5% is the share for every partner now.</span> : <span className="errtxt">0.01 to 10.</span>}
+        {shareOk ? (
+          <span className="hint">
+            <Icon name="lock" />
+            <span>It is set once. 2.5% is the share for every partner now.</span>
+          </span>
+        ) : (
+          <span className="errtxt">0.01 to 10.</span>
+        )}
       </label>
       {shareOk && (
         <div>
@@ -181,7 +206,7 @@ export function LinkView({ link }: { link: MadeLink }) {
           <>
             <li className="fact">
               <Icon name="wallet" />
-              The payout wallet {short(link.recordWallet)} must sign too
+              The payout wallet {shortChecksum(link.recordWallet)} must sign too
             </li>
             <li className="fact">
               <Icon name="check" />
@@ -207,7 +232,7 @@ type Activation = {
   wallet: { state: "ok" | "failed" | "unanswered"; lines: string[]; url: string | null };
 };
 
-export function ActivateView({ partnerId, sign, adminToken, done, newLink }: { partnerId: string; sign: Sign; adminToken: string; done: (activated: boolean) => void; newLink: () => void }) {
+export function ActivateView({ partnerId, sign, adminToken, done, newLink, taken }: { partnerId: string; sign: Sign; adminToken: string; done: (activated: boolean) => void; newLink: () => void; taken: TakenSlug[] }) {
   const [data, setData] = useState<Activation | null>(null);
   const [slug, setSlug] = useState("");
   const [visibility, setVisibility] = useState("public");
@@ -248,7 +273,16 @@ export function ActivateView({ partnerId, sign, adminToken, done, newLink }: { p
   const ok = data.wallet.state === "ok";
   const isPublic = visibility === "public";
   const kind = data.kind === "verifying" || data.kind === "introducing" ? KINDS[data.kind][0] : null;
-  const mark = ok ? "check" : data.wallet.state === "failed" ? "x" : "clock";
+  const mark: IconName = ok ? "check" : data.wallet.state === "failed" ? "alert" : "clock";
+  const problem = slugProblem(slug, taken, partnerId);
+  const fact = (key: string, icon: IconName, box: "on" | "warn", text: string) => (
+    <li className="vf-fact" key={key}>
+      <span className={`vf-box vf-box-${box}`}>
+        <Icon name={icon} />
+      </span>
+      <span className="min-w-0 break-words">{text}</span>
+    </li>
+  );
 
   const activate = async () => {
     setBusy(true);
@@ -281,16 +315,8 @@ export function ActivateView({ partnerId, sign, adminToken, done, newLink }: { p
         </div>
       </div>
       <ul className="flex flex-col gap-2">
-        <li className="fact">
-          <Icon name="check" />
-          {data.signedBy.name} signed the terms, version {data.signedBy.termsVersion}, {day(data.signedBy.at)}
-        </li>
-        {data.wallet.lines.map((line) => (
-          <li className="fact" key={line}>
-            <Icon name={mark} />
-            {line}
-          </li>
-        ))}
+        {fact("signed", "check", "on", `${data.signedBy.name} signed the terms, version ${data.signedBy.termsVersion}, ${day(data.signedBy.at)}`)}
+        {data.wallet.lines.map((line) => fact(line, mark, ok ? "on" : "warn", line))}
       </ul>
       {data.wallet.url && (
         <a className="textlink self-start" href={data.wallet.url} target="_blank" rel="noopener noreferrer">
@@ -298,7 +324,7 @@ export function ActivateView({ partnerId, sign, adminToken, done, newLink }: { p
           See the Safe on the explorer
         </a>
       )}
-      <Address slug={slug} isPublic={isPublic} onChange={setSlug} />
+      <Address slug={slug} isPublic={isPublic} problem={problem} onChange={setSlug} />
       <Choice label="Who sees it" value={visibility} onChange={setVisibility} options={VISIBILITY} />
       <p className="hint !mt-0">
         <Icon name="lock" />
@@ -321,13 +347,16 @@ export function ActivateView({ partnerId, sign, adminToken, done, newLink }: { p
           Check again
         </button>
       )}
-      <button type="button" className="btn btn-primary btn-block" disabled={!ok || !!slugError(slug) || busy} onClick={() => void activate()}>
+      <button type="button" className="btn btn-primary btn-block" disabled={!ok || !!problem || busy} onClick={() => void activate()}>
         <Icon name={busy ? "spin" : "sign"} />
         {busy ? "Confirm in your wallet…" : "Sign and activate"}
       </button>
       {data.wallet.state === "failed" && (
         <>
-          <p className="hint !mt-0">Make a new link, so the partner can name another wallet.</p>
+          <p className="hint !mt-0">
+            <Icon name="link" />
+            <span>Make a new link, so the partner can name another wallet.</span>
+          </p>
           <button type="button" className="btn btn-secondary btn-block" onClick={newLink}>
             <Icon name="link" />
             Make a new link

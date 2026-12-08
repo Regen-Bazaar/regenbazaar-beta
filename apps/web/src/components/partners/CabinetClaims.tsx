@@ -16,14 +16,17 @@ const host = (url: string) => url.replace(/^https:\/\//, "").replace(/\/$/, "");
 const STATE: Record<ClaimState, [string, string, IconName]> = {
   ask: ["Waiting for you", "mark-warn", "alert"],
   review: ["With the validators", "mark-q", "clock"],
-  more: ["More proof asked", "mark-warn", "text"],
+  more: ["More proof asked", "mark-warn", "camera"],
   no: ["You said it is not yours", "mark-q", "x"],
-  rejected: ["Not approved", "mark-bad", "x"],
+  rejected: ["Not verified", "mark-bad", "x"],
   without: ["Without a partner", "mark-q", "minus"],
 };
 
-export function ClaimRow({ c, onAnswer }: { c: CabinetClaim; onAnswer: () => void }) {
-  const [label, cls, icon] = STATE[c.state];
+// The server's refusal (lib/partner-answer.ts) when the partnership stopped or ended after the page was read.
+const CLOSED = "answers are closed while the partnership is stopped or ended";
+
+export function ClaimRow({ c, records, onAnswer }: { c: CabinetClaim; records: boolean; onAnswer: () => void }) {
+  const [label, cls, icon] = records && c.state === "without" ? (["Not confirmed", "mark-q", "x"] as const) : STATE[c.state];
   return (
     <li className="pi-r">
       <Emblem seed={c.submissionId} domain={c.domain} sdgs={c.sdgs} />
@@ -59,16 +62,18 @@ export function ClaimRow({ c, onAnswer }: { c: CabinetClaim; onAnswer: () => voi
 
 type Step = "ask" | "sign" | "no" | "nosign";
 
-export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim: CabinetClaim | null; partner: { id: string; name: string; feeBps: number }; wallet: string; onClose: () => void; onDone: () => void }) {
+export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim: CabinetClaim | null; partner: { id: string; name: string; feeBps: number; state: string; stoppedAt: string | null }; wallet: string; onClose: () => void; onDone: () => void }) {
   const [step, setStep] = useState<Step>("ask");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [late, setLate] = useState(false);
   const signAt = useSignAt();
   const close = () => {
     setStep("ask");
     setReason("");
     setError("");
+    setLate(false);
     onClose();
   };
   const why = reason.replace(/\s+/g, " ").trim();
@@ -91,6 +96,12 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
         body: JSON.stringify({ submissionId: claim.submissionId, answer, reason: answer === "ours" ? "" : why, nonce, signature }),
       });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (res.status === 409 && body.error === CLOSED) {
+        setLate(true);
+        setStep("ask");
+        onDone(); // read the partner's state and date again
+        return;
+      }
       if (!res.ok) throw new Error(body.error ?? "Our server did not answer. Nothing was saved.");
       close();
       onDone();
@@ -175,9 +186,27 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
             </>
           )}
           {signing && (
+            <div className="two-steps">
+              <div className="done">
+                <b>1. Your answer</b>
+                <span className="stt">
+                  <Icon name="check" className="ic-sm" />
+                  {step === "sign" ? "it is ours" : "not ours"}
+                </span>
+              </div>
+              <div className="on">
+                <b>2. Sign</b>
+                <span className="stt">
+                  <Icon name="clock" className="ic-sm" />
+                  waiting for your wallet
+                </span>
+              </div>
+            </div>
+          )}
+          {signing && (
             <div className="card pc-pad">
               <span className="text-label text-subtle">The message you sign</span>
-              <p>{answerSentence({ answer: step === "sign" ? "ours" : "not_ours", partner: partner.name, title: claim.title, reason: why })}</p>
+              <p className="quote">{answerSentence({ answer: step === "sign" ? "ours" : "not_ours", partner: partner.name, title: claim.title, reason: why })}</p>
               <dl className="dl">
                 <div>
                   <dt>Impact</dt>
@@ -196,13 +225,24 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
               <span>{error}</span>
             </p>
           )}
+          {late && (
+            <div className="note" role="alert">
+              <Icon name="pause" />
+              <div>
+                <b>This impact can no longer be yours</b>
+                {partner.state === "ended"
+                  ? "It goes on without a partner."
+                  : `New impacts are paused${partner.stoppedAt ? ` since ${day(partner.stoppedAt)}` : ""}. It goes on without a partner, unless the pause ends before a validator verifies it.`}
+              </div>
+            </div>
+          )}
           {step === "ask" && (
             <>
-              <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void send("ours")}>
+              <button type="button" className="btn btn-primary btn-block" disabled={busy || late} onClick={() => void send("ours")}>
                 <Icon name="sign" />
                 Yes, sign that it is ours
               </button>
-              <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => (setError(""), setStep("no"))}>
+              <button type="button" className="btn btn-secondary btn-block" disabled={busy || late} onClick={() => (setError(""), setStep("no"))}>
                 No, it is not ours
               </button>
             </>
@@ -262,7 +302,7 @@ export function FalseRecord({ partnerId, impacts }: { partnerId: string; impacts
   return (
     <>
       <button type="button" className="textlink pc-start" aria-haspopup="dialog" onClick={() => (setState(""), setOpen(true))}>
-        <Icon name="alert" />
+        <Icon name="flag" />
         Tell us about a false record
       </button>
       <Sheet open={open} onClose={() => setOpen(false)} title="A record turned out false?">

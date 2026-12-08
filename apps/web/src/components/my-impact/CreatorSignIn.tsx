@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useAccount } from "wagmi";
 import { stringToHex } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
 import { CREATOR_SIGN_IN_STATEMENT } from "../../lib/creator-constants";
 import { useConnectWallet } from "../useConnectWallet";
-import { Icon } from "../ui/Icon";
+import { Icon, type IconName } from "../ui/Icon";
 import { ErrorNote } from "../ErrorNote";
 
 /** The wallet this browser proved with creator sign-in (null = none), and a way to end it. */
@@ -32,7 +32,23 @@ export function useCreatorSession() {
 }
 
 /** Connect, then sign a short message. Nothing goes on-chain and it costs nothing. */
-export function CreatorSignIn({ title, text, onSignedIn }: { title: string; text: string; onSignedIn: () => void }) {
+export function CreatorSignIn({
+  title,
+  text,
+  onSignedIn,
+  icon = "wallet",
+  partner,
+  head,
+}: {
+  title?: string;
+  text: string;
+  onSignedIn: () => void;
+  icon?: IconName;
+  /** The partner pages: "steps" names email as a way in; "button" is one button and nothing else. */
+  partner?: "steps" | "button";
+  /** With "button": one card holding this, the button and `text`. */
+  head?: ReactNode;
+}) {
   const { address, isConnected, chainId, connector } = useAccount();
   const { connectAny, isPending } = useConnectWallet();
   const [busy, setBusy] = useState(false);
@@ -80,18 +96,20 @@ export function CreatorSignIn({ title, text, onSignedIn }: { title: string; text
 
   const short = address ? `${address.slice(0, 6)}…${address.slice(-4)}` : "";
   return (
-    <div className="flex max-w-[640px] flex-col gap-4">
-      <div className="card mi-lead">
-        <span className="medal medal-off">
-          <Icon name="wallet" />
-        </span>
-        <div>
-          <b>{title}</b>
-          <span>{text}</span>
+    <div className={`flex max-w-[640px] flex-col gap-4 ${head ? "card p-4" : ""}`}>
+      {head ?? (
+        <div className="card mi-lead">
+          <span className="medal medal-off">
+            <Icon name={icon} />
+          </span>
+          <div>
+            <b>{title}</b>
+            <span>{text}</span>
+          </div>
         </div>
-      </div>
+      )}
       {isConnected && (
-        <div className="card grid grid-cols-[48px_1fr_auto] items-center gap-3 p-3">
+        <div className={`grid grid-cols-[48px_1fr_auto] items-center gap-3 ${head ? "" : "card p-3"}`}>
           <span className="grid h-12 w-12 place-items-center rounded-full bg-primary text-on-primary">
             <Icon name="wallet" />
           </span>
@@ -102,22 +120,24 @@ export function CreatorSignIn({ title, text, onSignedIn }: { title: string; text
           <Icon name="check" />
         </div>
       )}
+      {partner !== "button" && (
       <div className="two-steps">
         <div className={isConnected ? "done" : "on"}>
-          <b>1. Connect</b>
+          <b>{partner ? "1. Sign in" : "1. Connect"}</b>
           <span className="stt">
             <Icon name={isConnected ? "check" : "wallet"} className="ic-sm" />
-            {isConnected ? "done" : "your wallet"}
+            {isConnected ? "done" : partner ? "wallet or email" : "your wallet"}
           </span>
         </div>
         <div className={busy ? "on" : ""}>
           <b>2. Sign</b>
           <span className="stt">
-            <Icon name="clock" className="ic-sm" />
+            <Icon name={partner ? "sign" : "clock"} className="ic-sm" />
             {busy ? "waiting for your wallet" : "a short message, no fee"}
           </span>
         </div>
       </div>
+      )}
       <button
         className="btn btn-primary btn-block"
         disabled={busy || isPending}
@@ -129,11 +149,19 @@ export function CreatorSignIn({ title, text, onSignedIn }: { title: string; text
         }}
       >
         <Icon name="sign" />
-        {busy ? "Confirm in your wallet…" : isConnected ? "Sign in" : "Connect and sign in"}
+        {busy ? "Confirm in your wallet…" : partner === "button" ? "Sign in with a wallet or email" : partner || isConnected ? "Sign in" : "Connect and sign in"}
       </button>
+      {partner !== "button" && (
       <p className="text-label text-subtle">
         Check that the message in your wallet names <b>{typeof window === "undefined" ? "this site" : window.location.host}</b>. Signing proves the wallet is yours; nothing goes on-chain.
       </p>
+      )}
+      {head && (
+        <p className="hint !mt-0">
+          <Icon name="users" />
+          <span>{text}</span>
+        </p>
+      )}
       {error && <ErrorNote text={error} className="text-danger" />}
     </div>
   );

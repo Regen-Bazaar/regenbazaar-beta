@@ -52,7 +52,7 @@ export function checkApplication(raw: unknown): { fields: ApplicationFields; err
   };
   const errors: ApplicationErrors = {};
   if (fields.name.length < 2) errors.name = "Write the name people know you by.";
-  if (!webAddress(fields.website)) errors.website = "This is not a web address. Example: https://reefkeep.org";
+  if (!webAddress(fields.website)) errors.website = `${fields.website ? "This is not a web address" : "Add your website"}. Example: https://reefkeep.org`;
   if (!isContact(fields.contact)) errors.contact = "Write an email address or a Telegram name, like @reefkeep.";
   if (!fields.domains.length) errors.domains = "Choose at least one kind.";
   if (fields.whoDoes.length < 10) errors.whoDoes = "Say who does the work.";
