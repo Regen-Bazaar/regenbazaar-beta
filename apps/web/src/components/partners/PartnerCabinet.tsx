@@ -624,7 +624,8 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
 }
 
 function ImpactRow({ i }: { i: CabinetImpact }) {
-  const [label, cls, icon] = STATUS[i.status];
+  // Stopped by Regen Bazaar for this partner (the emergency stop), not one of the other pauses.
+  const [label, cls, icon] = i.status === "paused" && i.why?.startsWith("Regen Bazaar stopped your sales") ? (["Sales stopped", "mark-bad", "lock"] as const) : STATUS[i.status];
   const got = i.received?.map((r) => `${four(r.amount)} ${r.symbol}`).join(", ");
   return (
     <li className="pi-r">

@@ -45,7 +45,7 @@ const TONE: Record<string, { cls: string; icon: IconName }> = {
   partner_activate: { cls: "", icon: "check" },
   partner_member_add: { cls: "", icon: "users" },
   partner_member_remove: { cls: "mark-warn", icon: "users" },
-  partner_pause: { cls: "mark-warn", icon: "pause" },
+  partner_pause: { cls: "mark-warn", icon: "lock" },
   photo_hide: { cls: "mark-warn", icon: "eyeoff" },
   resubmit: { cls: "", icon: "text" },
 };
