@@ -456,7 +456,7 @@ function Overview({ data }: { data: Data }) {
       {note}
       <div className="pc-cols">
         <div className="pc-col">
-          <div className="tiles">
+          <div className={totals.length > 1 ? "tiles many" : "tiles"}>
             <div className="tile">
               <Icon name="store" />
               <span className="num">{onSale}</span>
@@ -727,10 +727,6 @@ function Team({ data, signOut }: { data: Data; signOut: () => void }) {
           <Icon name="users" />
           <span>Regen Bazaar adds and removes people. Ask it when someone joins or leaves.</span>
         </p>
-        <button type="button" className="textlink pc-start" onClick={signOut}>
-          <Icon name="out" />
-          Sign out
-        </button>
       </section>
       <div className="pc-col">
         <section className="sec">
@@ -740,6 +736,10 @@ function Team({ data, signOut }: { data: Data; signOut: () => void }) {
           </div>
         </section>
         {data.signed && <SignedTerms signed={data.signed} />}
+        <button type="button" className="textlink pc-start" onClick={signOut}>
+          <Icon name="out" />
+          Sign out
+        </button>
       </div>
     </div>
   );
