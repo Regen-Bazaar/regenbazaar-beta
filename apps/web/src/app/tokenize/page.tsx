@@ -48,6 +48,8 @@ import type { PhotoRef } from "../../lib/media-limits";
 import { SUBMIT_STATEMENT, reportResource } from "../../lib/creator-constants";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
 import { useConnectWallet } from "../../components/useConnectWallet";
+import { PartnerPick, pickProblem } from "../../components/tokenize/PartnerPick";
+import type { OfferedPartner } from "../../lib/partner-claim";
 import "./tokenize.css";
 
 // Only Community-layer actions are offered; parked ones (need capital or professionals) are not scored.
@@ -219,7 +221,30 @@ export default function Tokenize() {
     };
   }, [f, closed, edit]);
 
-  const problems = useMemo(() => checkForm(f), [f]);
+  // Partners an impact can name. A sending again stays on its first network.
+  const chainId = edit?.chainId ?? NETWORK.chain.id;
+  const [offered, setOffered] = useState<OfferedPartner[] | null>(null);
+  useEffect(() => {
+    fetch("/api/partners/offered", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((list) => setOffered(Array.isArray(list) ? (list as OfferedPartner[]) : null))
+      .catch(() => setOffered(null)); // the form works without the question; the server checks a named partner again
+  }, []);
+  // /tokenize?partner=<slug>: the partner's own link preselects it, once, if nothing is chosen yet.
+  const preselected = useRef(false);
+  useEffect(() => {
+    if (preselected.current || phase !== "form" || !offered || edit) return;
+    preselected.current = true;
+    const slug = new URLSearchParams(window.location.search).get("partner");
+    const p = slug ? offered.find((x) => x.slug === slug && x.open && (!x.chainIds || x.chainIds.includes(chainId))) : undefined;
+    if (p) setF((cur) => (cur.partnerId ? cur : { ...cur, partnerId: p.id }));
+  }, [offered, phase, edit, chainId]);
+  const partnerGone = pickProblem(offered, f.partnerId, chainId);
+  const problems = useMemo(
+    () => (partnerGone ? [...checkForm(f), { step: 0, field: "partner", text: partnerGone.title, fix: "Choose the partner again" }] : checkForm(f)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the problem is a new object each time; its title says what changed
+    [f, partnerGone?.title],
+  );
   const here = problemsOfStep(problems, step);
   const err = (field: string) => (tried[step] ? here.find((p) => p.field === field)?.text : undefined);
 
@@ -420,7 +445,12 @@ export default function Tokenize() {
             </div>
           )}
           <div className={`tk-side ${step === 0 || step === 4 ? "tk-narrow" : ""}`}>
-            {step === 0 && <StepWhat f={f} set={set} err={err} saleSymbol={payCoin(NETWORK).symbol} connected={address} />}
+            {step === 0 && (
+              <>
+                <StepWhat f={f} set={set} err={err} saleSymbol={payCoin(NETWORK).symbol} connected={address} />
+                <PartnerPick list={offered} value={f.partnerId} chainId={chainId} onChange={(partnerId) => set({ partnerId })} />
+              </>
+            )}
             {step === 1 && (
               <StepActions
                 f={f}
@@ -447,7 +477,7 @@ export default function Tokenize() {
             {step === 2 && <StepWhere f={f} set={set} err={err} />}
             {step === 3 && <StepProof f={f} set={set} err={err} level={d.level} linkStates={(url) => linkStates[`${url}|${period}`]} onCheck={checkLink} holding={draftId.current} changePhotos={changePhotos} keptPhotos={edit?.photos.count} />}
             {step === 4 && <StepCost f={f} set={set} err={err} costUsd={d.costUsd} uplift={d.price ? Math.max(0, d.price.e - 1) : 0} />}
-            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={edit?.network ?? NETWORK.chain.name} networkFixed={!!edit?.network} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} />}
+            {step === LAST_STEP && <ReviewStep f={f} d={d} problems={problems} closedLinks={closed.size} goTo={goTo} networkName={edit?.network ?? NETWORK.chain.name} networkFixed={!!edit?.network} seed={draftId.current} sending={sending} sendError={sendError} draftSaved={!edit && canSave && savedAt !== null} partner={partnerGone ? null : (offered?.find((x) => x.id === f.partnerId) ?? null)} />}
           </div>
 
           {!(step === 1 && !isReading && f.actions.length === 0) && (
@@ -459,7 +489,7 @@ export default function Tokenize() {
                 </button>
               )}
               {step < LAST_STEP ? (
-                <button type="button" className="btn btn-primary" onClick={next} disabled={(step === 0 && !f.description.trim()) || isReading}>
+                <button type="button" className="btn btn-primary" onClick={next} disabled={(step === 0 && (!f.description.trim() || !!partnerGone)) || isReading}>
                   Next: {STEPS[step + 1]}
                 </button>
               ) : (

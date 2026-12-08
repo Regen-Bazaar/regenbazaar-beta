@@ -16,7 +16,7 @@ export const confirmationKind = (p: { name: string }): ConfirmationKind => (isDe
 /** A record of a machine partner can only be read for impacts listed on these networks (null: any). */
 const recordNetworks = (p: { name: string }): number[] | null => (confirmationKind(p) === "machine" ? SALE_CHAIN_IDS : null);
 
-/** Takes new impacts: active and public. Everyone else is not offered and cannot be claimed. */
+/** Takes new impacts: active and public. Everyone else cannot be claimed. */
 const takesImpacts = (p: Partner) => p.active && p.status === "active" && p.public;
 
 export interface OfferedPartner {
@@ -28,14 +28,15 @@ export interface OfferedPartner {
   kind: ConfirmationKind;
   workNoun: string | null;
   chainIds: number[] | null;
+  open: boolean; // false: public, but takes no new impacts now (named only when a draft already holds it)
 }
 
 export async function offeredPartners(db: DB): Promise<OfferedPartner[]> {
-  const rows = await db.select().from(partners).where(and(eq(partners.active, true), eq(partners.status, "active"), eq(partners.public, true)));
+  const rows = await db.select().from(partners).where(eq(partners.public, true));
   return rows
-    .filter((p) => p.slug)
+    .filter((p) => p.slug && p.status !== "invited" && p.status !== "accepted")
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((p) => ({ id: p.id, slug: p.slug as string, name: p.name, logoPath: p.logoPath, feeBps: p.feeBps, kind: confirmationKind(p), workNoun: p.workNoun, chainIds: recordNetworks(p) }));
+    .map((p) => ({ id: p.id, slug: p.slug as string, name: p.name, logoPath: p.logoPath, feeBps: p.feeBps, kind: confirmationKind(p), workNoun: p.workNoun, chainIds: recordNetworks(p), open: takesImpacts(p) }));
 }
 
 /** Why a report cannot name this partner on this network, or null. */

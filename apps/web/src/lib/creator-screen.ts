@@ -7,6 +7,8 @@ import { boughtEvents, salesOfListing } from "./listing-sales";
 import { networkByChainId } from "./networks";
 import { sdgNumbers } from "./sdg";
 import { editionLimit, limitFactsFor, type LimitState } from "./edition-limit";
+import { answersFor } from "./partner-claim";
+import { partnerLine, type PartnerLine } from "./creator-partner-line";
 
 export type TrackStep = "sent" | "checked" | "verified" | "sale" | "soldout";
 export type TrackMark = "done" | "now" | "warn" | "bad" | "todo";
@@ -22,6 +24,8 @@ export interface CreatorImpactRow {
   track: Record<TrackStep, TrackMark>;
   /** What the creator should know now, newest first: a validator's question, a refusal, a review request. */
   notice: { kind: "asked" | "rejected" | "review"; date: Date; text: string | null } | null;
+  partner: PartnerLine | null; // the partner the creator named
+
   /** Rejected, not listed and scored by the current method: "Edit and send again" is offered. */
   canResubmit: boolean;
   listing: null | {
@@ -71,6 +75,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
   const requests = mine.length ? await db.select().from(withdrawalRequests).where(inArray(withdrawalRequests.listingId, mine.map((l) => l.id))).orderBy(desc(withdrawalRequests.createdAt)) : [];
   const partnerRows = await db.select().from(partners);
   const events = await boughtEvents(db, mine);
+  const answers = await answersFor(db, subs.map((r) => r.s));
 
   const out: CreatorImpactRow[] = [];
   const seen = new Set<string>();
@@ -131,7 +136,12 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
         : asked && last
           ? { kind: "asked", date: last.createdAt, text: last.note }
           : null;
-    out.push({ submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, canResubmit: (rejected || (asked && s.status === "pending_verification")) && !listing && s.methodologyVersion === "v0.2", listing });
+    const claimed = s.claimedPartnerId ? partnerRows.find((p) => p.id === s.claimedPartnerId) : undefined;
+    const answer = answers.get(s.id);
+    const partnerSays = claimed
+      ? partnerLine({ partner: claimed, listed: l ? { withPartner: l.partnerId === claimed.id } : null, rejected, answer: answer ? { answer: answer.answer, at: answer.createdAt, reason: answer.reason } : null })
+      : null;
+    out.push({ partner: partnerSays, submissionId: s.id, title: s.title, domain: s.domain, sdgs: sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg), context: { periodStart: (s.context as { periodStart?: unknown } | null)?.periodStart ?? null, periodEnd: (s.context as { periodEnd?: unknown } | null)?.periodEnd ?? null }, status: s.status, createdAt: s.createdAt, track, notice, canResubmit: (rejected || (asked && s.status === "pending_verification")) && !listing && s.methodologyVersion === "v0.2", listing });
   }
   return out;
 }

@@ -116,7 +116,7 @@ async function impact(creator: string, o: Partial<typeof schema.impactSubmission
   org ??= (await db.insert(schema.organizations).values({ walletAddress: creator, name: "Cleaner", slug: `c-${creator.slice(2, 10)}` }).returning())[0];
   const [s] = await db
     .insert(schema.impactSubmissions)
-    .values({ orgId: org.id, title: "Park cleanup", description: "x", status: "pending_verification", ivValue: "100", chainId: CELO_SEPOLIA, submittedBy: creator, ...o })
+    .values({ orgId: org.id, title: "Park cleanup", description: "x", status: "pending_verification", ivValue: "100", chainId: CELO_SEPOLIA, submittedBy: creator, claimedPartnerId: decleanup.id, ...o })
     .returning();
   return s.id;
 }
@@ -139,7 +139,7 @@ async function refused(id: string, res: Response, status: number, message: RegEx
 
 beforeEach(async () => {
   attestFails = false;
-  for (const t of ["external_cleanup_photos", "external_cleanups", "withdrawal_requests", "action_log", "verifications", "listings", "impact_submissions"]) {
+  for (const t of ["external_cleanup_photos", "external_cleanups", "withdrawal_requests", "action_log", "verifications", "listings", "partner_confirmations", "impact_submissions"]) {
     await db.execute(sql.raw(`delete from ${t}`));
   }
 });
@@ -194,7 +194,7 @@ test("a chain that does not answer refuses with 503, not as a failed listing", a
 test("a cleanup needs the DeCleanup partner, a Celo impact, a signed report and a sound number", async () => {
   const id = await impact(SAFE_OWNER);
   await refused(id, await approve(id, celo("10"), null), 422, /partner DeCleanup/);
-  await refused(id, await approve(id, celo("10"), someoneElse.id), 422, /partner DeCleanup/);
+  await refused(id, await approve(id, celo("10"), someoneElse.id), 422, /did not name Another partner/);
   await refused(id, await approve(id, { source: "celo-submission-v1", id: "10; drop" }), 422, /chain and a cleanup number/);
   const elsewhere = await impact(SAFE_OWNER, { chainId: 421614 });
   await refused(elsewhere, await approve(elsewhere, celo("10")), 422, /sold on Celo only/);
@@ -258,13 +258,14 @@ test("withdrawing the impact does not free its cleanup", async () => {
   await refused(second, await approve(second, celo("10")), 409, /already registered/);
 });
 
-test("an ordinary approval without a cleanup number works as before and registers nothing", async () => {
+test("without a cleanup number DeCleanup is not attached; an approval without a partner works as before", async () => {
   const plain = await impact(STRANGER, { chainId: CELO_SEPOLIA, submittedBy: null });
   assert.equal((await approve(plain, undefined, null)).status, 200);
   const partnered = await impact(STRANGER);
-  assert.equal((await approve(partnered)).status, 200);
+  await refused(partnered, await approve(partnered), 422, /type the DeCleanup cleanup number/);
+  assert.equal((await approve(partnered, undefined, null)).status, 200);
   assert.equal(await statusOf(partnered), "tokenized");
-  assert.equal((await listingsOf(partnered))[0].partnerId, decleanup.id);
+  assert.equal((await listingsOf(partnered))[0].partnerId, null);
   assert.equal((await registry()).length, 0);
   assert.doesNotMatch(pinned.at(-1)!, /"source":/);
 });
@@ -285,4 +286,23 @@ test("the validator's check shows the flags, never the place, and writes nothing
   assert.ok(same.flags.includes("The before and after photos are the same file."));
   assert.ok(same.flags.some((f) => /No impact form/.test(f)));
   assert.equal((await registry()).length, 0);
+});
+
+// A partner without a record of its own: the creator's claim and a member's "this is ours" attach it (step 6).
+test("claimed and confirmed by a member: listed with the partner, one approval line in the log", async () => {
+  const id = await impact(STRANGER, { claimedPartnerId: someoneElse.id, submitSignature: "0xsent" });
+  await db.insert(schema.partnerConfirmations).values({ submissionId: id, partnerId: someoneElse.id, kind: "member", answer: "ours", reportSignature: "0xsent" });
+  const res = await approve(id, undefined, someoneElse.id);
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.equal((await listingsOf(id))[0].partnerId, someoneElse.id);
+  const lines = (await db.select().from(schema.actionLog).where(eq(schema.actionLog.objectId, id))).filter((l) => l.action === "approve");
+  assert.equal(lines.length, 1);
+  assert.equal((lines[0].after as { partnerId: string }).partnerId, someoneElse.id);
+});
+
+test("a cleanup that attaches DeCleanup is kept as its confirmation", async () => {
+  const id = await impact(SAFE_OWNER);
+  assert.equal((await approve(id, celo("10"))).status, 200);
+  const [c] = await db.select().from(schema.partnerConfirmations).where(eq(schema.partnerConfirmations.submissionId, id));
+  assert.deepEqual([c.kind, c.answer, c.partnerId, (c.sourceRef as { id: string }).id], ["machine", "ours", decleanup.id, "10"]);
 });
