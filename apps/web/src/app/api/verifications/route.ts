@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { verifications, impactSubmissions, organizations, listings, partners, proofPages, reviewNotes, externalCleanups } from "@rb/db/schema";
+import { verifications, impactSubmissions, organizations, listings, partners, proofPages, reviewNotes, externalCleanups, partnerConfirmations } from "@rb/db/schema";
 import { CleanupTakenError, noteDuplicateCleanup, reserveCleanup } from "@rb/db/external-cleanups";
 import { buildTokenMetadata } from "@rb/pipeline";
 import {
@@ -23,6 +23,7 @@ import { getDb } from "../../../lib/db";
 import { pinFile, pinJson } from "../../../lib/ipfs";
 import { onchainEnabled, attestImpact, hasCode, ivToWei, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { partnerShareError } from "../../../lib/partner-share";
+import { attachCheck } from "../../../lib/partner-claim";
 import { DEFAULT_NETWORK_KEY, NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, networkByChainId, usdPerUnit, type Network } from "../../../lib/networks";
 import type { DB } from "@rb/db";
 import { consumeNonce, requireActor, type Actor } from "../../../lib/validator-auth";
@@ -316,7 +317,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "partnerId must be a partner id" }, { status: 422 });
     }
     const [p] = await db.select().from(partners).where(eq(partners.id, body.partnerId)).limit(1);
-    if (!p || !p.active || p.status !== "active") return NextResponse.json({ error: "partner not found or not active" }, { status: 422 });
+    if (!p) return NextResponse.json({ error: "partner not found or not active" }, { status: 422 });
+    // The creator named it, the partner confirmed, the creator is not the partner (partner programme 3.5).
+    const [creator] = await db.select({ wallet: organizations.walletAddress }).from(organizations).where(eq(organizations.id, target.orgId)).limit(1);
+    const attach = await attachCheck(db, p, { id: submissionId, claimedPartnerId: target.claimedPartnerId, submitSignature: target.submitSignature }, creator?.wallet ?? "");
+    if (!attach.ok) return NextResponse.json({ error: attach.error }, { status: 422 });
+    // For a partner with its own record, the record read below is its confirmation.
+    if (attach.kind === "machine" && (body.cleanup === undefined || body.cleanup === null)) {
+      return NextResponse.json({ error: `type the ${p.name} cleanup number: without the record the impact is verified without a partner` }, { status: 422 });
+    }
     const bad = partnerShareError(p);
     if (bad) return NextResponse.json({ error: bad }, { status: 422 });
     if (net.primarySaleVersion < 2) {
@@ -388,6 +397,17 @@ export async function POST(req: Request) {
     let result;
     try {
       result = await registerListing(db, net, submissionId, partnerId, actor, approval, cleanup);
+      // The partner's side of the attachment, for a record our server read itself: kept only once it is listed.
+      if (cleanup && partnerId && result.partnerId === partnerId) {
+        await db.insert(partnerConfirmations).values({
+          submissionId,
+          partnerId,
+          kind: "machine",
+          answer: "ours",
+          sourceRef: { source: cleanup.cleanup.source, chainId: cleanup.cleanup.chainId, id: cleanup.cleanup.submissionId, ownership: cleanup.ownership },
+          reportSignature: target.submitSignature,
+        });
+      }
     } catch (e) {
       // Keep it in the queue so the reviewer sees the failure and can retry (re-approving is idempotent).
       const error = e instanceof Error ? e.message.slice(0, 300) : "listing failed";

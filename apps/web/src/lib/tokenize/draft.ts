@@ -90,6 +90,7 @@ export function sanitizeForm(raw: unknown): TokenizeForm | null {
     hours: str(r.hours, 24),
     hourly: str(r.hourly, 24),
     spent: Object.fromEntries(COST_CATEGORIES.map((k) => [k, str(spentRaw[k], 24)] as const).filter(([, v]) => v !== "")),
+    partnerId: /^[0-9a-f-]{36}$/i.test(str(r.partnerId, 36)) ? str(r.partnerId, 36) : "",
   };
 }
 
@@ -141,8 +142,9 @@ export function removeDraft(store: Store, id: string): void {
 
 /** A form with nothing typed is not worth a draft. */
 export function isEmptyForm(f: TokenizeForm): boolean {
-  // The payout wallet fills in by itself from the connected wallet: it alone does not make a draft.
-  return JSON.stringify({ ...f, payoutWallet: "" }) === JSON.stringify(EMPTY_FORM);
+  // The payout wallet fills in by itself from the connected wallet, and the partner from a partner's link: neither
+  // alone makes a draft.
+  return JSON.stringify({ ...f, payoutWallet: "", partnerId: "" }) === JSON.stringify(EMPTY_FORM);
 }
 
 export function newDraftId(): string {

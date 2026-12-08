@@ -1,7 +1,8 @@
 "use client";
 
-// The partner cabinet, read only: Overview, Impacts, Sales and payouts, Team and wallet. Everything comes from
-// GET /api/partner/<id>, which answers only active members.
+// The partner cabinet: Overview, Impacts, Sales and payouts, Team and wallet. Everything comes from
+// GET /api/partner/<id>, which answers only active members. The team can answer a creator's claim and report a
+// false record; nothing else here changes anything.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -13,6 +14,9 @@ import { Emblem } from "../ui/Emblem";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
+import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
+import type { CabinetClaim } from "../../lib/partner-claims-list";
+import "./partners.css";
 import "./cabinet.css";
 
 type Data = Cabinet & { wallet: string; role: MemberRole };
@@ -52,6 +56,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
   const [failed, setFailed] = useState(false);
   const router = useRouter();
   const [switching, setSwitching] = useState(false);
+  const [answering, setAnswering] = useState<CabinetClaim | null>(null);
 
   const asked = useRef(""); // the partner of the latest request: a late answer for another one is dropped
   const strip = useRef<HTMLElement>(null);
@@ -134,6 +139,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
   const p = data.partner;
   const waiting = p.state === "waiting";
   const [stateText, stateClass, stateIcon] = STATE[p.state];
+  const toAnswer = data.claims.filter((c) => c.state === "ask").length;
   const href = (t: Tab, id = p.id) => `/partner?tab=${t}${mine.length > 1 ? `&p=${id}` : ""}`;
 
   return (
@@ -170,15 +176,18 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
           <Link key={t} className="chip" href={href(t)} aria-current={t === current ? "page" : undefined} scroll={false}>
             <Icon name={icon} />
             {label}
+            {t === "impacts" && toAnswer > 0 && <span className="pc-count">{toAnswer}</span>}
           </Link>
         ))}
       </nav>
       )}
 
-      {!waiting && current === "overview" && <Overview data={data} />}
-      {!waiting && current === "impacts" && <Impacts data={data} />}
+      {!waiting && current === "overview" && <Overview data={data} impactsHref={href("impacts")} />}
+      {!waiting && current === "impacts" && <Impacts data={data} onAnswer={setAnswering} />}
       {!waiting && current === "sales" && <Sales data={data} impactsHref={href("impacts")} retry={() => void loadOne(p.id)} />}
       {!waiting && current === "team" && <Team data={data} signOut={() => void session.signOut()} />}
+
+      <AnswerSheet claim={answering} partner={{ id: p.id, name: p.name, feeBps: p.feeBps }} wallet={data.wallet} onClose={() => setAnswering(null)} onDone={() => void loadOne(p.id)} />
 
       <Sheet open={switching} onClose={() => setSwitching(false)} title="Your partners">
         <div className="popt" role="radiogroup" aria-label="Your partners">
@@ -402,7 +411,51 @@ function SignedTerms({ signed }: { signed: NonNullable<Data["signed"]> }) {
   );
 }
 
-function Overview({ data }: { data: Data }) {
+/** What waits for the team: claims nobody answered. */
+function NeedsYou({ count, href }: { count: number; href: string }) {
+  if (!count) return null;
+  return (
+    <section className="sec">
+      <h2>Needs you</h2>
+      <div className="card pc-rows">
+        <Row
+          left={<Box icon="alert" />}
+          title={`${count} ${count === 1 ? "impact names" : "impacts name"} you as their partner`}
+          sub="Say if they are yours"
+          right={
+            <Link className="btn btn-primary btn-sm" href={href}>
+              Answer
+            </Link>
+          }
+        />
+      </div>
+    </section>
+  );
+}
+
+/** The partner's own link: the form opens with the partner chosen. */
+function CreatorLink({ path }: { path: string }) {
+  const [copied, setCopied] = useState(false);
+  const url = `${typeof window === "undefined" ? "" : window.location.origin}${path}`;
+  return (
+    <>
+      <p className="linkbox">{url.replace(/^https?:\/\//, "")}</p>
+      <button type="button" className="btn btn-secondary" onClick={() => void navigator.clipboard?.writeText(url).then(() => setCopied(true))}>
+        <Icon name="copy" />
+        {copied ? "Copied" : "Copy the link"}
+      </button>
+    </>
+  );
+}
+
+const NothingYet = ({ link }: { link: string | null }) => (
+  <State icon="layers" title="No impact has come through you yet">
+    <p>{link ? "Creators pick your name when they tokenize. Send them this link." : "When an impact that came through you is verified, it shows here."}</p>
+    {link && <CreatorLink path={link} />}
+  </State>
+);
+
+function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
   const { partner: p, sales, onSale } = data;
   const note =
     p.state === "suspended" ? (
@@ -431,15 +484,15 @@ function Overview({ data }: { data: Data }) {
       </div>
     ) : null;
 
+  const toAnswer = data.claims.filter((c) => c.state === "ask").length;
   if (data.impacts.length === 0) {
     return (
       <>
         {note}
         <div className="pc-cols">
           <div className="pc-col">
-            <State icon="layers" title="No impact has come through you yet">
-              <p>When an impact that came through you is verified, it shows here.</p>
-            </State>
+            <NeedsYou count={toAnswer} href={impactsHref} />
+            {!toAnswer && <NothingYet link={data.inviteLink} />}
           </div>
           <div className="pc-col">
             <Share data={data} />
@@ -456,6 +509,7 @@ function Overview({ data }: { data: Data }) {
       {note}
       <div className="pc-cols">
         <div className="pc-col">
+          <NeedsYou count={toAnswer} href={impactsHref} />
           <div className={totals.length > 1 ? "tiles many" : "tiles"}>
             <div className="tile">
               <Icon name="store" />
@@ -533,30 +587,35 @@ function ImpactRow({ i }: { i: CabinetImpact }) {
   );
 }
 
-function Impacts({ data }: { data: Data }) {
-  const [onlySale, setOnlySale] = useState(false);
-  if (data.impacts.length === 0) {
-    return (
-      <State icon="layers" title="No impact has come through you yet">
-        <p>When an impact that came through you is verified, it shows here.</p>
-      </State>
-    );
-  }
-  const rows = onlySale ? data.impacts.filter((i) => i.status === "sale") : data.impacts;
+function Impacts({ data, onAnswer }: { data: Data; onAnswer: (c: CabinetClaim) => void }) {
+  const [show, setShow] = useState<"all" | "ask" | "sale">("all");
+  const total = data.impacts.length + data.claims.length;
+  if (total === 0) return <NothingYet link={data.inviteLink} />;
+  const toAnswer = data.claims.filter((c) => c.state === "ask").length;
+  const claims = show === "sale" ? [] : show === "ask" ? data.claims.filter((c) => c.state === "ask") : data.claims;
+  const rows = show === "ask" ? [] : show === "sale" ? data.impacts.filter((i) => i.status === "sale") : data.impacts;
+  const chip = (key: typeof show, text: string) => (
+    <button type="button" className="chip" aria-pressed={show === key} onClick={() => setShow(key)}>
+      {text}
+    </button>
+  );
   return (
     <>
-      <div className="chips" role="group" aria-label="Show">
-        <button type="button" className="chip" aria-pressed={!onlySale} onClick={() => setOnlySale(false)}>
-          All {data.impacts.length}
-        </button>
-        <button type="button" className="chip" aria-pressed={onlySale} onClick={() => setOnlySale(true)}>
-          On sale {data.onSale}
-        </button>
+      {data.records && data.claims.length > 0 && (
+        <p className="hint !mt-0">
+          <Icon name="link" />
+          <span>Your records answer for you: a validator reads each one before the impact is listed with you.</span>
+        </p>
+      )}
+      <div className="chips flex-wrap" role="group" aria-label="Show">
+        {chip("all", `All ${total}`)}
+        {toAnswer > 0 && chip("ask", `Waiting for you ${toAnswer}`)}
+        {chip("sale", `On sale ${data.onSale}`)}
       </div>
-      {rows.length === 0 ? (
-        <State icon="store" title="Nothing is on sale now">
-          <button type="button" className="btn btn-secondary" onClick={() => setOnlySale(false)}>
-            Show all {data.impacts.length}
+      {claims.length + rows.length === 0 ? (
+        <State icon="store" title={show === "ask" ? "Nothing waits for you" : "Nothing is on sale now"}>
+          <button type="button" className="btn btn-secondary" onClick={() => setShow("all")}>
+            Show all {total}
           </button>
         </State>
       ) : (
@@ -569,11 +628,15 @@ function Impacts({ data }: { data: Data }) {
             <span>Sold</span>
             <span>You received</span>
           </li>
+          {claims.map((c) => (
+            <ClaimRow key={c.submissionId} c={c} onAnswer={() => onAnswer(c)} />
+          ))}
           {rows.map((i) => (
             <ImpactRow key={i.submissionId} i={i} />
           ))}
         </ul>
       )}
+      <FalseRecord partnerId={data.partner.id} impacts={data.impacts.filter((i) => i.status !== "removed" && i.status !== "withdrawn")} />
     </>
   );
 }

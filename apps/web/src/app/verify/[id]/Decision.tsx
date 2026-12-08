@@ -1,12 +1,11 @@
 "use client";
 
 import { Icon } from "../../../components/ui/Icon";
-import { bpsToPercent } from "../../../lib/partner-share";
+import { PartnerClaim, type ReviewClaim } from "./PartnerClaim";
 import { usd, type PriceAtLevel } from "../../../lib/review-marks";
 import { DRAFT_TICKS, type DraftContent, type DraftTick } from "../../../lib/review-draft";
 import { CleanupCheck, type CleanupResult } from "../../../components/verify/CleanupCheck";
 
-export type PartnerOption = { id: string; name: string; feeBps: number; active: boolean; status: string };
 export type Counted = { pagesSaved: number; earlierVerified: number; warnings: number };
 
 // Today's proof levels P1 to P4 under the names of the approved mock-ups. The scale itself is not changed here.
@@ -35,7 +34,7 @@ export function Decision({
   saveError,
   counted,
   prices,
-  partners,
+  claim,
   busy,
   error,
   onDecide,
@@ -52,7 +51,7 @@ export function Decision({
   saveError: string;
   counted: Counted;
   prices: PriceAtLevel[];
-  partners: PartnerOption[];
+  claim: { view: ReviewClaim | null | undefined; named: string; record: boolean };
   busy: "" | "approve" | "reject" | "request_info" | "note";
   error: string;
   onDecide: (d: "approve" | "reject" | "request_info") => void;
@@ -149,19 +148,7 @@ export function Decision({
         </div>
       )}
 
-      {partners.length > 0 && (
-        <label>
-          <span className="field-label">Partner</span>
-          <select value={draft.partnerId} onChange={(e) => set({ partnerId: e.target.value })} className="field">
-            <option value="">No partner</option>
-            {partners.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}, {bpsToPercent(p.feeBps)} of each sale
-              </option>
-            ))}
-          </select>
-        </label>
-      )}
+      <PartnerClaim claim={claim.view} named={claim.named} record={claim.record} />
 
       {cleanup.shown && (
         <CleanupCheck

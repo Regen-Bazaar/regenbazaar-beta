@@ -14,6 +14,7 @@ import { NextUp, badgeIcon } from "./MyImpact";
 import { CreatorSignIn, useCreatorSession } from "./CreatorSignIn";
 import { FeedbackButton } from "../feedback/FeedbackButton";
 import { ShareLink } from "../profile/ShareLink";
+import { PartnerLogo } from "../partners/PartnerBits";
 import { useCreatorProgress } from "./creator-data";
 import { areaIcon, areaName, fmtDate, plural } from "./data";
 import type { CreatorImpactRow, TrackMark, TrackStep } from "../../lib/creator-screen";
@@ -317,6 +318,16 @@ function ImpactCard({ r, onChange }: { r: Row; onChange: () => void }) {
         </div>
       </div>
       <Track track={r.track} />
+
+      {r.partner && (
+        <div className={`pline ${r.partner.tone ? `pline-${r.partner.tone}` : ""}`}>
+          <PartnerLogo partner={r.partner} />
+          <div>
+            <b>{r.partner.title}</b>
+            <span className="label">{r.partner.text}</span>
+          </div>
+        </div>
+      )}
 
       {r.notice?.kind === "asked" && (
         <div className="note">

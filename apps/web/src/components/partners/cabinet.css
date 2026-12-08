@@ -24,11 +24,6 @@
 .pc .ev-act { grid-template-columns: 44px minmax(0, 1fr) auto; }
 .pc .ev b { text-wrap: pretty; }
 .pc .ev .avatar { border-color: var(--rb-line); background: var(--rb-raised); font-weight: 600; }
-.popt { display: flex; flex-direction: column; gap: 8px; }
-.popt .opt .plogo { width: 44px; height: 44px; }
-.walletbox { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; }
-.walletbox b { display: block; font-size: 1rem; font-weight: 600; line-height: 1.25; }
-.walletbox .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
 .pc-total { font-size: 2rem; }
 .jlead { max-width: 60ch; margin-top: -8px; font-size: 1.125rem; line-height: 1.45; }
 /* Steps that were done and are still to come. */
@@ -65,6 +60,10 @@
 .pi-r .label, .ps-r .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
 .pi-r .s, .pi-r .m { grid-column: 2; }
 .pi-r .s .mark { white-space: normal; }
+.pi-act { justify-self: start; min-height: 44px; margin-top: 6px; }
+.pc-count { display: inline-grid; min-width: 22px; height: 22px; place-items: center; padding-inline: 6px; border-radius: 11px; background: var(--rb-accent); color: var(--rb-on-primary); font-size: 0.8125rem; font-weight: 600; }
+.walletbox-l { grid-template-columns: 56px minmax(0, 1fr); }
+.walletbox-l .emblem { width: 56px; }
 .pi-r .m { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 1rem; }
 
 /* Purchases. */
@@ -113,9 +112,14 @@
   .pi-r .emblem { grid-row: auto; }
   .pi-r .s, .pi-r .m { grid-column: auto; }
   .pi-r .m { display: contents; }
+  .pi-r .m > .pi-act { grid-column: 4 / -1; justify-self: end; margin: 0; }
   .pi-h > :last-child, .pi-r .m > :last-child { text-align: right; }
   .pi-r .lab { display: none; }
   .ps-r { grid-template-columns: 7em minmax(0, 1fr) 6em 8em 8.5em; gap: 16px; align-items: center; padding: 8px 18px; }
   .ps-r .textlink { margin: 0; justify-self: end; }
   .ps-r .q { display: none; }
 }
+.pc-facts { padding: 4px 14px; }
+.pc-facts > li { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 0; line-height: 1.35; }
+.pc-facts > li + li { border-top: 1px solid var(--rb-line); }
+.pc-facts .ic { color: var(--rb-muted); }

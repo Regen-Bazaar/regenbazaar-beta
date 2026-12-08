@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { useAccount } from "wagmi";
-import { getAddress, isAddress, stringToHex } from "viem";
+import { isAddress } from "viem";
 import { createSiweMessage } from "viem/siwe";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
 import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, bpsToPercent } from "../../lib/partner-share";
@@ -15,10 +15,11 @@ import { CreatorSignIn, useCreatorSession } from "../my-impact/CreatorSignIn";
 import { FeedbackButton } from "../feedback/FeedbackButton";
 import { SPLIT_COLORS, SplitBar } from "../impact/parts";
 import { useConnectWallet } from "../useConnectWallet";
-import { usePrivyLogin, type Eip1193 } from "../PrivyLogin";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
+import { useSignAt } from "./useSignAt";
+import "./partners.css";
 import "./cabinet.css";
 
 type Kind = "same" | "other" | "safe";
@@ -148,31 +149,19 @@ function Message({ icon, title, children }: { icon: IconName; title: string; chi
 
 /** Signs with the wallet at `expected`: the one in use, or, with email sign-in on, any wallet connected through it. */
 function useSiwe() {
-  const { address, chainId, connector } = useAccount();
-  const privy = usePrivyLogin();
+  const { chainId } = useAccount();
+  const signAt = useSignAt();
   return useCallback(
     async (statement: string, expected: string, wrong: (got: string) => string): Promise<Signed> => {
-      let provider = privy ? await privy.providerFor(expected) : null;
-      if (!provider) {
-        if (address?.toLowerCase() === expected.toLowerCase() && connector) provider = (await connector.getProvider()) as Eip1193;
-        else if (privy) {
-          privy.connectOther();
-          throw new Error(`Connect ${short(expected)} in the window that opened, then press the button again.`);
-        } else if (!address) throw new Error("Connect your wallet to sign.");
-        else throw new Error(wrong(short(address)));
-      }
-      const account = getAddress(expected);
+      const wallet = await signAt(expected, wrong);
       const n = await fetch("/api/creator/nonce", { method: "POST" });
       if (!n.ok) throw new Error("Signing could not start. Nothing was saved.");
       const { nonce } = (await n.json()) as { nonce: string };
       const now = new Date();
-      const message = createSiweMessage({ address: account, chainId: chainId ?? 421614, domain: window.location.host, nonce, uri: window.location.origin, version: "1", statement, issuedAt: now, expirationTime: new Date(now.getTime() + NONCE_TTL_MS) });
-      const signature = (await provider.request({ method: "personal_sign", params: [stringToHex(message), account] }).catch(() => {
-        throw new Error("You closed the request in your wallet. Nothing was signed and nothing changed.");
-      })) as string;
-      return { message, signature };
+      const message = createSiweMessage({ address: wallet.account, chainId: chainId ?? 421614, domain: window.location.host, nonce, uri: window.location.origin, version: "1", statement, issuedAt: now, expirationTime: new Date(now.getTime() + NONCE_TTL_MS) });
+      return { message, signature: await wallet.sign(message) };
     },
-    [address, chainId, connector, privy],
+    [chainId, signAt],
   );
 }
 

@@ -14,6 +14,8 @@ import { partnerState, type PartnerState } from "./partner-public";
 import { membersOf, type Member } from "./partner-members";
 import { sdgNumbers } from "./sdg";
 import { termsText } from "./partner-terms";
+import { claimsOf, type CabinetClaim } from "./partner-claims-list";
+import { confirmationKind } from "./partner-claim";
 
 export type ImpactStatus = "sale" | "sold" | "paused" | "withdrawn" | "removed";
 
@@ -67,6 +69,9 @@ export interface Cabinet {
     walletUrl: string | null;
   };
   impacts: CabinetImpact[];
+  claims: CabinetClaim[]; // name this partner and are not listed with it
+  records: boolean; // the partner's own record answers, so its team is not asked
+  inviteLink: string | null; // /tokenize with this partner preselected, while it takes new impacts
   onSale: number;
   sales: CabinetSales | null; // null: the purchase record cannot be read, so no number is shown
   members: Member[];
@@ -208,6 +213,9 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       walletUrl: explorer ? `${explorer}/address/${p.payoutAddress}` : null,
     },
     impacts,
+    claims: await claimsOf(db, partnerId, impacts.map((i) => i.submissionId)),
+    records: confirmationKind(p) === "machine",
+    inviteLink: p.public && p.slug && p.active && p.status === "active" ? `/tokenize?partner=${p.slug}` : null,
     onSale: impacts.filter((i) => i.status === "sale").length,
     sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
     members: await membersOf(db, partnerId),

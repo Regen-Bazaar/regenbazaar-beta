@@ -11,6 +11,7 @@ import {
 import { isAddress } from "viem";
 import { galleryLinks } from "./tokenize/links";
 import { parsePhotoAttach } from "./media";
+import { isUuid } from "./uuid";
 
 const MAX_TITLE = 200;
 const MAX_DESCRIPTION = 5000;
@@ -32,6 +33,7 @@ export interface SubmitBody {
   photos: Ok<ReturnType<typeof parsePhotoAttach>>;
   mediaUris: string[];
   actions: unknown[] | undefined;
+  claimedPartnerId: string | null; // whether it can be claimed is checked against the database by the caller
 }
 
 export type SubmitBodyCheck = { ok: true; value: SubmitBody } | { ok: false; error: string };
@@ -64,6 +66,9 @@ export function parseSubmitBody(body: Record<string, unknown>): SubmitBodyCheck 
   const photos = parsePhotoAttach(body.photos);
   if (!photos.ok) return photos;
 
+  const claimed = body.claimedPartnerId ?? null;
+  if (claimed !== null && !(typeof claimed === "string" && isUuid(claimed))) return { ok: false, error: "the partner is not valid" };
+
   // Evidence links: plain http(s) URLs only (rendered as links, never embedded).
   const givenMedia = Array.isArray(body.mediaUris)
     ? (body.mediaUris as unknown[])
@@ -90,6 +95,7 @@ export function parseSubmitBody(body: Record<string, unknown>): SubmitBodyCheck 
       photos: photos.value,
       mediaUris,
       actions: Array.isArray(body.actions) ? (body.actions as unknown[]).slice(0, 40) : undefined,
+      claimedPartnerId: claimed === null ? null : claimed.toLowerCase(),
     },
   };
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { PartnerLogo } from "../partners/PartnerBits";
+import { SplitBar } from "../impact/parts";
 import { actionLabel, type CostInUsd, type ExtractedActionV02, type IVResultV02, type ImpactDomain, type PriceResultV02 } from "@rb/impact-engine";
 import { Icon } from "../ui/Icon";
 import { Emblem } from "../ui/Emblem";
@@ -158,6 +160,7 @@ export function ReviewStep({
   sendError,
   draftSaved,
   networkFixed = false,
+  partner = null,
 }: {
   f: TokenizeForm;
   d: Derived;
@@ -171,6 +174,8 @@ export function ReviewStep({
   draftSaved: boolean;
   /** Sending an impact again: it stays on the network it was first sent to. */
   networkFixed?: boolean;
+  /** The partner the creator names, shown with the split before signing. */
+  partner?: { name: string; logoPath: string | null; feeBps: number } | null;
 }) {
   const fixes = fixList(problems);
   return (
@@ -230,6 +235,23 @@ export function ReviewStep({
           label="Who gets paid"
           value={f.orgName.trim() || f.payoutWallet ? `${f.orgName.trim() || "no name"}, ${f.payoutWallet ? short(f.payoutWallet) : "no wallet"}` : "not given"}
         />
+        {partner && (
+          <>
+            <div className="tk-kv">
+              <PartnerLogo partner={partner} size="s" />
+              <span>Came through</span>
+              <span className="v">{partner.name}</span>
+            </div>
+            <div className="psplit tk-psplit">
+              <span>Each sale pays</span>
+              <SplitBar creator="You" partner={{ name: "Partner", feeBps: partner.feeBps }} />
+              <p className="hint !mt-0">
+                <Icon name="sign" />
+                <span>The partner is part of what you sign.</span>
+              </p>
+            </div>
+          </>
+        )}
       </div>
       <div className="tk-fld">
         <span className="tk-label mb-2" id="change-label">

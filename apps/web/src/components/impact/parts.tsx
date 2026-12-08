@@ -35,10 +35,10 @@ export const SPLIT_COLORS = { creator: "var(--rb-ok)", partner: "var(--rb-partne
  * Where a payment goes, as the sale contract pays it in the same transaction.
  * With `amount` the legend shows amounts of one payment, otherwise shares.
  */
-export function SplitBar({ partner, amount }: { partner: { name: string; feeBps: number } | null; amount?: { value: number; digits: number } }) {
+export function SplitBar({ partner, amount, creator = "Creator" }: { partner: { name: string; feeBps: number } | null; amount?: { value: number; digits: number }; creator?: string }) {
   const split = saleSplitBps(partner?.feeBps ?? 0);
   const parts = [
-    { key: "creator" as const, name: amount ? "Creator receives" : "Creator", bps: split.creator },
+    { key: "creator" as const, name: amount ? "Creator receives" : creator, bps: split.creator },
     ...(partner && split.partner > 0 ? [{ key: "partner" as const, name: partner.name, bps: split.partner }] : []),
     { key: "platform" as const, name: "Regen Bazaar", bps: split.platform },
   ];

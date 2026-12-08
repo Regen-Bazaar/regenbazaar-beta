@@ -57,6 +57,8 @@ export interface TokenizeForm {
   hours: string;
   hourly: string;
   spent: Partial<Record<CostCategory, string>>;
+  // 1. "Did this impact come through a partner?" — the partner's id, "" for none
+  partnerId: string;
 }
 
 export const EMPTY_FORM: TokenizeForm = {
@@ -84,6 +86,7 @@ export const EMPTY_FORM: TokenizeForm = {
   hours: "",
   hourly: "",
   spent: {},
+  partnerId: "",
 };
 
 const EXAMPLE_TEXT =
@@ -296,6 +299,7 @@ export function toSubmitBody(f: TokenizeForm, holding?: string): Record<string, 
       periodEnd: f.periodEnd || undefined,
     },
     cost: buildCost(f) ?? undefined,
+    claimedPartnerId: f.partnerId || undefined,
     photos:
       holding && f.photos.length > 0
         ? { holding, ids: f.photos.slice(0, PHOTO_LIMITS.maxPhotos).map((p) => p.id), cover: f.photos[0].id, consent: f.consent }

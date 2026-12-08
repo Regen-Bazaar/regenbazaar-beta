@@ -189,3 +189,16 @@
   .hm-several .hm-top2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 40px; align-items: center; }
   .hm-several .pcells { padding-top: 20px; border-top: 1px solid var(--rb-line); }
 }
+
+/* The partner choice, a partner named on an impact, and the line about its answer. */
+.popt { display: flex; flex-direction: column; gap: 8px; }
+.popt .opt .plogo { width: 44px; height: 44px; }
+.walletbox { display: grid; grid-template-columns: 44px minmax(0, 1fr); gap: 12px; align-items: center; }
+.walletbox b { display: block; font-size: 1rem; font-weight: 600; line-height: 1.25; }
+.walletbox .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
+.pline { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 10px; align-items: start; padding: 10px 12px; border-radius: var(--rb-r-ctl); background: var(--rb-raised); line-height: 1.35; }
+.pline .plogo { width: 28px; height: 28px; border-radius: 7px; font-size: 15px; }
+.pline b { display: block; font-weight: 600; }
+.pline .label { display: block; font-size: 0.875rem; color: var(--rb-muted); overflow-wrap: anywhere; }
+.pline-ok { background: var(--rb-ok-tint); }
+.pline-no { background: var(--rb-accent-tint); }

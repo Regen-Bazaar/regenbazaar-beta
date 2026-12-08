@@ -435,4 +435,21 @@ CREATE TABLE IF NOT EXISTS "partner_invites" (
   "revoked_at" timestamp with time zone
 );
 CREATE INDEX IF NOT EXISTS "partner_invites_partner_idx" ON "partner_invites" ("partner_id");
+ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "claimed_partner_id" uuid REFERENCES "partners"("id");
+CREATE TABLE IF NOT EXISTS "partner_confirmations" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "submission_id" uuid NOT NULL REFERENCES "impact_submissions"("id"),
+  "partner_id" uuid NOT NULL REFERENCES "partners"("id"),
+  "kind" varchar(10) NOT NULL,
+  "answer" varchar(10) NOT NULL,
+  "source_ref" jsonb,
+  "member_wallet" varchar(42),
+  "member_name" text,
+  "reason" text,
+  "signed_text" text,
+  "signature" varchar(132),
+  "report_signature" varchar(132),
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "partner_confirmations_submission_idx" ON "partner_confirmations" ("submission_id");
 `;

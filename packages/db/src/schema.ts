@@ -19,6 +19,7 @@ import {
   primaryKey,
   uniqueIndex,
   index,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
@@ -165,6 +166,9 @@ export const impactSubmissions = pgTable(
     submitReport: text("submit_report"),
     submitMessage: text("submit_message"),
     submitSignature: varchar("submit_signature", { length: 132 }),
+    // "This impact came through <partner>": the creator's claim, part of the signed report. A claim alone attaches
+    // nothing: approval also needs the partner's confirmation.
+    claimedPartnerId: uuid("claimed_partner_id").references((): AnyPgColumn => partners.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -295,6 +299,32 @@ export const partnerMembers = pgTable(
     uniqueIndex("partner_members_active_idx").on(t.partnerId, t.wallet).where(sql`removed_at is null`),
     index("partner_members_wallet_idx").on(t.wallet),
   ],
+);
+
+// The partner's side of an attachment: a member's signed answer, or the record the server read at approval. The latest
+// row for the report as it stands now counts (report_signature changes when the creator sends the impact again).
+export const partnerConfirmations = pgTable(
+  "partner_confirmations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => impactSubmissions.id),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id),
+    kind: varchar("kind", { length: 10 }).notNull(), // machine | member
+    answer: varchar("answer", { length: 10 }).notNull(), // ours | not_ours
+    sourceRef: jsonb("source_ref"), // machine: the record read, e.g. { source, id, ownership }
+    memberWallet: varchar("member_wallet", { length: 42 }),
+    memberName: text("member_name"),
+    reason: text("reason"), // why it is not theirs; shown to the creator and the validator
+    signedText: text("signed_text"),
+    signature: varchar("signature", { length: 132 }),
+    reportSignature: varchar("report_signature", { length: 132 }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("partner_confirmations_submission_idx").on(t.submissionId)],
 );
 
 // Off-chain primary listing for a v2 "impact collection": registered at approve-time (no mint), an
