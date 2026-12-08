@@ -363,10 +363,10 @@ test("internal notes stay internal: separate from the public reason, absent from
   const publicText = JSON.stringify(await publicRes.json());
   assert.ok(!publicText.includes(secret), "not in the public list");
   // the public list keeps exactly the columns of impact_submissions, less the signed report text (it holds the exact
-  // place): no field of a new table leaks into it
+  // place) and the partner the creator named (unconfirmed until approval): no field of a new table leaks into it
   const cols = ((await db.execute(sql`select column_name from information_schema.columns where table_name = 'impact_submissions'`)) as unknown as { rows: { column_name: string }[] }).rows
     .map((r) => r.column_name)
-    .filter((c) => c !== "submit_report");
+    .filter((c) => c !== "submit_report" && c !== "claimed_partner_id");
   const keys = Object.keys((JSON.parse(publicText) as Record<string, unknown>[])[0]).map((k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`));
   assert.deepEqual(keys.sort(), cols.sort());
   // a note written with the decision goes to the notes table, not into the public reason

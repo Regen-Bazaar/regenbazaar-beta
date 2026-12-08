@@ -224,6 +224,7 @@ test("a listing that fails leaves no registry row: the sale network refuses", as
   assert.equal((await approve(id, celo("10"))).status, 502);
   assert.equal((await registry()).length, 0);
   assert.equal((await listingsOf(id)).length, 0);
+  assert.equal((await db.select().from(schema.partnerConfirmations)).length, 0, "nothing reads as confirmed for a listing that failed");
   attestFails = false;
   assert.equal((await approve(id, celo("10"))).status, 200);
 });

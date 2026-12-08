@@ -7,22 +7,14 @@ import { PartnerLogo } from "../partners/PartnerBits";
 import { SplitBar } from "../impact/parts";
 import { bpsToPercent, saleSplitBps } from "../../lib/partner-share";
 import type { OfferedPartner } from "../../lib/partner-claim";
-
-/** Why the partner in the form cannot be signed for now, or null. `list` null: not read yet. */
-export function pickProblem(list: OfferedPartner[] | null, partnerId: string, chainId: number): { title: string; body: string } | null {
-  if (!list || !partnerId) return null;
-  const p = list.find((x) => x.id === partnerId);
-  if (!p || !p.open) return { title: `${p?.name ?? "The partner in your draft"} does not take new impacts now`, body: "Your draft named it. Choose again before you go on." };
-  if (p.chainIds && !p.chainIds.includes(chainId)) return { title: `${p.name} records are listed on Celo only`, body: "Switch the network with the button at the top, or choose again." };
-  return null;
-}
+import { pickProblem } from "../../lib/partner-pick";
 
 const noun = (p: OfferedPartner) => p.workNoun ?? "record";
 
 export function PartnerPick({ list, value, chainId, onChange }: { list: OfferedPartner[] | null; value: string; chainId: number; onChange: (id: string) => void }) {
   const open = (list ?? []).filter((p) => p.open);
   const problem = pickProblem(list, value, chainId);
-  if (!list || (!open.length && !value)) return null;
+  if (!open.length && !value) return null;
   const chosen = problem ? null : (open.find((p) => p.id === value) ?? null);
   const option = (id: string, on: boolean, face: React.ReactNode, name: string, line: string, off = false) => (
     <button key={id || "none"} type="button" role="radio" aria-checked={on} className={`opt ${on ? "opt-on" : ""} ${off ? "opt-locked" : ""}`} disabled={off} onClick={() => onChange(id)}>

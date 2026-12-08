@@ -214,3 +214,11 @@ test("a false record is a note to the validators; the listing does not change, a
   assert.deepEqual([after.active, after.partnerId, after.withdrawnAt], [l.active, p.id, null]);
   assert.deepEqual(Object.keys(listingPartnerRoute).filter((k) => ["POST", "PUT", "PATCH"].includes(k)), []);
 });
+
+test("a partner that was not read cannot be signed for: nothing is signed that was not shown", async () => {
+  const { pickProblem } = await import("../src/lib/partner-pick");
+  const id = "00000000-0000-0000-0000-000000000001";
+  assert.equal(pickProblem(null, "", CHAIN), null);
+  assert.match(pickProblem(null, id, CHAIN)?.title ?? "", /not read yet/);
+  assert.match(pickProblem([], id, CHAIN)?.title ?? "", /does not take new impacts/);
+});

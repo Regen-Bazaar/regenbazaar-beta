@@ -355,17 +355,6 @@ export async function POST(req: Request) {
     cleanup = checked;
     cleanup.cleanup.approvalTx = await findApprovalTx(checked.cleanup);
   }
-  // The partner's side of the attachment, for a record our server read itself.
-  if (cleanup && partnerId) {
-    await db.insert(partnerConfirmations).values({
-      submissionId,
-      partnerId,
-      kind: "machine",
-      answer: "ours",
-      sourceRef: { source: cleanup.cleanup.source, chainId: cleanup.cleanup.chainId, id: cleanup.cleanup.submissionId, ownership: cleanup.ownership },
-      reportSignature: target.submitSignature,
-    });
-  }
   if (decision === "reject") {
     // Stored proof page text is deleted when an impact is rejected (fingerprints and results stay). If this fails,
     // nothing is rejected yet and the validator can try again.
@@ -408,6 +397,17 @@ export async function POST(req: Request) {
     let result;
     try {
       result = await registerListing(db, net, submissionId, partnerId, actor, approval, cleanup);
+      // The partner's side of the attachment, for a record our server read itself: kept only once it is listed.
+      if (cleanup && partnerId && result.partnerId === partnerId) {
+        await db.insert(partnerConfirmations).values({
+          submissionId,
+          partnerId,
+          kind: "machine",
+          answer: "ours",
+          sourceRef: { source: cleanup.cleanup.source, chainId: cleanup.cleanup.chainId, id: cleanup.cleanup.submissionId, ownership: cleanup.ownership },
+          reportSignature: target.submitSignature,
+        });
+      }
     } catch (e) {
       // Keep it in the queue so the reviewer sees the failure and can retry (re-approving is idempotent).
       const error = e instanceof Error ? e.message.slice(0, 300) : "listing failed";

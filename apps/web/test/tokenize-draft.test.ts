@@ -65,6 +65,7 @@ test("an untouched form is not a draft; the saved time reads as today, yesterday
   assert.equal(isEmptyForm(EMPTY_FORM), true);
   assert.equal(isEmptyForm({ ...EMPTY_FORM, title: "x" }), false);
   assert.equal(isEmptyForm({ ...EMPTY_FORM, payoutWallet: "0x0000000000000000000000000000000000000001" }), true, "the connected wallet alone is not a draft");
+  assert.equal(isEmptyForm({ ...EMPTY_FORM, partnerId: "00000000-0000-0000-0000-000000000001" }), true, "a partner's link alone is not a draft");
   const now = new Date(2026, 10, 28, 15, 0);
   assert.equal(savedText(new Date(2026, 10, 28, 14, 2).toISOString(), now), "14:02");
   assert.equal(savedText(new Date(2026, 10, 27, 18, 40).toISOString(), now), "yesterday 18:40");

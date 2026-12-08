@@ -49,6 +49,8 @@ export async function answerImpact(db: DB, partnerId: string, wallet: string, ra
     .limit(1);
   if (!row) return NOT_FOUND; // not an impact that names this partner
   if (confirmationKind(partner) !== "member") return refuse(409, "your own record answers for these impacts");
+  // The creator and the validator read the reason.
+  if (reason && !(await moderate(reason)).allowed) return refuse(422, "this reason could not be accepted");
   if (!partner.active || (partner.status !== "active" && partner.status !== "closed")) return refuse(409, "answers are closed while the partnership is stopped or ended");
   if (row.s.status !== "pending_verification") return refuse(409, "this impact is already decided; the answer cannot change");
 

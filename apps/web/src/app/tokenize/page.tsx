@@ -48,7 +48,8 @@ import type { PhotoRef } from "../../lib/media-limits";
 import { SUBMIT_STATEMENT, reportResource } from "../../lib/creator-constants";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
 import { useConnectWallet } from "../../components/useConnectWallet";
-import { PartnerPick, pickProblem } from "../../components/tokenize/PartnerPick";
+import { PartnerPick } from "../../components/tokenize/PartnerPick";
+import { pickProblem } from "../../lib/partner-pick";
 import type { OfferedPartner } from "../../lib/partner-claim";
 import "./tokenize.css";
 
