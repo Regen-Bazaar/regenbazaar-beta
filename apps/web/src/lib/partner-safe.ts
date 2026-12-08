@@ -20,7 +20,8 @@ const client = (net: Network) => createPublicClient({ chain: net.chain, transpor
 const live: ChainProbe = {
   hasCode: async (net, address) => {
     const code = await client(net).getCode({ address: address as Hex });
-    return !!code && code !== "0x";
+    // 0xef0100…: an ordinary wallet that delegates to a smart account (EIP-7702). Its key still signs.
+    return !!code && code !== "0x" && !code.toLowerCase().startsWith("0xef0100");
   },
   owners: async (net, address) => {
     try {
@@ -41,6 +42,14 @@ export async function saleNetworks(db: DB, partnerId: string): Promise<Network[]
   const rows = await db.selectDistinct({ chainId: listings.chainId }).from(listings).where(and(eq(listings.partnerId, partnerId), isNotNull(listings.chainId)));
   const own = rows.map((r) => networkByChainId(r.chainId)).filter((n): n is Network => !!n);
   return own.length ? own : enabledNetworks();
+}
+
+/** Whether there is a contract at this address on any sale network. Throws when none says so and one did not answer. */
+export async function isContract(address: string, networks: Network[]): Promise<boolean> {
+  const answers = await Promise.allSettled(networks.map((n) => probe.current.hasCode(n, address)));
+  if (answers.some((a) => a.status === "fulfilled" && a.value)) return true;
+  if (answers.some((a) => a.status === "rejected")) throw new Error("a network did not answer");
+  return false;
 }
 
 export type SafeCheck =

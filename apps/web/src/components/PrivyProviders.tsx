@@ -1,7 +1,7 @@
 "use client";
 // Loaded only when NEXT_PUBLIC_PRIVY_APP_ID is set (see Providers). Privy's own wagmi config: Privy supplies the
 // connectors (the embedded wallet made at email sign-in, and outside wallets through its window).
-import { PrivyProvider, usePrivy } from "@privy-io/react-auth";
+import { PrivyProvider, usePrivy, useWallets } from "@privy-io/react-auth";
 import { WagmiProvider, createConfig } from "@privy-io/wagmi";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { http, type Chain } from "viem";
@@ -19,8 +19,21 @@ const config = createConfig({
 });
 
 function Login({ children }: { children: ReactNode }) {
-  const { ready, login, logout } = usePrivy();
-  const value = useMemo(() => ({ ready, login: () => login(), logout }), [ready, login, logout]);
+  const { ready, login, logout, connectWallet } = usePrivy();
+  const { wallets } = useWallets();
+  const value = useMemo(
+    () => ({
+      ready,
+      login: () => login(),
+      logout,
+      providerFor: async (address: string) => {
+        const w = wallets.find((x) => x.address.toLowerCase() === address.toLowerCase());
+        return w ? await w.getEthereumProvider() : null;
+      },
+      connectOther: () => connectWallet(),
+    }),
+    [ready, login, logout, connectWallet, wallets],
+  );
   return <PrivyLoginContext.Provider value={value}>{children}</PrivyLoginContext.Provider>;
 }
 

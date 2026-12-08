@@ -17,7 +17,7 @@ export const OUR_RIGHTS: [string, string][] = [
   ["End the partnership", "Impacts on sale still pay you"],
 ];
 
-const pct = (bps: number) => `${bpsToPercent(bps)}%`;
+const pct = bpsToPercent; // carries the % sign
 
 /** The full text of the terms for a share. Its fingerprint is part of what the partner signs. */
 export function termsText(feeBps: number): string {
@@ -43,9 +43,9 @@ export function termsText(feeBps: number): string {
 
 export const termsHash = (feeBps: number) => keccak256(stringToBytes(termsText(feeBps)));
 
-/** The statement of the acceptance message: the wallet shows it as written. One line, ASCII. */
+/** The statement of the acceptance message: the wallet shows it as written. One line, ASCII, and no % sign (Sign-In with Ethereum does not allow it). */
 export function acceptStatement(a: { partnerId: string; feeBps: number; payoutWallet: string }): string {
-  return `I accept the Regen Bazaar partner terms, version ${TERMS_VERSION}. Partner ${a.partnerId.toLowerCase()}. Share ${pct(a.feeBps)} (${a.feeBps} basis points) of each sale. Payout wallet ${a.payoutWallet.toLowerCase()}. Terms fingerprint ${termsHash(a.feeBps)}.`;
+  return `I accept the Regen Bazaar partner terms, version ${TERMS_VERSION}. Partner ${a.partnerId.toLowerCase()}. Share ${a.feeBps / 100} percent (${a.feeBps} basis points) of each sale. Payout wallet ${a.payoutWallet.toLowerCase()}. Terms fingerprint ${termsHash(a.feeBps)}.`;
 }
 
 /** What another payout wallet signs to show that it is the partner's. */

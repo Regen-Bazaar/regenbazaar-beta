@@ -8,7 +8,7 @@ import { consumeNonce } from "../../../../../lib/validator-auth";
 import { clientIp, rateLimit } from "../../../../../lib/rate-limit";
 import { logAction } from "../../../../../lib/action-log";
 import { findInvite } from "../../../../../lib/partner-invites";
-import { checkSafe, probe, safeRefusal, saleNetworks } from "../../../../../lib/partner-safe";
+import { checkSafe, isContract, safeRefusal, saleNetworks } from "../../../../../lib/partner-safe";
 import { TERMS_VERSION, acceptStatement, termsHash, walletStatement } from "../../../../../lib/partner-terms";
 
 export const runtime = "nodejs";
@@ -45,8 +45,7 @@ export async function POST(req: Request) {
     payout = partner.payoutAddress.toLowerCase();
     if (payout === wallet) kind = "same";
     else {
-      const networks = await saleNetworks(db, partner.id);
-      const code = await probe.current.hasCode(networks[0], payout).catch(() => null);
+      const code = await isContract(payout, await saleNetworks(db, partner.id)).catch(() => null);
       if (code === null) return refuse("the network did not answer, nothing was saved. Try again.", 503);
       kind = code ? "safe" : "other";
     }

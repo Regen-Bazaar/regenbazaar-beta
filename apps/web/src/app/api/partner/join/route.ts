@@ -4,7 +4,7 @@ import { creatorSessionWallet } from "../../../../lib/creator-auth";
 import { clientIp, rateLimit } from "../../../../lib/rate-limit";
 import { sameOrigin } from "../../../../lib/validator-auth";
 import { findInvite } from "../../../../lib/partner-invites";
-import { checkSafe, probe, saleNetworks } from "../../../../lib/partner-safe";
+import { checkSafe, isContract, saleNetworks } from "../../../../lib/partner-safe";
 
 export const runtime = "nodejs";
 
@@ -28,12 +28,21 @@ export async function POST(req: Request) {
   // A working partner: the wallet on its record is shown and cannot be changed here.
   let recordWallet: { address: string; safe: boolean; refusal: string | null } | null = null;
   if (existing && wallet) {
-    const networks = await saleNetworks(db, partner.id);
-    const safe = await probe.current.hasCode(networks[0], partner.payoutAddress).catch(() => false);
+    let safe = false;
     let refusal: string | null = null;
-    if (safe) {
-      const check = await checkSafe(partner.payoutAddress, wallet, networks);
-      if (!check.ok) refusal = check.reason === "unanswered" ? `We could not check the wallet on your record: ${check.network} did not answer.` : `The wallet on your record is a shared wallet (Safe). Sign in with one of its owners.`;
+    if (partner.payoutAddress.toLowerCase() !== wallet) {
+      const networks = await saleNetworks(db, partner.id);
+      const contract = await isContract(partner.payoutAddress, networks).catch(() => null);
+      if (contract === null) refusal = "We could not check the wallet on your record: a network did not answer. Reload the page to try again.";
+      else if (contract) {
+        safe = true;
+        const check = await checkSafe(partner.payoutAddress, wallet, networks);
+        if (!check.ok) {
+          if (check.reason === "unanswered") refusal = `We could not check the wallet on your record: ${check.network} did not answer. Reload the page to try again.`;
+          else if (check.reason === "no_safe") refusal = `The wallet on your record is not a shared wallet (Safe) on ${check.network}, where your impacts are sold. Write to Regen Bazaar.`;
+          else refusal = "The wallet on your record is a shared wallet (Safe). Sign in with one of its owners.";
+        }
+      }
     }
     recordWallet = { address: partner.payoutAddress, safe, refusal };
   }

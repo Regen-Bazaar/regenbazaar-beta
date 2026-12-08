@@ -347,3 +347,45 @@ test("a new link for a partner that signed but waits starts over", async () => {
   assert.deepEqual([row.status, row.accepted], ["invited", null]);
   assert.equal((await cabinetRoute.GET(req(`/api/partner/${inv.id}`, { cookie: who.cookie }), params(inv.id))).status, 404);
 });
+
+test("the terms and the signed statement name the share once; the statement has no % sign", () => {
+  assert.ok(termsText(250).includes("2.5% of each sale"));
+  assert.ok(!termsText(250).includes("%%"));
+  const s = acceptStatement({ partnerId: "00000000-0000-0000-0000-000000000001", feeBps: 250, payoutWallet: SAFE });
+  assert.ok(s.includes("Share 2.5 percent (250 basis points)") && !s.includes("%"), s);
+});
+
+test("a working partner's record wallet: a Safe on any sale network is never read as an ordinary wallet", async () => {
+  const adm = await staff("admin");
+  const [p] = await db.insert(schema.partners).values({ name: "Safe partner", payoutAddress: SAFE, feeBps: 250, slug: "safe-partner", public: false }).returning();
+  const signed = await signTeamAction(adm.account, { action: "partner_invite_link", partnerId: p.id });
+  const res = await linkRoute.POST(req(`/api/partners/${p.id}/invite`, { method: "POST", cookie: adm.cookie, body: { signed } }), params(p.id));
+  const t = ((await res.json()) as { link: { token: string } }).link.token;
+  const who = await person();
+  safeOwners = [who.wallet];
+
+  silent = EVERY[0];
+  safeOn = [];
+  assert.match((await open(t, who.cookie)).recordWallet.refusal, /did not answer/);
+  assert.equal((await accept(who, await acceptBody(who, { id: p.id, t }, { kind: "safe", payout: SAFE }))).status, 503);
+
+  silent = 0;
+  safeOn = [EVERY[1]];
+  const seen = await open(t, who.cookie);
+  assert.equal(seen.recordWallet.safe, true);
+  assert.match(seen.recordWallet.refusal, /not a shared wallet/);
+
+  safeOn = [...EVERY];
+  assert.equal((await open(t, who.cookie)).recordWallet.refusal, null);
+});
+
+test("the record wallet the person signed in with needs no contract check", async () => {
+  const adm = await staff("admin");
+  const who = await person();
+  const [p] = await db.insert(schema.partners).values({ name: "Own wallet", payoutAddress: who.account.address, feeBps: 250, slug: "own-wallet", public: false }).returning();
+  const signed = await signTeamAction(adm.account, { action: "partner_invite_link", partnerId: p.id });
+  const res = await linkRoute.POST(req(`/api/partners/${p.id}/invite`, { method: "POST", cookie: adm.cookie, body: { signed } }), params(p.id));
+  const t = ((await res.json()) as { link: { token: string } }).link.token;
+  silent = EVERY[0];
+  assert.deepEqual((await open(t, who.cookie)).recordWallet, { address: who.account.address, safe: false, refusal: null });
+});
