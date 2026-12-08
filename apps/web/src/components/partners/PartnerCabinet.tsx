@@ -13,6 +13,7 @@ import { Emblem } from "../ui/Emblem";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
+import "./partners.css";
 import "./cabinet.css";
 
 type Data = Cabinet & { wallet: string; role: MemberRole };

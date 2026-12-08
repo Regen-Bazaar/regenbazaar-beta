@@ -19,6 +19,7 @@ import { usePrivyLogin, type Eip1193 } from "../PrivyLogin";
 import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
+import "./partners.css";
 import "./cabinet.css";
 
 type Kind = "same" | "other" | "safe";

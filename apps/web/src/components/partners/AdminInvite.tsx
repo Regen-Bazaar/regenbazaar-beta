@@ -9,6 +9,7 @@ import type { useWalletSign } from "../useWalletSign";
 import { SplitBar } from "../impact/parts";
 import { Icon, type IconName } from "../ui/Icon";
 import { PartnerLogo } from "./PartnerBits";
+import "./partners.css";
 import "./cabinet.css";
 
 type Sign = ReturnType<typeof useWalletSign>["signAction"];

@@ -90,6 +90,7 @@ export function sanitizeForm(raw: unknown): TokenizeForm | null {
     hours: str(r.hours, 24),
     hourly: str(r.hourly, 24),
     spent: Object.fromEntries(COST_CATEGORIES.map((k) => [k, str(spentRaw[k], 24)] as const).filter(([, v]) => v !== "")),
+    partnerId: /^[0-9a-f-]{36}$/i.test(str(r.partnerId, 36)) ? str(r.partnerId, 36) : "",
   };
 }
 

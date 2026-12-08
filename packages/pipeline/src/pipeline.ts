@@ -53,6 +53,7 @@ export interface SubmissionInput {
   // The creator's proof of sending, checked by the caller: the signing payout wallet, the exact report text, the
   // message naming its hash, and the signature.
   signed?: { wallet: string; report: string; message: string; signature: string };
+  claimedPartnerId?: string | null; // "This impact came through <partner>", checked by the caller
 }
 
 export interface SubmissionLocation {
@@ -440,6 +441,7 @@ export async function prepareSubmissionV02(input: Omit<SubmissionInput, "orgId" 
     proofLinks: input.proofLinks ?? [],
     registryDeclaration: input.registry ?? null,
     proofLevel: null, // set by a validator only
+    claimedPartnerId: input.claimedPartnerId ?? null,
     ...signedColumns(input.signed),
   };
   return { values, iv };

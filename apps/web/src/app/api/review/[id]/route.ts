@@ -9,6 +9,7 @@ import { esmSuggestionFor } from "../../../../lib/esm-layers";
 import { attentionMarks, consequenceLine, median } from "../../../../lib/review-marks";
 import { creatorHistory, linksOf } from "../../../../lib/review";
 import { withdrawViewOf } from "../../../../lib/withdrawal-view";
+import { claimView } from "../../../../lib/partner-claim";
 
 export const runtime = "nodejs";
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -106,6 +107,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   return NextResponse.json({
     submission: { ...r, org: org ?? null, possibleDuplicates, esmSuggestion },
+    partnerClaim: await claimView(db, r, org?.wallet ?? ""),
     history,
     marks,
     state: state

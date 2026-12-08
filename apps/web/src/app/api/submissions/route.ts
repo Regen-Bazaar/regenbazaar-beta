@@ -15,6 +15,7 @@ import { createRunRecorder } from "../../../lib/ai-runs";
 import { publicLocation } from "../../../lib/place";
 import { attachPhotos } from "../../../lib/media";
 import { notHidden } from "../../../lib/hidden-impacts";
+import { claimRefusal } from "../../../lib/partner-claim";
 
 export const runtime = "nodejs";
 
@@ -104,6 +105,11 @@ export async function POST(req: Request) {
   const { title, description, orgName, domain, context, location, proofLinks, registry, cost, photos, mediaUris, actions } = read.body;
   if (!orgName) return NextResponse.json({ error: "the creator name is required" }, { status: 422 });
   const payoutWallet = getAddress(signed.wallet);
+  const { claimedPartnerId } = read.body;
+  if (claimedPartnerId) {
+    const refused = await claimRefusal(await getDb(), claimedPartnerId, chainId);
+    if (refused) return NextResponse.json({ error: refused }, { status: 422 });
+  }
 
   // Used once: a signature cannot send the same report twice. Spent only after every field check.
   if (!(await consumeNonce(signed.nonce))) return NextResponse.json({ error: "this signature was already used or has expired; sign it again" }, { status: 401 });
@@ -139,6 +145,7 @@ export async function POST(req: Request) {
         cost,
         declaredActions: actions,
         signed: { wallet: signed.wallet, report, message, signature },
+        claimedPartnerId,
       },
       { extractor },
     );

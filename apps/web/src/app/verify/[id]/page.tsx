@@ -20,7 +20,8 @@ import { EMPTY_DRAFT, parseDraft, type DraftContent } from "../../../lib/review-
 import { ClaimMarks, CostSection, FactTiles, ScoreSection, SiteSection, type ReviewChoice, type SubmissionV02 } from "../ReviewV02";
 import { Evidence, type StoredPage } from "../Evidence";
 import { APPROVE_STATEMENT, approvalDecision, approvalResource } from "../../../lib/validator-constants";
-import { Decision, levelName, type Counted, type PartnerOption } from "./Decision";
+import { Decision, levelName, type Counted } from "./Decision";
+import { attachedPartner, type ReviewClaim } from "./PartnerClaim";
 import { cleanupKey, type CleanupResult } from "../../../components/verify/CleanupCheck";
 import { WithdrawAsk, WithdrawStatus } from "../../../components/verify/Withdraw";
 import type { WithdrawView } from "../../../lib/withdrawal-view";
@@ -44,6 +45,7 @@ type Sub = SubmissionV02 & {
 };
 type Workspace = {
   submission: Sub;
+  partnerClaim: ReviewClaim | null;
   history: { items: { id: string; title: string; status: string; proofLevel: string | null; createdAt: string; withdrawn: boolean; decision: string | null }[]; summary: CreatorHistorySummary };
   marks: Mark[];
   state: { state: string; openedBy: string | null; openedAt: string | null; placeNames: string[]; proofStatus: string };
@@ -85,7 +87,6 @@ export default function ImpactPage() {
   const { sign } = useWalletSign(me.user?.wallet);
   const [w, setW] = useState<Workspace | null>(null);
   const [status, setStatus] = useState<number | null>(null);
-  const [partners, setPartners] = useState<PartnerOption[]>([]);
   const [draft, setDraft] = useState<DraftContent>(EMPTY_DRAFT);
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const [saveError, setSaveError] = useState("");
@@ -114,7 +115,7 @@ export default function ImpactPage() {
   }, [id]);
 
   // First read (who had it open before me), then tell the server I opened it (starts the automatic proof check once),
-  // then read again; then the draft and the partner list.
+  // then read again; then the draft.
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
@@ -144,8 +145,6 @@ export default function ImpactPage() {
         setSaveError("The draft could not be read; changes are not saved until you reload");
       }
       setDraftLoaded(true);
-      const pr = await fetch("/api/partners", { headers: sharedHeaders() }).catch(() => null);
-      if (pr?.ok) setPartners(((await pr.json()) as PartnerOption[]).filter((p) => p.active && p.status === "active"));
     })();
   }, [id, load]);
 
@@ -191,7 +190,7 @@ export default function ImpactPage() {
   const choice: ReviewChoice = { proofLevel: draft.level, esm: draft.esm };
   const onChoice = (c: ReviewChoice) => onDraft({ ...draft, level: c.proofLevel as DraftContent["level"], esm: c.esm as DraftContent["esm"] });
 
-  async function signApproval(sub: Sub | undefined) {
+  async function signApproval(sub: Sub | undefined, partnerId: string) {
     if (!sub) throw new Error("The impact is not loaded yet.");
     const listedOn = sub.chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(sub.chainId);
     if (!listedOn) throw new Error("This impact's network is not available.");
@@ -200,16 +199,16 @@ export default function ImpactPage() {
       submissionId: id,
       proofLevel: d.level || sub.proofLevel || null,
       esm: d.esm ? Number(d.esm) : null,
-      partnerId: d.partnerId || null,
+      partnerId: partnerId || null,
       creatorSignature: sub.submitSignature ?? null,
     });
     const { message, signature } = await sign({ statement: APPROVE_STATEMENT, resources: [approvalResource(decisionText)], chainId: listedOn.chain.id });
     return { decision: decisionText, message, signature };
   }
 
-  // The DeCleanup cleanup typed for this approval, if the chosen partner is DeCleanup.
-  const isDeCleanup = (partnerId: string) => partners.some((p) => p.id === partnerId && p.name.trim().toLowerCase() === "decleanup");
-  const typedCleanup = (d: DraftContent) => (isDeCleanup(d.partnerId) && d.cleanup?.id ? d.cleanup : undefined);
+  // A cleanup is typed only when the creator named the partner that has its own record, and it can be attached.
+  const takesRecord = (c: ReviewClaim | null | undefined) => !!c && c.kind === "machine" && c.state === "active" && !c.self;
+  const typedCleanup = (d: DraftContent) => (takesRecord(w?.partnerClaim) && d.cleanup?.id ? d.cleanup : undefined);
 
   async function checkCleanup() {
     const c = typedCleanup(draftRef.current);
@@ -255,12 +254,20 @@ export default function ImpactPage() {
       deciding.current = false;
       return;
     }
+    // The partner is not chosen here: it follows from the claim, the partner's answer and, for a record, the number.
+    const partnerId = decision === "approve" ? attachedPartner(fresh?.partnerClaim ?? w?.partnerClaim, !!typed) : "";
+    if (decision === "approve" && partnerId !== attachedPartner(w?.partnerClaim, !!typed)) {
+      setError("The partner's side changed while this page was open. Read the Partner block, then press Verify and list again.");
+      setBusy("");
+      deciding.current = false;
+      return;
+    }
     // A signed-in validator signs the approval with their wallet: the exact decision (level, ESM, partner, and the
     // creator's own signature) goes into the token's metadata. No fee, nothing on-chain.
     let approval: { decision: string; message: string; signature: string } | undefined;
     if (decision === "approve" && me.mode === "personal") {
       try {
-        approval = await signApproval(fresh?.submission ?? s);
+        approval = await signApproval(fresh?.submission ?? s, partnerId);
       } catch (e) {
         setError(e instanceof Error ? e.message : "The approval was not signed. Nothing was sent; your draft is kept.");
         setBusy("");
@@ -277,7 +284,7 @@ export default function ImpactPage() {
         note: draftRef.current.reason.trim() || undefined,
         proofLevel: draftRef.current.level || undefined,
         esm: draftRef.current.esm ? Number(draftRef.current.esm) : undefined,
-        partnerId: decision === "approve" && draftRef.current.partnerId ? draftRef.current.partnerId : undefined,
+        partnerId: partnerId || undefined,
         internalNote: draftRef.current.note.trim() || undefined,
         approval,
         cleanup: typed,
@@ -610,14 +617,14 @@ export default function ImpactPage() {
                   saveError={saveError}
                   counted={counted}
                   prices={w.consequence}
-                  partners={partners}
+                  claim={{ view: w.partnerClaim, named: s.createdAt, record: !!typedCleanup(draft) }}
                   busy={busy}
                   error={error}
                   onDecide={(d) => void decide(d)}
                   onAddNote={() => void addNote()}
                   notes={w.notes}
                   others={others}
-                  cleanup={{ shown: isDeCleanup(draft.partnerId), result: cleanupResult, checking, onCheck: () => void checkCleanup() }}
+                  cleanup={{ shown: takesRecord(w.partnerClaim), result: cleanupResult, checking, onCheck: () => void checkCleanup() }}
                 />
               )}
 

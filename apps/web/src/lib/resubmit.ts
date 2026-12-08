@@ -14,6 +14,7 @@ import type { SignedReport } from "./signed-report";
 import { consumeNonce } from "./validator-auth";
 import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "./networks";
 import { OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
+import { claimRefusal } from "./partner-claim";
 
 type Sub = typeof impactSubmissions.$inferSelect;
 export type EditResult = { status: number; body: Record<string, unknown> };
@@ -82,6 +83,7 @@ export function formOf(s: Sub, orgName: string, orgWallet: string): TokenizeForm
     hours: numText(cost?.volunteerHours),
     hourly: numText(cost?.hourlyValue),
     spent: cost?.spent ? Object.fromEntries(COST_CATEGORIES.map((k) => [k, numText(cost.spent?.[k])] as const).filter(([, v]) => v !== "")) : {},
+    partnerId: s.claimedPartnerId ?? "",
   };
 }
 
@@ -121,6 +123,10 @@ export async function resubmit(db: DB, id: string, wallet: string, read: Extract
   if (read.signed.chainId !== listedChainId(own.s)) {
     return { status: 401, body: { error: "the signature was made for another network; sign it again on the impact's network" } };
   }
+  if (b.claimedPartnerId) {
+    const refused = await claimRefusal(db, b.claimedPartnerId, listedChainId(own.s));
+    if (refused) return { status: 422, body: { error: refused } };
+  }
   if (!(await consumeNonce(read.signed.nonce))) return { status: 401, body: { error: "this signature was already used or has expired; sign it again" } };
 
   const recorder = createRunRecorder();
@@ -133,7 +139,7 @@ export async function resubmit(db: DB, id: string, wallet: string, read: Extract
   let prepared;
   try {
     prepared = await prepareSubmissionV02(
-      { title: b.title, description: b.description, domain: b.domain, context: b.context, mediaUris: b.mediaUris, location: b.location, proofLinks: b.proofLinks, registry: b.registry, cost: b.cost, declaredActions: b.actions, signed: { wallet: read.signed.wallet, report: read.report, message: read.message, signature: read.signature } },
+      { title: b.title, description: b.description, domain: b.domain, context: b.context, mediaUris: b.mediaUris, location: b.location, proofLinks: b.proofLinks, registry: b.registry, cost: b.cost, declaredActions: b.actions, claimedPartnerId: b.claimedPartnerId, signed: { wallet: read.signed.wallet, report: read.report, message: read.message, signature: read.signature } },
       { extractor },
     );
   } catch {
