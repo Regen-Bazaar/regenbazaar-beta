@@ -6,7 +6,7 @@ const bare = (url: string) => url.replace(/^https?:\/\//, "").replace(/\/$/, "")
 
 const Site = ({ url }: { url: string }) =>
   /^https?:\/\//.test(url) ? (
-    <a className="link" href={url} target="_blank" rel="noopener noreferrer nofollow">
+    <a className="textlink max-w-full break-all" href={url} target="_blank" rel="noopener noreferrer nofollow">
       {bare(url)}
     </a>
   ) : (
