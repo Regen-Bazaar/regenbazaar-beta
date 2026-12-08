@@ -10,6 +10,7 @@ import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, useValidatorMe } from "../../../components/ValidatorBar";
 import { useWalletSign } from "../../../components/useWalletSign";
 import { SplitBar } from "../../../components/impact/parts";
+import { ActivateView, InviteForm, LinkView, day, signAndSend, type MadeLink } from "../../../components/partners/AdminInvite";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon } from "../../../components/ui/Icon";
 import { Sheet } from "../../../components/ui/Sheet";
@@ -37,6 +38,9 @@ type Partner = {
   active: boolean;
   createdAt: string;
   listings: PartnerListing[];
+  status: string;
+  invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
+  signedBy?: { name: string; at: string } | null; // admins only
 };
 
 const explorer = getNetwork(DEFAULT_NETWORK_KEY).chain.blockExplorers?.default.url ?? "";
@@ -159,6 +163,9 @@ export default function Partners() {
   const [detach, setDetach] = useState<{ p: Partner; l: PartnerListing } | null>(null);
   const [pick, setPick] = useState<Partner | null>(null);
   const [teamOf, setTeamOf] = useState<string | null>(null);
+  const [inviting, setInviting] = useState(false);
+  const [link, setLink] = useState<MadeLink | null>(null);
+  const [activating, setActivating] = useState<string | null>(null);
 
   // Admin only on the server: create, pause, resume, detach. A validator sees the list and no actions.
   const isAdmin = me.ready && (me.mode === "shared" || me.user?.role === "admin");
@@ -241,6 +248,22 @@ export default function Partners() {
     });
   }
 
+  /** A fresh one-time link for a record that exists; the earlier one stops working. */
+  async function makeLink(p: Partner) {
+    setBusy(`link:${p.id}`);
+    setError("");
+    try {
+      const d = await signAndSend<{ link: { token: string; expiresAt: string } }>(signAction, { action: "partner_invite_link", partnerId: p.id }, `/api/partners/${p.id}/invite`, {}, token);
+      setActivating(null);
+      setLink({ partnerId: p.id, name: p.name, ...d.link, recordWallet: p.status === "invited" || p.status === "accepted" ? null : p.payoutAddress });
+      await load();
+    } catch (err) {
+      setActivating(null);
+      setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+    }
+    setBusy("");
+  }
+
   const team = rows.find((p) => p.id === teamOf) ?? null;
   const hasOwner = (p: Partner) => !!p.members?.some((m) => m.role === "owner");
 
@@ -281,6 +304,12 @@ export default function Partners() {
         </p>
       )}
       {error && <ErrorNote text={error} className="mt-4 text-danger" />}
+      {!denied && isAdmin && me.mode === "personal" && (
+        <button type="button" className="btn btn-primary mt-4" onClick={() => (setError(""), setInviting(true))}>
+          <Icon name="plus" />
+          Invite a partner
+        </button>
+      )}
 
       {denied ? null : loading ? (
         <div className="mt-5">
@@ -296,16 +325,20 @@ export default function Partners() {
         </div>
       ) : rows.length === 0 ? (
         <EmptyCard icon="link" title="No partners yet">
-          {isAdmin ? "Add the first one below. Its share is paid on every sale of the impacts it is attached to." : "An admin adds partners."}
+          {isAdmin ? `${me.mode === "personal" ? "Invite the first one above." : "Add the first one below."} Its share is paid on every sale of the impacts it is attached to.` : "An admin adds partners."}
         </EmptyCard>
       ) : (
         <div className="vf-pgrid">
-          {rows.map((p) => (
+          {rows.map((p) => {
+            const pending = p.status === "invited" || p.status === "accepted";
+            return (
             <div key={p.id} className="card vf-pcard">
               <div className="flex items-start justify-between gap-4">
                 <div className="min-w-0">
                   <div className="vf-title !text-xl">{p.name}</div>
-                  {explorer ? (
+                  {p.status === "invited" ? (
+                    <span className="text-[0.9375rem] text-subtle">no payout wallet yet</span>
+                  ) : explorer ? (
                     <a href={`${explorer}/address/${p.payoutAddress}`} target="_blank" rel="noopener noreferrer" className="link font-mono text-[0.9375rem]" title={p.payoutAddress}>
                       {shortWallet(p.payoutAddress)}
                     </a>
@@ -320,8 +353,16 @@ export default function Partners() {
               </div>
               <SplitBar partner={{ name: "partner", feeBps: p.feeBps }} />
               <div className="text-[0.9375rem] text-muted">
-                {p.members && !hasOwner(p) && "No owner yet, so nobody can open its cabinet. "}
-                {p.listings.length === 0 ? (
+                {!pending && p.members && !hasOwner(p) && "No owner yet, so nobody can open its cabinet. "}
+                {p.status === "invited" ? (
+                  p.invite ? (
+                    `Link made ${day(p.invite.createdAt)}, ${new Date(p.invite.expiresAt) > new Date() ? `works until ${day(p.invite.expiresAt)}. Not signed yet` : `ended ${day(p.invite.expiresAt)}`}`
+                  ) : (
+                    "Not signed yet"
+                  )
+                ) : p.status === "accepted" ? (
+                  p.signedBy ? `${p.signedBy.name} signed the terms on ${day(p.signedBy.at)}` : "Signed, waits for an admin"
+                ) : p.listings.length === 0 ? (
                   "No impacts attached"
                 ) : (
                   <>
@@ -343,7 +384,12 @@ export default function Partners() {
                 )}
               </div>
               <div className="vf-actions">
-                {p.active ? (
+                {pending ? (
+                  <span className="mark mark-q">
+                    <Icon name="clock" />
+                    {p.status === "invited" ? "invited" : "signed, waits for you"}
+                  </span>
+                ) : p.active ? (
                   <span className="mark">
                     <Icon name="check" />
                     active
@@ -354,7 +400,18 @@ export default function Partners() {
                     paused
                   </span>
                 )}
-                {p.members && me.mode === "personal" && (
+                {isAdmin && me.mode === "personal" && p.status === "accepted" && (
+                  <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => (setError(""), setActivating(p.id))}>
+                    Check and activate
+                  </button>
+                )}
+                {isAdmin && me.mode === "personal" && (p.status === "invited" || (p.status === "active" && !hasOwner(p))) && (
+                  <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => void makeLink(p)}>
+                    <Icon name="link" />
+                    {busy === `link:${p.id}` ? "Confirm in your wallet…" : p.status === "invited" ? "Make a new link" : "Invite an owner"}
+                  </button>
+                )}
+                {!pending && p.members && me.mode === "personal" && (
                   <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => (setError(""), setTeamOf(p.id))}>
                     <Icon name="users" />
                     {hasOwner(p) ? "Team" : "Add the first owner"}
@@ -369,7 +426,7 @@ export default function Partners() {
                     {p.listings.length === 1 ? "Detach" : "Detach one"}
                   </button>
                 )}
-                {isAdmin && (
+                {isAdmin && !pending && (
                   <button
                     onClick={() => void setActive(p)}
                     disabled={busy === p.id}
@@ -381,11 +438,12 @@ export default function Partners() {
               </div>
               {isAdmin && p.active && p.listings.some((l) => l.active) && <p className="hint !mt-0">{p.listings.some((l) => !l.partnerFixed) ? "Pausing stops sales of its impacts until resumed or detached." : "Pausing stops sales of its impacts until resumed."}</p>}
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {!denied && isAdmin && (
+      {!denied && isAdmin && me.mode === "shared" && (
         <form
           className="card vf-form max-w-[760px]"
           onSubmit={async (e) => {
@@ -393,18 +451,7 @@ export default function Partners() {
             if (!formOk) return;
             // The payout wallet and share never change after this: the admin's wallet signs them.
             const fields = { name: name.trim(), payoutAddress: address.trim(), feeBps: bps };
-            let signed: Awaited<ReturnType<typeof signAction>> | undefined;
-            if (me.mode === "personal") {
-              try {
-                setBusy("new");
-                signed = await signAction({ action: "partner_create", ...fields });
-              } catch (err) {
-                setBusy("");
-                setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
-                return;
-              }
-            }
-            const ok = await call("new", "/api/partners", { method: "POST", body: JSON.stringify({ ...fields, signed }) });
+            const ok = await call("new", "/api/partners", { method: "POST", body: JSON.stringify(fields) });
             if (ok) {
               setName("");
               setAddress("");
@@ -447,6 +494,28 @@ export default function Partners() {
           </p>
         </form>
       )}
+
+      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite a partner">
+        {inviting && <InviteForm sign={signAction} adminToken={token} made={(l) => (setInviting(false), setLink(l), void load())} />}
+      </Sheet>
+      <Sheet open={!!link} onClose={() => setLink(null)} title={`Invitation link for ${link?.name ?? ""}`}>
+        {link && <LinkView key={link.token} link={link} />}
+      </Sheet>
+      <Sheet open={!!activating} onClose={() => setActivating(null)} title="Activate this partner?">
+        {activating && (
+          <ActivateView
+            key={activating}
+            partnerId={activating}
+            sign={signAction}
+            adminToken={token}
+            done={(activated) => (setActivating(null), activated && void load())}
+            newLink={() => {
+              const p = rows.find((r) => r.id === activating);
+              if (p) void makeLink(p);
+            }}
+          />
+        )}
+      </Sheet>
 
       <Sheet open={!!team} onClose={() => setTeamOf(null)} title={team ? (hasOwner(team) ? `Team of ${team.name}` : `Add the first owner of ${team.name}`) : ""}>
         {team && (
