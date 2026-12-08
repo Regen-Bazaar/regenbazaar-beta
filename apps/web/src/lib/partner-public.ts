@@ -19,9 +19,6 @@ export interface PublicPartner {
   endedAt: Date | null;
 }
 
-/** Until the join flow exists, "Become a partner" opens the community chat. */
-export const PARTNER_CONTACT = "https://t.me/regen_bazaar";
-
 /** The standard share, drawn where no single partner is meant. */
 export const STANDARD_PARTNER_BPS = 250;
 

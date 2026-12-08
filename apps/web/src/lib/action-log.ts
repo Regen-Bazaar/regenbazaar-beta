@@ -25,6 +25,7 @@ export type LogAction =
   | "partner_invite"
   | "partner_accept"
   | "partner_activate"
+  | "application_decide"
   | "validator_add"
   | "validator_remove"
   | "role_change"
@@ -41,7 +42,7 @@ export type LogAction =
 
 export type LogEntry = {
   action: LogAction;
-  objectType?: "impact" | "listing" | "partner" | "validator";
+  objectType?: "impact" | "listing" | "partner" | "validator" | "application";
   objectId?: string | null;
   before?: unknown;
   after?: unknown;

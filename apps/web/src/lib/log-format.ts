@@ -31,6 +31,7 @@ const ACTION_TEXT: Record<string, string> = {
   partner_accept: "Partner signed its terms",
   partner_activate: "Partner activated",
   partner_confirm_impact: "Partner answered about an impact",
+  application_decide: "Partner application answered",
   validator_add: "Validator added",
   validator_remove: "Validator removed",
   role_change: "Role changed",
