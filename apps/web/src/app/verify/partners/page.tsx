@@ -176,7 +176,7 @@ export default function Partners() {
   const [link, setLink] = useState<MadeLink | null>(null);
   const [activating, setActivating] = useState<string | null>(null);
 
-  // Admin only on the server: create, pause, resume, detach. A validator sees the list and no actions.
+  // Admin only on the server: create, stop and resume sales, detach. A validator sees the list and no actions.
   const isAdmin = me.ready && (me.mode === "shared" || me.user?.role === "admin");
   const queue = useApplications(token, isAdmin && !denied);
   const apps = isAdmin && view === "applications";
@@ -279,7 +279,8 @@ export default function Partners() {
   const team = rows.find((p) => p.id === teamOf) ?? null;
   const hasOwner = (p: Partner) => !!p.members?.some((m) => m.role === "owner");
   const needsOwner = (p: Partner) => isAdmin && me.mode === "personal" && p.status === "active" && !hasOwner(p);
-  const pauseNote = (p: Partner) => (p.listings.some((l) => !l.partnerFixed) ? "Pausing stops sales of its impacts until resumed or detached." : "Pausing stops sales of its impacts until resumed.");
+  // The route behind these is the emergency stop (status "suspended"), not a pause of new impacts.
+  const stopNote = (p: Partner) => `For emergencies. Stops sales of its impacts until resumed${p.listings.some((l) => !l.partnerFixed) ? " or detached" : ""}.`;
 
   // One action stands on a card; the rest are under "More".
   const moreItems = (p: Partner) => {
@@ -288,7 +289,7 @@ export default function Partners() {
       items.push({ icon: "users", title: hasOwner(p) ? "Team" : "Add the first owner", sub: hasOwner(p) ? "Add a person, remove an owner or a member" : "Add a wallet that opens its cabinet", run: () => (setError(""), setTeamOf(p.id)) });
     }
     if (needsOwner(p) && !p.active) items.push({ icon: "link", title: "Invite an owner", sub: "A one-time link to its cabinet", run: () => void makeLink(p) });
-    if (needsOwner(p) && p.active) items.push({ icon: "pause", title: "Pause", sub: pauseNote(p), run: () => void setActive(p) });
+    if (needsOwner(p) && p.active) items.push({ icon: "lock", title: "Stop sales", sub: stopNote(p), run: () => void setActive(p) });
     if (isAdmin && p.listings.length > 0) {
       items.push({ icon: "minus", title: "Detach an impact", sub: "Only on old contracts", run: () => (p.listings.length === 1 ? setDetach({ p, l: p.listings[0] }) : setPick(p)) });
     }
@@ -354,7 +355,7 @@ export default function Partners() {
           <p className="vf-lead">
             {isAdmin
               ? "A partner gets its share inside each purchase. The share is set once."
-              : "As a validator you see the queue, your own log lines and this list. An admin adds, pauses and detaches partners and manages the team."}
+              : "As a validator you see the queue, your own log lines and this list. An admin adds and detaches partners, stops and resumes their sales and manages the team."}
           </p>
           {!denied && !apps && isAdmin && me.mode === "personal" && (
             <button type="button" className="btn btn-primary" onClick={() => (setError(""), setFrom(null), setInviting(true))}>
@@ -467,8 +468,8 @@ export default function Partners() {
                   </span>
                 ) : (
                   <span className="mark mark-bad">
-                    <Icon name="pause" />
-                    paused
+                    <Icon name="lock" />
+                    sales stopped
                   </span>
                 )}
                 {isAdmin && me.mode === "personal" && p.status === "accepted" && (
@@ -491,7 +492,7 @@ export default function Partners() {
                     </button>
                   ) : (
                     <button className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void setActive(p)}>
-                      {busy === p.id ? "Saving…" : p.active ? "Pause" : "Resume"}
+                      {busy === p.id ? "Saving…" : p.active ? "Stop sales" : "Resume sales"}
                     </button>
                   ))}
                 {hasMore && (
@@ -501,7 +502,7 @@ export default function Partners() {
                   </button>
                 )}
               </div>
-              {isAdmin && p.active && !needsOwner(p) && p.listings.some((l) => l.active) && <p className="hint !mt-0">{pauseNote(p)}</p>}
+              {isAdmin && p.active && !pending && !needsOwner(p) && <p className="hint !mt-0">{stopNote(p)}</p>}
             </div>
             );
           })}

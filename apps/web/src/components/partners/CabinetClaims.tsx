@@ -227,12 +227,12 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
           )}
           {late && (
             <div className="note" role="alert">
-              <Icon name="pause" />
+              <Icon name="lock" />
               <div>
                 <b>This impact can no longer be yours</b>
                 {partner.state === "ended"
                   ? "It goes on without a partner."
-                  : `New impacts are paused${partner.stoppedAt ? ` since ${day(partner.stoppedAt)}` : ""}. It goes on without a partner, unless the pause ends before a validator verifies it.`}
+                  : `Regen Bazaar stopped your sales${partner.stoppedAt ? ` on ${day(partner.stoppedAt)}` : ""}. It goes on without a partner, unless sales are resumed before a validator verifies it.`}
               </div>
             </div>
           )}

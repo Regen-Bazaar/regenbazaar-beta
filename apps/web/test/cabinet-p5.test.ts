@@ -144,7 +144,7 @@ test("screens: two queue tabs only; Team and partner actions only for an admin; 
   const bar = src("components/ValidatorBar.tsx");
   assert.match(bar, /admin && tab\("team"/);
   const partners = src("app/verify/partners/page.tsx");
-  for (const action of ["Pause", "Detach", "Invite a partner", "Check and activate", "Add partner"]) assert.ok(partners.includes(action));
+  for (const action of ["Stop sales", "Resume sales", "Detach", "Invite a partner", "Check and activate", "Add partner"]) assert.ok(partners.includes(action));
   assert.match(partners, /isAdmin && p\.listings\.length > 0/);
   assert.match(partners, /!denied && !apps && isAdmin && me\.mode === "personal" && \(/); // invite a partner
   assert.match(partners, /!denied && !apps && isAdmin && me\.mode === "shared" && \(/); // the old form, shared access code only
