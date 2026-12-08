@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { useAccount, useSwitchChain } from "wagmi";
 import { enabledNetworks } from "../lib/networks";
@@ -11,6 +11,8 @@ import { Icon } from "./ui/Icon";
 export function WrongNetworkBanner() {
   const site = useNetwork();
   const router = useRouter();
+  const path = usePathname() ?? "";
+  const toDo = path.startsWith("/tokenize") ? "send an impact" : /^\/(partner|verify|my-impacts)(\/|$)/.test(path) ? "sign" : "buy";
   const { isConnected, chainId, chain } = useAccount();
   const { switchChain, isPending } = useSwitchChain();
   const [failed, setFailed] = useState(false);
@@ -25,7 +27,7 @@ export function WrongNetworkBanner() {
         <div>
           <b>Your wallet is on {walletName}</b>
           <span>
-            This page shows {site.chain.name}. Switch the wallet to buy here.
+            This page shows {site.chain.name}. Switch the wallet to {toDo} here.
             {failed ? " The wallet did not switch: choose the network inside the wallet." : ""}
           </span>
           <div className="flex flex-wrap gap-2">

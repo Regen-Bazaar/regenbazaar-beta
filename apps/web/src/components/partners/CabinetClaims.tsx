@@ -14,7 +14,7 @@ const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "n
 const host = (url: string) => url.replace(/^https:\/\//, "").replace(/\/$/, "");
 
 const STATE: Record<ClaimState, [string, string, IconName]> = {
-  ask: ["Waiting for you", "mark-warn", "alert"],
+  ask: ["Waiting for you", "mark-warn", "clock"],
   review: ["With the validators", "mark-q", "clock"],
   more: ["More proof asked", "mark-warn", "camera"],
   no: ["You said it is not yours", "mark-q", "x"],
@@ -149,7 +149,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
                       <Icon name="link" />
                     </span>
                     <div>
-                      <b className="break-all">{host(url)}</b>
+                      <b className="block truncate" title={url}>{host(url)}</b>
                       <span className="label">the creator&apos;s proof</span>
                     </div>
                     <Icon name="out" />

@@ -605,7 +605,7 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
               <span className="num">{sales ? sales.editions : "–"}</span>
               <span className="label">editions sold</span>
             </div>
-            {(totals.length ? totals : [{ symbol: "", amount: sales ? "0" : "–" }]).map((t) => (
+            {(totals.length ? totals : [{ symbol: "USDC", amount: sales ? "0" : "–" }]).map((t) => (
               <div className="tile" key={t.symbol}>
                 <Icon name="wallet" />
                 <span className={four(t.amount).length > 6 ? "num long" : "num"}>{four(t.amount)}</span>
@@ -635,6 +635,7 @@ function ImpactRow({ i }: { i: CabinetImpact }) {
           <Link href={`/submission/${i.submissionId}`}>{i.title}</Link>
         </b>
         <span className="label">{i.creator}</span>
+        {i.record && <span className="label">{i.record}</span>}
       </div>
       <div className="s">
         <span className={`mark ${cls}`}>

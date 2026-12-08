@@ -5,7 +5,7 @@
 // contract paid one of this partner's wallets in it.
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { formatUnits } from "viem";
-import { actionLog, editionEvents, impactSubmissions, listings, organizations, partners } from "@rb/db/schema";
+import { actionLog, editionEvents, impactSubmissions, listings, organizations, partnerConfirmations, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { networkByChainId } from "./networks";
 import { contractGenerationOf } from "./revision4";
@@ -32,6 +32,7 @@ export interface CabinetImpact {
   sdgs: number[];
   status: ImpactStatus;
   why: string | null;
+  record: string | null; // the partner's own record read at approval, e.g. "Cleanup 41 found"
   proof: number | null; // 1..4; not shown once withdrawn
   sold: number | null; // editions bought; null when the purchase record cannot be read
   maxEditions: number;
@@ -122,6 +123,12 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
           .limit(1)
       : [];
 
+  // The partner's own records that were read at approval (none is kept for a record that was not found).
+  const records = new Map(
+    (await db.select({ id: partnerConfirmations.submissionId, ref: partnerConfirmations.sourceRef }).from(partnerConfirmations).where(and(eq(partnerConfirmations.partnerId, partnerId), eq(partnerConfirmations.kind, "machine")))).map((r) => [r.id, String((r.ref as { id?: unknown } | null)?.id ?? "")]),
+  );
+  const noun = p.workNoun ?? "record";
+
   const detached = await detachedListingIds(db, partnerId);
   const rows = await db
     .select({ l: listings, title: impactSubmissions.title, domain: impactSubmissions.domain, tags: impactSubmissions.frameworkTags, proofLevel: impactSubmissions.proofLevel, creator: organizations.name })
@@ -192,6 +199,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     const level = /^P([1-4])$/.exec(r.proofLevel ?? "");
     impacts.push({
       submissionId: l.submissionId,
+      record: records.get(l.submissionId) ? `${noun[0].toUpperCase()}${noun.slice(1)} ${records.get(l.submissionId)} found` : null,
       title: r.title,
       creator: r.creator,
       domain: r.domain,

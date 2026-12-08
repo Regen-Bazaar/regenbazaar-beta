@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
-import { keccak256 } from "viem";
+import { keccak256, getAddress, isAddress } from "viem";
 import { partners, type PartnerAcceptance } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { getDb } from "../../../../../lib/db";
@@ -19,7 +19,10 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 type WalletState = { state: "ok" | "failed" | "unanswered"; lines: string[]; url: string | null };
 
-const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
+const short = (w: string) => {
+  const a = isAddress(w, { strict: false }) ? getAddress(w) : w;
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+};
 
 /** The payout wallet checked again now, as the admin reads it before signing. */
 async function walletState(db: DB, partnerId: string, a: PartnerAcceptance): Promise<WalletState> {
