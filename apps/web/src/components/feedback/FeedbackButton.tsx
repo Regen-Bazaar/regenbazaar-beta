@@ -27,10 +27,11 @@ const PAGE_NAMES: [RegExp, string][] = [
   [/^\/methodology/, "How impact is scored"],
   [/^\/roadmap/, "Roadmap"],
   [/^\/verify/, "Validator cabinet"],
+  [/^\/partner(\/|$)/, "Partner cabinet"],
 ];
 
 /** "Where did you get stuck?": a short message to the team, kept privately. No wallet address is sent. */
-export function FeedbackButton({ label = "Tell us where you got stuck", className = "textlink", icon = "chat", topic: firstTopic = "other" }: { label?: string; className?: string; icon?: IconName | null; topic?: FeedbackTopic }) {
+export function FeedbackButton({ label = "Tell us where you got stuck", className = "textlink", icon = "chat", topic: firstTopic = "other", about }: { label?: string; className?: string; icon?: IconName | null; topic?: FeedbackTopic; about?: string }) {
   const path = usePathname() ?? "/";
   const { chain } = useNetwork();
   const [open, setOpen] = useState(false);
@@ -46,7 +47,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
     setBusy(true);
     setError("");
     try {
-      const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ topic, text, page: path, contact: contact.trim() || undefined }) });
+      const r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ topic, text: about ? `Partner: ${about}\n${text}`.slice(0, FEEDBACK_MAX) : text, page: path, contact: contact.trim() || undefined }) });
       const d = (await r.json().catch(() => ({}))) as { error?: string };
       if (!r.ok) return setError(d.error ?? "It was not sent. Try again.");
       setSent(true);
@@ -72,7 +73,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
         {icon && <Icon name={icon} />}
         {label}
       </button>
-      <Sheet open={open} onClose={() => setOpen(false)} title={sent ? "Sent. Thank you" : "Where did you get stuck?"}>
+      <Sheet open={open} onClose={() => setOpen(false)} title={sent ? "Sent. Thank you" : about ? "Write to Regen Bazaar" : "Where did you get stuck?"}>
         {sent ? (
           <>
             <p className="note note-ok">
@@ -85,6 +86,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
           </>
         ) : (
           <>
+            {!about && (
             <div className="chips" role="group" aria-label="Where">
               {TOPICS.map((t) => (
                 <button key={t.key} type="button" className="chip" aria-pressed={topic === t.key} onClick={() => setTopic(t.key)}>
@@ -93,6 +95,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
                 </button>
               ))}
             </div>
+            )}
             <div>
               <label className="field-label" htmlFor="fb-text">
                 What happened
@@ -118,10 +121,12 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
             <button type="button" className="btn btn-primary btn-block" disabled={busy || text.trim().length < FEEDBACK_MIN} onClick={() => void send()}>
               {busy ? "Sending…" : "Send"}
             </button>
-            <a href="https://t.me/regen_bazaar" target="_blank" rel="noopener noreferrer" className="textlink self-center">
-              <Icon name="chat" />
-              Or ask in the community chat
-            </a>
+            {!about && (
+              <a href="https://t.me/regen_bazaar" target="_blank" rel="noopener noreferrer" className="textlink self-center">
+                <Icon name="chat" />
+                Or ask in the community chat
+              </a>
+            )}
           </>
         )}
       </Sheet>

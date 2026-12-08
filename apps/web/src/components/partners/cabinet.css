@@ -1,6 +1,6 @@
 /* Partner cabinet. Layout only, on the app's tokens and shared classes (.card, .sec, .ev, .tiles, .state, .note,
    .mark, .chip, .opt, .hint). New shared parts: .pi (impacts: cards on a phone, a table on desktop), .ps-r
-   (purchase row), .pmon (months), .walletbox, .mark-q (neutral mark). */
+   (purchase row), .pmon (months), .walletbox, .mark-q (neutral mark), .ptl (steps), .dl (label over a long text), .linkbox. */
 .pc { display: flex; flex-direction: column; gap: 20px; padding-block: 20px 40px; }
 .pc h1 { font-size: 1.875rem; line-height: 1.08; text-wrap: balance; overflow-wrap: anywhere; }
 .pc .sec > h2, .pc .state h2 { font-size: 1.375rem; }
@@ -30,6 +30,24 @@
 .walletbox b { display: block; font-size: 1rem; font-weight: 600; line-height: 1.25; }
 .walletbox .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
 .pc-total { font-size: 2rem; }
+.jlead { max-width: 60ch; margin-top: -8px; font-size: 1.125rem; line-height: 1.45; }
+/* Steps that were done and are still to come. */
+.ptl { display: flex; flex-direction: column; }
+.ptl li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; padding-bottom: 16px; }
+.ptl li:last-child { padding-bottom: 0; }
+.ptl li:not(:last-child)::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--rb-line); }
+.ptl i { display: grid; width: 32px; height: 32px; place-items: center; border: 2px solid var(--rb-line-strong); border-radius: 50%; background: var(--rb-surface); color: var(--rb-muted); }
+.ptl i .ic { width: 16px; height: 16px; }
+.ptl .done i { border-color: var(--rb-primary); background: var(--rb-primary); color: var(--rb-on-primary); }
+.ptl .now i { border-color: var(--rb-accent); background: var(--rb-accent-tint); color: var(--rb-accent); }
+.ptl b { display: block; padding-top: 4px; font-weight: 600; line-height: 1.3; }
+.ptl .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
+/* A label over a long value. */
+.dl { display: grid; gap: 14px; }
+.dl dt { font-size: 0.875rem; color: var(--rb-subtle); }
+.dl dd { margin: 2px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
+/* A link to copy. */
+.linkbox { display: flex; min-height: 48px; align-items: center; padding: 8px 12px; border: 1px dashed var(--rb-line-strong); border-radius: var(--rb-r-ctl); overflow-wrap: anywhere; font-size: 1rem; line-height: 1.35; }
 
 /* Impacts: cards on a phone, a table on desktop. */
 .pi { display: grid; gap: 10px; }
@@ -38,6 +56,12 @@
 .pi-r > * { min-width: 0; }
 .pi-r .emblem { width: 52px; grid-row: 1 / 3; }
 .pi-r .t b { display: block; font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; text-wrap: pretty; }
+.pi-r .t a { display: flex; min-height: 44px; align-items: center; }
+/* Several coins: the tiles wrap, so no sum is squeezed. */
+.tiles.many { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 768px) { .tiles.many { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* A long sum stays on one line in a narrow tile. */
+@media (max-width: 1023px) { .tile .num.long { font-size: 1.0625rem; line-height: 2rem; } }
 .pi-r .label, .ps-r .label { display: block; font-size: 0.875rem; line-height: 1.35; color: var(--rb-subtle); }
 .pi-r .s, .pi-r .m { grid-column: 2; }
 .pi-r .s .mark { white-space: normal; }
@@ -63,7 +87,8 @@
 @media (max-width: 1023.98px) {
   .pc h1 { font-size: 1.5rem; }
   .pc .tile .num, .pc-total { font-size: 1.5rem; }
-  .pc .state p { font-size: 1rem; }
+  .pc .state p, .jlead { font-size: 1rem; }
+  .jgo { display: none; }
   .ps-r .t { order: 1; }
   .ps-r .amt { order: 2; }
   .ps-r .d { order: 3; grid-column: 1; align-self: center; font-size: 0.875rem; color: var(--rb-subtle); }

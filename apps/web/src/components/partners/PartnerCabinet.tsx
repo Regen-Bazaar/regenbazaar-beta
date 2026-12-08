@@ -132,6 +132,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
   if (!data || data.partner.id !== partnerId) return <Loading />;
 
   const p = data.partner;
+  const waiting = p.state === "waiting";
   const [stateText, stateClass, stateIcon] = STATE[p.state];
   const href = (t: Tab, id = p.id) => `/partner?tab=${t}${mine.length > 1 ? `&p=${id}` : ""}`;
 
@@ -162,6 +163,8 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
           <Icon name="down" />
         </button>
       )}
+      {waiting && <Waiting data={data} />}
+      {!waiting && (
       <nav ref={strip} className="chips-scroll pc-tabs" aria-label="Partner cabinet">
         {TABS.map(([t, label, icon]) => (
           <Link key={t} className="chip" href={href(t)} aria-current={t === current ? "page" : undefined} scroll={false}>
@@ -170,11 +173,12 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
           </Link>
         ))}
       </nav>
+      )}
 
-      {current === "overview" && <Overview data={data} />}
-      {current === "impacts" && <Impacts data={data} />}
-      {current === "sales" && <Sales data={data} impactsHref={href("impacts")} retry={() => void loadOne(p.id)} />}
-      {current === "team" && <Team data={data} signOut={() => void session.signOut()} />}
+      {!waiting && current === "overview" && <Overview data={data} />}
+      {!waiting && current === "impacts" && <Impacts data={data} />}
+      {!waiting && current === "sales" && <Sales data={data} impactsHref={href("impacts")} retry={() => void loadOne(p.id)} />}
+      {!waiting && current === "team" && <Team data={data} signOut={() => void session.signOut()} />}
 
       <Sheet open={switching} onClose={() => setSwitching(false)} title="Your partners">
         <div className="popt" role="radiogroup" aria-label="Your partners">
@@ -272,6 +276,7 @@ function NotMember({ wallet, signOut }: { wallet: string; signOut: () => void })
             You signed in as <b className="mono">{short(wallet)}</b>.
           </p>
           <div className="card pc-rows w-full text-left">
+            <Row left={<Box icon="link" />} title="You have an invitation link" sub="Open it. It adds this wallet to the team." />
             <Row left={<Box icon="users" />} title="Your organisation is already a partner" sub="Ask Regen Bazaar to add this wallet." />
             <Row left={<Box icon="refresh" />} title="You use another wallet there" sub="Sign out and sign in with that one." />
           </div>
@@ -323,6 +328,79 @@ const PublicLink = ({ path }: { path: string | null }) =>
       See your public page
     </Link>
   ) : null;
+
+const moment = (iso: string) => `${day(iso)}, ${new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}`;
+
+/** Signed, not yet activated: where things stand. */
+function Waiting({ data }: { data: Data }) {
+  const s = data.signed;
+  const steps: [string, IconName, string, string][] = [
+    ["done", "check", "You signed the terms", s ? `${moment(s.at)}, wallet ${short(s.wallet)}` : ""],
+    ["now", "clock", "Regen Bazaar checks your payout wallet", "Usually 2 days"],
+    ["", "store", "Creators can name you", "After Regen Bazaar activates you"],
+  ];
+  return (
+    <div className="pc-cols">
+      <div className="pc-col">
+        <section className="sec">
+          <h2>You signed. One step is left</h2>
+          <div className="card pc-pad">
+            <ol className="ptl">
+              {steps.map(([cls, icon, title, sub]) => (
+                <li key={title} className={cls}>
+                  <i>
+                    <Icon name={icon} />
+                  </i>
+                  <div>
+                    <b>{title}</b>
+                    <span className="label">{sub}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </section>
+      </div>
+      <div className="pc-col">
+        <Share data={data} />
+        {s && <SignedTerms signed={s} />}
+      </div>
+    </div>
+  );
+}
+
+function SignedTerms({ signed }: { signed: NonNullable<Data["signed"]> }) {
+  const [open, setOpen] = useState(false);
+  const title = `Partner terms, version ${signed.termsVersion}`;
+  return (
+    <section className="sec">
+      <h2>What was signed</h2>
+      <button type="button" className="opt" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <span className="icbox">
+          <Icon name="sign" />
+        </span>
+        <span>
+          <b>{title}</b>
+          <span className="label">
+            Signed by {signed.name}, {day(signed.at)}
+          </span>
+        </span>
+        <Icon name="chev" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} title={title}>
+        <p className="fact">
+          <Icon name="wallet" />
+          With wallet {short(signed.wallet)}, {moment(signed.at)}
+        </p>
+        <p className="whitespace-pre-line">{signed.text}</p>
+        <a className="textlink self-start" download="regen-bazaar-partner-terms.txt" href={`data:text/plain;charset=utf-8,${encodeURIComponent(signed.text)}`}>
+          <Icon name="download" />
+          Download the full text
+        </a>
+      </Sheet>
+    </section>
+  );
+}
 
 function Overview({ data }: { data: Data }) {
   const { partner: p, sales, onSale } = data;
@@ -378,7 +456,7 @@ function Overview({ data }: { data: Data }) {
       {note}
       <div className="pc-cols">
         <div className="pc-col">
-          <div className="tiles">
+          <div className={totals.length > 1 ? "tiles many" : "tiles"}>
             <div className="tile">
               <Icon name="store" />
               <span className="num">{onSale}</span>
@@ -392,7 +470,7 @@ function Overview({ data }: { data: Data }) {
             {(totals.length ? totals : [{ symbol: "", amount: sales ? "0" : "–" }]).map((t) => (
               <div className="tile" key={t.symbol}>
                 <Icon name="wallet" />
-                <span className="num">{t.amount}</span>
+                <span className={t.amount.length > 6 ? "num long" : "num"}>{t.amount}</span>
                 <span className="label">{t.symbol} received</span>
               </div>
             ))}
@@ -649,17 +727,20 @@ function Team({ data, signOut }: { data: Data; signOut: () => void }) {
           <Icon name="users" />
           <span>Regen Bazaar adds and removes people. Ask it when someone joins or leaves.</span>
         </p>
+      </section>
+      <div className="pc-col">
+        <section className="sec">
+          <h2>Payout wallet</h2>
+          <div className="card pc-pad">
+            <Wallet address={data.partner.payoutAddress} text="gets your share inside each purchase" />
+          </div>
+        </section>
+        {data.signed && <SignedTerms signed={data.signed} />}
         <button type="button" className="textlink pc-start" onClick={signOut}>
           <Icon name="out" />
           Sign out
         </button>
-      </section>
-      <section className="sec">
-        <h2>Payout wallet</h2>
-        <div className="card pc-pad">
-          <Wallet address={data.partner.payoutAddress} text="gets your share inside each purchase" />
-        </div>
-      </section>
+      </div>
     </div>
   );
 }

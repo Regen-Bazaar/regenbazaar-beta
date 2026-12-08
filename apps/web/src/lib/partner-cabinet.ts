@@ -13,6 +13,7 @@ import { recordedCurrency, tokenGeneration } from "./purchase-record/contracts";
 import { partnerState, type PartnerState } from "./partner-public";
 import { membersOf, type Member } from "./partner-members";
 import { sdgNumbers } from "./sdg";
+import { termsText } from "./partner-terms";
 
 export type ImpactStatus = "sale" | "sold" | "paused" | "withdrawn" | "removed";
 
@@ -69,6 +70,7 @@ export interface Cabinet {
   onSale: number;
   sales: CabinetSales | null; // null: the purchase record cannot be read, so no number is shown
   members: Member[];
+  signed: { name: string; at: string; wallet: string; termsVersion: number; text: string } | null; // the accepted terms
 }
 
 const lower = (s: string) => s.toLowerCase();
@@ -209,5 +211,6 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     onSale: impacts.filter((i) => i.status === "sale").length,
     sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
     members: await membersOf(db, partnerId),
+    signed: p.accepted ? { name: p.accepted.name, at: p.accepted.at, wallet: p.accepted.wallet, termsVersion: p.accepted.termsVersion, text: termsText(p.feeBps) } : null,
   };
 }

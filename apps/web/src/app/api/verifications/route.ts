@@ -316,7 +316,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "partnerId must be a partner id" }, { status: 422 });
     }
     const [p] = await db.select().from(partners).where(eq(partners.id, body.partnerId)).limit(1);
-    if (!p || !p.active) return NextResponse.json({ error: "partner not found or not active" }, { status: 422 });
+    if (!p || !p.active || p.status !== "active") return NextResponse.json({ error: "partner not found or not active" }, { status: 422 });
     const bad = partnerShareError(p);
     if (bad) return NextResponse.json({ error: bad }, { status: 422 });
     if (net.primarySaleVersion < 2) {

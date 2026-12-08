@@ -29,7 +29,7 @@ export function SdgList({ goals }: { goals: number[] }) {
   );
 }
 
-const SPLIT_COLORS = { creator: "var(--rb-ok)", partner: "var(--rb-partner)", platform: "var(--color-gold)" };
+export const SPLIT_COLORS = { creator: "var(--rb-ok)", partner: "var(--rb-partner)", platform: "var(--color-gold)" };
 
 /**
  * Where a payment goes, as the sale contract pays it in the same transaction.

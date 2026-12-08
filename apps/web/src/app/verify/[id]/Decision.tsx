@@ -6,7 +6,7 @@ import { usd, type PriceAtLevel } from "../../../lib/review-marks";
 import { DRAFT_TICKS, type DraftContent, type DraftTick } from "../../../lib/review-draft";
 import { CleanupCheck, type CleanupResult } from "../../../components/verify/CleanupCheck";
 
-export type PartnerOption = { id: string; name: string; feeBps: number; active: boolean };
+export type PartnerOption = { id: string; name: string; feeBps: number; active: boolean; status: string };
 export type Counted = { pagesSaved: number; earlierVerified: number; warnings: number };
 
 // Today's proof levels P1 to P4 under the names of the approved mock-ups. The scale itself is not changed here.

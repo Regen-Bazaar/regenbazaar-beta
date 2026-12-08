@@ -145,7 +145,7 @@ export default function ImpactPage() {
       }
       setDraftLoaded(true);
       const pr = await fetch("/api/partners", { headers: sharedHeaders() }).catch(() => null);
-      if (pr?.ok) setPartners(((await pr.json()) as PartnerOption[]).filter((p) => p.active));
+      if (pr?.ok) setPartners(((await pr.json()) as PartnerOption[]).filter((p) => p.active && p.status === "active"));
     })();
   }, [id, load]);
 
