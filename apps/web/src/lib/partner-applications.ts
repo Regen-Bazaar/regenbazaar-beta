@@ -61,9 +61,10 @@ async function latestOf(db: DB, wallet: string): Promise<MyApplication | null> {
   let inProgress = false;
   if (status === "offered" && r.partnerId) {
     const [p] = await db.select({ status: partners.status }).from(partners).where(eq(partners.id, r.partnerId)).limit(1);
-    inProgress = p?.status === "invited" || p?.status === "accepted";
     const [invite] = await db.select().from(partnerInvites).where(eq(partnerInvites.partnerId, r.partnerId)).orderBy(desc(partnerInvites.createdAt)).limit(1);
-    linkUntil = invite && !invite.usedAt && !invite.revokedAt ? invite.expiresAt : null;
+    linkUntil = invite && !invite.usedAt && !invite.revokedAt && invite.expiresAt > new Date() ? invite.expiresAt : null;
+    // A link that ended unused holds nobody back: they may apply again.
+    inProgress = p?.status === "accepted" || (p?.status === "invited" && !!linkUntil);
   }
   const answered = status === "declined" || status === "offered";
   return {

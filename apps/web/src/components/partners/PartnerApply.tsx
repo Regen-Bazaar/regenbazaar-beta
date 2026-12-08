@@ -174,7 +174,10 @@ export function PartnerApply() {
               await load();
               window.scrollTo(0, 0);
             }}
-            changed={load}
+            changed={async () => {
+              setAgain(false);
+              await load();
+            }}
           />
           {signOut}
         </div>

@@ -202,6 +202,10 @@ test("inviting from an application answers it once, with the record the admin si
   assert.ok(state.application?.linkUntil);
   assert.deepEqual((await send(who)).body.code, "open", "no second one while the invitation is in progress");
 
+  await db.execute(sql`update partner_invites set expires_at = now() - interval '1 day'`);
+  const late = await mine(who);
+  assert.deepEqual([late.application?.open, late.application?.linkUntil], [false, null], "a link that ended holds nobody back");
+
   assert.equal((await invite(adm, r.id, "bike-bus-two")).status, 409, "already answered");
   assert.equal((await db.select().from(schema.partners)).length, 1);
   assert.equal((await act(adm.cookie, r.id, { action: "decline", reason: "Too late to decline this one." })).status, 409);
