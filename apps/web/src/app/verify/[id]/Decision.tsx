@@ -140,7 +140,7 @@ export function Decision({
           })}
           <p className="hint">
             <Icon name="wallet" />
-            <span>The level sets the price of all 100 editions and the creator&apos;s points. Choose what the evidence supports, not the price.</span>
+            <span>The level sets the price of all 100 editions and the creator&apos;s points. Choose the level by the evidence alone.</span>
           </p>
           <p className="hint !mt-0">
             <Icon name="grid" />

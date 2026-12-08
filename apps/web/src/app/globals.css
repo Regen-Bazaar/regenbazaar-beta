@@ -21,6 +21,7 @@
   --rb-primary-hover: #2f5a2b;
   --rb-on-primary: #f7f3e4;
   --rb-ok: #2f5a2b;
+  --rb-partner: #8f8168; /* the partner in a payment split */
   --rb-ok-tint: rgb(63 108 59 / 0.14);
   --rb-danger: #9c2f24;
   --rb-danger-tint: rgb(200 70 60 / 0.12);
@@ -1177,7 +1178,7 @@
     height: 8px;
     flex: none;
     border-radius: 50%;
-    background: #8f8168;
+    background: var(--rb-partner);
   }
 }
 
@@ -1331,8 +1332,8 @@
   }
   .eds i.sold,
   .keyrow i.sold {
-    border-color: #8f8168;
-    background: #8f8168;
+    border-color: var(--rb-partner);
+    background: var(--rb-partner);
   }
   .eds i.own,
   .keyrow i.own {

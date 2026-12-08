@@ -46,7 +46,9 @@ export type TeamAction =
   | { action: "role_change"; userId: string; wallet: string; role: string }
   | { action: "validator_remove"; userId: string; wallet: string }
   | { action: "withdraw_approve" | "withdraw_reject"; requestId: string }
-  | { action: "partner_pause" | "partner_resume"; partnerId: string };
+  | { action: "partner_pause" | "partner_resume"; partnerId: string }
+  | { action: "partner_member_add"; partnerId: string; wallet: string; name: string; role: string }
+  | { action: "partner_member_remove"; partnerId: string; wallet: string };
 
 export function teamActionText(a: TeamAction): string {
   switch (a.action) {
@@ -64,6 +66,10 @@ export function teamActionText(a: TeamAction): string {
     case "partner_pause":
     case "partner_resume":
       return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId });
+    case "partner_member_add":
+      return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId.toLowerCase(), wallet: a.wallet.toLowerCase(), name: a.name, role: a.role });
+    case "partner_member_remove":
+      return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId.toLowerCase(), wallet: a.wallet.toLowerCase() });
   }
 }
 

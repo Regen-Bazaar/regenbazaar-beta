@@ -27,8 +27,10 @@ type PartnerListing = {
   firstSaleAt?: string | null;
   partnerFixed?: boolean;
 };
+type TeamMember = { wallet: string; name: string; role: "owner" | "member" };
 type Partner = {
   id: string;
+  members?: TeamMember[]; // admins only
   name: string;
   payoutAddress: string;
   feeBps: number;
@@ -52,6 +54,95 @@ function hasSold(l: PartnerListing): boolean | null {
   return null;
 }
 
+/** The wallets that may open a partner's cabinet. The first one added is an owner. */
+function TeamSheet({ members, busy, error, add, remove }: { members: TeamMember[]; busy: boolean; error: string; add: (m: TeamMember) => Promise<boolean>; remove: (wallet: string) => Promise<boolean> }) {
+  const first = !members.some((m) => m.role === "owner");
+  const [adding, setAdding] = useState(false);
+  const [name, setName] = useState("");
+  const [wallet, setWallet] = useState("");
+  const [role, setRole] = useState<TeamMember["role"]>("member");
+  const walletOk = isAddress(wallet.trim(), { strict: false });
+  const formOk = name.trim().length >= 2 && walletOk;
+  return (
+    <div className="flex flex-col gap-4">
+      {members.length > 0 && (
+        <div className="card px-3 py-1">
+          {members.map((m) => (
+            <div key={m.wallet} className="ev !grid-cols-[44px_minmax(0,1fr)_auto]">
+              <span className="avatar" aria-hidden="true">
+                {m.name.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <b>{m.name}</b>
+                <span className="label" title={m.wallet}>
+                  {m.role === "owner" ? "Owner" : "Member"}, {shortWallet(m.wallet)}
+                </span>
+              </div>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void remove(m.wallet)}>
+                Remove
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+      {first || adding ? (
+        <form
+          className="flex flex-col gap-3"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!formOk) return;
+            if (await add({ wallet: wallet.trim().toLowerCase(), name: name.trim(), role: first ? "owner" : role })) {
+              setName("");
+              setWallet("");
+              setAdding(false);
+            }
+          }}
+        >
+          <label>
+            <span className="field-label">Name</span>
+            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} className="field" />
+          </label>
+          <label>
+            <span className="field-label">Wallet</span>
+            <input value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="0x…" className="field font-mono" aria-invalid={wallet !== "" && !walletOk} />
+            {wallet && !walletOk && <span className="errtxt">This is not a full wallet address. It has 42 characters and starts with 0x.</span>}
+            <span className="mt-1 block text-label text-subtle">The wallet they sign in with.</span>
+          </label>
+          {!first && (
+            <div className="chips" role="group" aria-label="Role">
+              {(["member", "owner"] as const).map((r) => (
+                <button key={r} type="button" aria-pressed={role === r} className="chip" onClick={() => setRole(r)}>
+                  {r === "owner" ? "Owner" : "Member"}
+                </button>
+              ))}
+            </div>
+          )}
+          <p className="hint !mt-0">
+            <Icon name="eye" />
+            <span>They can open the cabinet at once.</span>
+          </p>
+          <button disabled={!formOk || busy} className="btn btn-primary btn-block">
+            <Icon name="sign" />
+            {busy ? "Saving…" : "Sign and add"}
+          </button>
+        </form>
+      ) : (
+        <button type="button" className="btn btn-secondary" onClick={() => setAdding(true)}>
+          <Icon name="plus" />
+          Add a person
+        </button>
+      )}
+      {!first && (
+        <p className="hint !mt-0">
+          <Icon name="users" />
+          <span>Before you change an owner, write to the partner by the contact you know.</span>
+        </p>
+      )}
+      {error && <p className="errtxt">{error}</p>}
+    </div>
+  );
+}
+
 export default function Partners() {
   const [token, setToken] = useState("");
   const me = useValidatorMe();
@@ -67,6 +158,7 @@ export default function Partners() {
   const [share, setShare] = useState("");
   const [detach, setDetach] = useState<{ p: Partner; l: PartnerListing } | null>(null);
   const [pick, setPick] = useState<Partner | null>(null);
+  const [teamOf, setTeamOf] = useState<string | null>(null);
 
   // Admin only on the server: create, pause, resume, detach. A validator sees the list and no actions.
   const isAdmin = me.ready && (me.mode === "shared" || me.user?.role === "admin");
@@ -127,6 +219,30 @@ export default function Partners() {
     }
     await call(p.id, `/api/partners/${p.id}`, { method: "PATCH", body: JSON.stringify({ active: !p.active, signed }) });
   }
+
+  /** A change of a partner's team is always signed with the admin's wallet. */
+  async function changeTeam(partnerId: string, change: { add: TeamMember } | { remove: string }): Promise<boolean> {
+    const key = `team:${partnerId}`;
+    let signed: Awaited<ReturnType<typeof signAction>>;
+    try {
+      setBusy(key);
+      setError("");
+      signed = await signAction(
+        "add" in change ? { action: "partner_member_add", partnerId, ...change.add } : { action: "partner_member_remove", partnerId, wallet: change.remove },
+      );
+    } catch (err) {
+      setBusy("");
+      setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+      return false;
+    }
+    return call(key, `/api/partners/${partnerId}/members`, {
+      method: "add" in change ? "POST" : "DELETE",
+      body: JSON.stringify("add" in change ? { ...change.add, signed } : { wallet: change.remove, signed }),
+    });
+  }
+
+  const team = rows.find((p) => p.id === teamOf) ?? null;
+  const hasOwner = (p: Partner) => !!p.members?.some((m) => m.role === "owner");
 
   const bps = percentToBps(share);
   const addrOk = isAddress(address.trim());
@@ -204,6 +320,7 @@ export default function Partners() {
               </div>
               <SplitBar partner={{ name: "partner", feeBps: p.feeBps }} />
               <div className="text-[0.9375rem] text-muted">
+                {p.members && !hasOwner(p) && "No owner yet, so nobody can open its cabinet. "}
                 {p.listings.length === 0 ? (
                   "No impacts attached"
                 ) : (
@@ -236,6 +353,12 @@ export default function Partners() {
                     <Icon name="pause" />
                     paused
                   </span>
+                )}
+                {p.members && me.mode === "personal" && (
+                  <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => (setError(""), setTeamOf(p.id))}>
+                    <Icon name="users" />
+                    {hasOwner(p) ? "Team" : "Add the first owner"}
+                  </button>
                 )}
                 {isAdmin && p.listings.length > 0 && (
                   <button
@@ -324,6 +447,19 @@ export default function Partners() {
           </p>
         </form>
       )}
+
+      <Sheet open={!!team} onClose={() => setTeamOf(null)} title={team ? (hasOwner(team) ? `Team of ${team.name}` : `Add the first owner of ${team.name}`) : ""}>
+        {team && (
+          <TeamSheet
+            key={team.id}
+            members={team.members ?? []}
+            busy={busy === `team:${team.id}`}
+            error={error}
+            add={(m) => changeTeam(team.id, { add: m })}
+            remove={(wallet) => changeTeam(team.id, { remove: wallet })}
+          />
+        )}
+      </Sheet>
 
       <Sheet open={!!pick} onClose={() => setPick(null)} title={`Detach ${pick?.name ?? ""} from`}>
         {pick && (

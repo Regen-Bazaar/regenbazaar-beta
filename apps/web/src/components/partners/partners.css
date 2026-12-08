@@ -1,5 +1,5 @@
 /* Partner programme, public side. Layout only, on the app's tokens and shared classes (.card, .ev, .tile, .split,
-   .state, .note, .btn, .textlink). #8f8168 is the partner colour of the split bar. */
+   .state, .note, .btn, .textlink). --rb-partner is the partner colour of the split bar. */
 .plogo {
   display: grid;
   place-items: center;
@@ -67,7 +67,7 @@
 .prec span { display: flex; height: 24px; align-items: center; gap: 6px; border-top: 1px solid var(--rb-line); color: var(--rb-muted); }
 .prec span:first-child { border-top: 0; }
 .prec .ic { width: 14px; height: 14px; }
-.prec i { height: 4px; flex: 1; border-radius: 2px; background: #8f8168; }
+.prec i { height: 4px; flex: 1; border-radius: 2px; background: var(--rb-partner); }
 .prec .bad { color: var(--rb-danger); }
 .prec .bad i { background: var(--rb-danger); }
 .pone { display: flex; flex-direction: column; gap: 14px; padding: 16px; }

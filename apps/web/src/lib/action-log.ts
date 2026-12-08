@@ -20,6 +20,8 @@ export type LogAction =
   | "partner_pause"
   | "partner_resume"
   | "partner_detach"
+  | "partner_member_add"
+  | "partner_member_remove"
   | "validator_add"
   | "validator_remove"
   | "role_change"
