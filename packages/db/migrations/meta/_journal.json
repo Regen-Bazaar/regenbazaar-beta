@@ -169,6 +169,13 @@
       "when": 1796742143911,
       "tag": "0023_partner_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796743633295,
+      "tag": "0024_partner_applications",
+      "breakpoints": true
     }
   ]
 }

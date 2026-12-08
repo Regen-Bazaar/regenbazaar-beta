@@ -11,7 +11,7 @@ import { ListingCard } from "../../components/ListingCard";
 import { SplitBar } from "../../components/impact/parts";
 import { PartnerCell, PartnerLogo } from "../../components/partners/PartnerBits";
 import { publicPartners } from "../../lib/partners";
-import { PARTNER_CONTACT, STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
+import { STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
 import { safeHref } from "../../lib/safe-link";
 import { Icon, type IconName } from "../../components/ui/Icon";
 import "./home.css";
@@ -299,10 +299,10 @@ export default async function Home() {
               <Icon name="users" />
               All partners
             </Link>
-            <a href={PARTNER_CONTACT} target="_blank" rel="noopener noreferrer" className="textlink">
+            <Link href="/partners/apply" className="textlink">
               <Icon name="plus" />
               Become a partner
-            </a>
+            </Link>
           </div>
         </section>
       )}

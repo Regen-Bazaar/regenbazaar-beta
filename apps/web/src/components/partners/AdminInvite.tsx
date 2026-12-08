@@ -13,7 +13,9 @@ import "./partners.css";
 import "./cabinet.css";
 
 type Sign = ReturnType<typeof useWalletSign>["signAction"];
-export type MadeLink = { partnerId: string; name: string; token: string; expiresAt: string; recordWallet: string | null };
+export type MadeLink = { partnerId: string; name: string; token: string; expiresAt: string; recordWallet: string | null; contact?: string };
+/** An invitation made from an application: its name is filled in, and the application is answered with it. */
+export type FromApplication = { applicationId: string; name: string; contact: string };
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const short = (w: string) => `${w.slice(0, 6)}…${w.slice(-4)}`;
@@ -79,8 +81,8 @@ const Failed = ({ text }: { text: string }) =>
     </p>
   ) : null;
 
-export function InviteForm({ sign, adminToken, made }: { sign: Sign; adminToken: string; made: (l: MadeLink) => void }) {
-  const [name, setName] = useState("");
+export function InviteForm({ sign, adminToken, made, from }: { sign: Sign; adminToken: string; made: (l: MadeLink) => void; from?: FromApplication | null }) {
+  const [name, setName] = useState(from?.name ?? "");
   const [kind, setKind] = useState<Kind>("verifying");
   const [typedSlug, setSlug] = useState<string | null>(null);
   const [visibility, setVisibility] = useState("public");
@@ -102,8 +104,8 @@ export function InviteForm({ sign, adminToken, made }: { sign: Sign; adminToken:
         setError("");
         const fields = { name: name.trim(), kind, feeBps: bps, slug, public: visibility === "public" };
         try {
-          const d = await signAndSend<{ partnerId: string; link: { token: string; expiresAt: string } }>(sign, { action: "partner_invite", ...fields }, "/api/partners/invite", fields, adminToken);
-          made({ partnerId: d.partnerId, name: fields.name, ...d.link, recordWallet: null });
+          const d = await signAndSend<{ partnerId: string; link: { token: string; expiresAt: string } }>(sign, { action: "partner_invite", ...fields }, "/api/partners/invite", { ...fields, applicationId: from?.applicationId }, adminToken);
+          made({ partnerId: d.partnerId, name: fields.name, ...d.link, recordWallet: null, contact: from?.contact });
         } catch (err) {
           setError(message(err));
           setBusy(false);
@@ -169,6 +171,12 @@ export function LinkView({ link }: { link: MadeLink }) {
           <Icon name="link" />
           It works once, until {day(link.expiresAt)}
         </li>
+        {link.contact && (
+          <li className="fact">
+            <Icon name="chat" />
+            <span className="min-w-0 break-words">Send it to {link.contact}, the contact from the application</span>
+          </li>
+        )}
         {link.recordWallet && (
           <>
             <li className="fact">

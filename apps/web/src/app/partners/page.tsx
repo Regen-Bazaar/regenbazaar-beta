@@ -3,7 +3,7 @@ import { getDb } from "../../lib/db";
 import { currentNetwork } from "../../lib/network-server";
 import { publicPartners } from "../../lib/partners";
 import { partnerImpacts } from "../../lib/partner-impacts";
-import { PARTNER_CONTACT, STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
+import { STANDARD_PARTNER_BPS, listedPartners } from "../../lib/partner-public";
 import { PartnerCell, PartnerLogo } from "../../components/partners/PartnerBits";
 import { SplitBar } from "../../components/impact/parts";
 import { Icon, type IconName } from "../../components/ui/Icon";
@@ -47,9 +47,9 @@ function Steps({ steps, mine }: { steps: [IconName, string, string][]; mine?: st
 }
 
 const Become = () => (
-  <a href={PARTNER_CONTACT} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+  <Link href="/partners/apply" className="btn btn-primary">
     Become a partner
-  </a>
+  </Link>
 );
 
 export default async function Partners() {

@@ -10,7 +10,8 @@ import { ErrorNote } from "../../../components/ErrorNote";
 import { ValidatorBar, useValidatorMe } from "../../../components/ValidatorBar";
 import { useWalletSign } from "../../../components/useWalletSign";
 import { SplitBar } from "../../../components/impact/parts";
-import { ActivateView, InviteForm, LinkView, day, signAndSend, type MadeLink } from "../../../components/partners/AdminInvite";
+import { ActivateView, InviteForm, LinkView, day, signAndSend, type FromApplication, type MadeLink } from "../../../components/partners/AdminInvite";
+import { AdminApplications, isOpenStatus, useApplications } from "../../../components/partners/AdminApplications";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon } from "../../../components/ui/Icon";
 import { Sheet } from "../../../components/ui/Sheet";
@@ -164,16 +165,21 @@ export default function Partners() {
   const [pick, setPick] = useState<Partner | null>(null);
   const [teamOf, setTeamOf] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
+  const [from, setFrom] = useState<FromApplication | null>(null);
+  const [view, setView] = useState<"partners" | "applications">("partners");
   const [link, setLink] = useState<MadeLink | null>(null);
   const [activating, setActivating] = useState<string | null>(null);
 
   // Admin only on the server: create, pause, resume, detach. A validator sees the list and no actions.
   const isAdmin = me.ready && (me.mode === "shared" || me.user?.role === "admin");
+  const queue = useApplications(token, isAdmin && !denied);
+  const apps = isAdmin && view === "applications";
 
   useEffect(() => {
     try {
       setToken(sessionStorage.getItem("rb_admin_token") ?? "");
     } catch {}
+    if (new URLSearchParams(window.location.search).get("tab") === "applications") setView("applications");
   }, []);
 
   const load = useCallback(async () => {
@@ -296,7 +302,31 @@ export default function Partners() {
       )}
       {denied && me.mode === "shared" && token && <p className="mt-2 text-sm text-danger">Wrong access code.</p>}
 
-      {!denied && (
+      {!denied && isAdmin && (
+        <div className="pc-subtabs" role="group" aria-label="Show">
+          {(
+            [
+              ["partners", "All partners", loading ? 0 : rows.length],
+              ["applications", "Applications", queue.list?.filter(isOpenStatus).length ?? 0],
+            ] as const
+          ).map(([key, label, n]) => (
+            <button key={key} type="button" className={`chip ${view === key ? "chip-tab-on" : ""}`} aria-pressed={view === key} onClick={() => setView(key)}>
+              {label}
+              {n > 0 && <span className="pc-count">{n}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!denied && apps && (
+        <AdminApplications
+          queue={queue}
+          adminToken={token}
+          invite={(a) => (setError(""), setFrom({ applicationId: a.id, name: a.name, contact: a.contact }), setInviting(true))}
+        />
+      )}
+
+      {!denied && !apps && (
         <p className="vf-lead">
           {isAdmin
             ? "A partner brings impact to the platform and receives a share of each primary sale, paid by the sale contract in the same transaction. The share is set once; for a different share, add a new partner. A partner is attached when an impact is approved."
@@ -304,14 +334,14 @@ export default function Partners() {
         </p>
       )}
       {error && <ErrorNote text={error} className="mt-4 text-danger" />}
-      {!denied && isAdmin && me.mode === "personal" && (
-        <button type="button" className="btn btn-primary mt-4" onClick={() => (setError(""), setInviting(true))}>
+      {!denied && !apps && isAdmin && me.mode === "personal" && (
+        <button type="button" className="btn btn-primary mt-4" onClick={() => (setError(""), setFrom(null), setInviting(true))}>
           <Icon name="plus" />
           Invite a partner
         </button>
       )}
 
-      {denied ? null : loading ? (
+      {denied || apps ? null : loading ? (
         <div className="mt-5">
           <SkeletonRows n={2} />
         </div>
@@ -443,7 +473,7 @@ export default function Partners() {
         </div>
       )}
 
-      {!denied && isAdmin && me.mode === "shared" && (
+      {!denied && !apps && isAdmin && me.mode === "shared" && (
         <form
           className="card vf-form max-w-[760px]"
           onSubmit={async (e) => {
@@ -495,8 +525,8 @@ export default function Partners() {
         </form>
       )}
 
-      <Sheet open={inviting} onClose={() => setInviting(false)} title="Invite a partner">
-        {inviting && <InviteForm sign={signAction} adminToken={token} made={(l) => (setInviting(false), setLink(l), void load())} />}
+      <Sheet open={inviting} onClose={() => setInviting(false)} title={from ? `Invite ${from.name}` : "Invite a partner"}>
+        {inviting && <InviteForm sign={signAction} adminToken={token} from={from} made={(l) => (setInviting(false), setLink(l), void load(), void queue.load())} />}
       </Sheet>
       <Sheet open={!!link} onClose={() => setLink(null)} title={`Invitation link for ${link?.name ?? ""}`}>
         {link && <LinkView key={link.token} link={link} />}

@@ -327,6 +327,38 @@ export const partnerConfirmations = pgTable(
   (t) => [index("partner_confirmations_submission_idx").on(t.submissionId)],
 );
 
+// A request to become a partner (partner programme step 7). It creates no partner record: an admin does, by inviting.
+// The contact is read by admins only.
+export const partnerApplications = pgTable(
+  "partner_applications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    wallet: varchar("wallet", { length: 42 }).notNull(), // the signed-in applicant, lower case
+    name: text("name").notNull(),
+    website: text("website").notNull(),
+    contact: text("contact").notNull(),
+    domains: jsonb("domains").notNull(), // string[]
+    whoDoes: text("who_does").notNull(),
+    countries: text("countries").notNull(),
+    volume: text("volume").notNull(),
+    recordUrl: text("record_url").notNull(),
+    recordCheck: text("record_check").notNull(),
+    status: varchar("status", { length: 10 }).notNull().default("new"), // new | in_review | declined | offered
+    decidedBy: varchar("decided_by", { length: 42 }), // the admin reading it, then the one who answered
+    decidedByName: text("decided_by_name"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    reason: text("reason"), // why it was declined; the applicant reads it
+    partnerId: uuid("partner_id").references(() => partners.id), // the record the invitation made
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("partner_applications_wallet_idx").on(t.wallet),
+    uniqueIndex("partner_applications_open_idx")
+      .on(t.wallet)
+      .where(sql`${t.status} in ('new', 'in_review')`),
+  ],
+);
+
 // Off-chain primary listing for a v2 "impact collection": registered at approve-time (no mint), an
 // EIP-712 voucher is signed on demand from these fields, and the buyer lazily mints on redeem.
 export const listings = pgTable("listings", {

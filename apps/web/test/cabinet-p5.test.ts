@@ -146,8 +146,8 @@ test("screens: two queue tabs only; Team and partner actions only for an admin; 
   const partners = src("app/verify/partners/page.tsx");
   for (const action of ["Pause", "Detach", "Invite a partner", "Check and activate", "Add partner"]) assert.ok(partners.includes(action));
   assert.match(partners, /isAdmin && p\.listings\.length > 0/);
-  assert.match(partners, /!denied && isAdmin && me\.mode === "personal" && \(/); // invite a partner
-  assert.match(partners, /!denied && isAdmin && me\.mode === "shared" && \(/); // the old form, shared access code only
+  assert.match(partners, /!denied && !apps && isAdmin && me\.mode === "personal" && \(/); // invite a partner
+  assert.match(partners, /!denied && !apps && isAdmin && me\.mode === "shared" && \(/); // the old form, shared access code only
   assert.match(partners, /isAdmin && me\.mode === "personal" && p\.status === "accepted"/);
   const team = src("app/verify/team/page.tsx");
   assert.match(team, /fetch\("\/api\/validators", \{ headers: sharedHeaders\(\) \}\)/);

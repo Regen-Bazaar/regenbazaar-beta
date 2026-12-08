@@ -9,8 +9,12 @@ import { checkTeamAction } from "../../../../lib/action-signature";
 import { partnerShareError } from "../../../../lib/partner-share";
 import { makeInvite } from "../../../../lib/partner-invites";
 import { slugError } from "../../../../lib/partner-slug";
+import { isOpenApplication, markOffered } from "../../../../lib/partner-applications";
+import { isUuid } from "../../../../lib/uuid";
 
 export const runtime = "nodejs";
+
+class Answered extends Error {}
 
 // POST /api/partners/invite — "Invite a partner": a new record in `invited` with its name, kind, share, page address
 // and public or test choice, and a one-time link. The share is typed once and has no route that changes it.
@@ -35,10 +39,14 @@ export async function POST(req: Request) {
   const badSlug = slugError(slug);
   if (badSlug) return NextResponse.json({ error: badSlug }, { status: 422 });
   if (typeof body.public !== "boolean") return NextResponse.json({ error: "choose who sees the partner" }, { status: 422 });
+  // Made from an application: only an open one, and it is answered together with the record.
+  const applicationId = body.applicationId ?? null;
+  if (applicationId !== null && !(typeof applicationId === "string" && isUuid(applicationId))) return NextResponse.json({ error: "the application is not valid" }, { status: 422 });
 
   const db = await getDb();
   const [taken] = await db.select({ name: partners.name }).from(partners).where(eq(partners.slug, slug)).limit(1);
   if (taken) return NextResponse.json({ error: `${taken.name} already has this address. Choose another.` }, { status: 409 });
+  if (applicationId && !(await isOpenApplication(db, applicationId))) return NextResponse.json({ error: "this application is already answered" }, { status: 409 });
   const signed = await checkTeamAction(a.actor, body.signed, { action: "partner_invite", name, kind, feeBps, slug, public: body.public });
   if (!signed.ok) return signed.response;
   if (!signed.signed) return NextResponse.json({ error: "confirm this action with your wallet signature" }, { status: 401 });
@@ -51,8 +59,14 @@ export async function POST(req: Request) {
       .values({ name, kind, feeBps, slug, public: isPublic, status: "invited", active: false, payoutAddress: zeroAddress })
       .onConflictDoNothing()
       .returning();
-    return created ? { created, link: await makeInvite(tx, created.id, wallet) } : null;
+    if (!created) return null;
+    if (applicationId && !(await markOffered(tx, applicationId, a.actor, created.id))) throw new Answered();
+    return { created, link: await makeInvite(tx, created.id, wallet) };
+  }).catch((e: unknown) => {
+    if (e instanceof Answered) return "answered" as const;
+    throw e;
   });
+  if (made === "answered") return NextResponse.json({ error: "this application was just answered by someone else" }, { status: 409 });
   if (!made) return NextResponse.json({ error: "this page address was just taken. Choose another." }, { status: 409 });
   await logAction(db, a.actor, {
     action: "partner_invite",
@@ -61,5 +75,8 @@ export async function POST(req: Request) {
     after: { name, kind, feeBps, slug, public: isPublic, expiresAt: made.link.expiresAt },
     signed: signed.signed,
   });
+  if (applicationId) {
+    await logAction(db, a.actor, { action: "application_decide", objectType: "application", objectId: applicationId, after: { name, status: "offered", partnerId: made.created.id } });
+  }
   return NextResponse.json({ partnerId: made.created.id, link: made.link }, { status: 201, headers: { "cache-control": "no-store" } });
 }
