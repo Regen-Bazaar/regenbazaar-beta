@@ -569,7 +569,8 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
       </div>
     ) : null;
   const asking = data.claims.filter((c) => c.state === "ask");
-  if (data.impacts.length + data.claims.length === 0) {
+  // Nothing listed and nothing to answer: the creator link stays within reach.
+  if (data.impacts.length === 0 && asking.length === 0) {
     return (
       <>
         {note}
