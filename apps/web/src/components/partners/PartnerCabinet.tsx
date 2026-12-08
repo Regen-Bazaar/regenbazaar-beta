@@ -470,7 +470,7 @@ function Overview({ data }: { data: Data }) {
             {(totals.length ? totals : [{ symbol: "", amount: sales ? "0" : "–" }]).map((t) => (
               <div className="tile" key={t.symbol}>
                 <Icon name="wallet" />
-                <span className="num">{t.amount}</span>
+                <span className={t.amount.length > 6 ? "num long" : "num"}>{t.amount}</span>
                 <span className="label">{t.symbol} received</span>
               </div>
             ))}
