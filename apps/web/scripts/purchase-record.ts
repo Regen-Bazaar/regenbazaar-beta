@@ -10,6 +10,7 @@ import { createPostgresDb } from "@rb/db";
 import { syncAll, clearRecord, type ChainSyncResult } from "../src/lib/purchase-record/sync.ts";
 import { purchaseHistory, recordStatus, walletHoldings, walletPoints } from "../src/lib/purchase-record/read.ts";
 import { buyerProgress, creatorProgress } from "../src/lib/purchase-record/progress.ts";
+import { notifyOnce } from "../src/lib/notify.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 const url = process.env.DATABASE_URL;
@@ -46,9 +47,26 @@ async function loop() {
   }
 }
 
+// Partner notices by email (partner-notifications): the same container, its own timer, so a slow chain read never holds mail.
+// With MAIL_SMTP_HOST unset it only derives and keeps the outbox tidy; nothing is sent.
+async function notifyLoop() {
+  const asked = Number(process.env.NOTIFY_INTERVAL_SECONDS);
+  const every = Math.max(15, Number.isFinite(asked) && asked > 0 ? asked : 30) * 1000;
+  line({ at: new Date().toISOString(), msg: "partner notice job started", everySeconds: every / 1000, mail: Boolean(process.env.MAIL_SMTP_HOST?.trim()) });
+  while (!stopping) {
+    try {
+      const r = await notifyOnce(db);
+      if (r.derived.queued || r.sent.sent || r.sent.failed || r.sent.held || r.sent.retry) line({ at: new Date().toISOString(), notices: r });
+    } catch (e) {
+      line({ at: new Date().toISOString(), notices: { error: String(e).slice(0, 300) } });
+    }
+    for (let waited = 0; waited < every && !stopping; waited += 1000) await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 try {
   if (cmd === "loop") {
-    await loop();
+    await Promise.all([loop(), notifyLoop()]);
   } else if (cmd === "sync") {
     const results = await syncAll(db);
     print(results);

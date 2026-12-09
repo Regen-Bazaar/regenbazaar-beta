@@ -337,6 +337,8 @@ export const memberEmails = pgTable("member_emails", {
   notifyClaims: boolean("notify_claims").notNull().default(true), // a creator named the partner
   notifyProfile: boolean("notify_profile").notNull().default(true), // the public page was read
   notifyImpacts: boolean("notify_impacts").notNull().default(true), // a claimed impact was verified, rejected or withdrawn
+  hardBounces: integer("hard_bounces").notNull().default(0), // 5xx answers of the mail server to this address; three mark it as not working
+  failingAt: timestamp("failing_at", { withTimezone: true }), // set at the third hard failure; cleared when a new address is confirmed
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
@@ -358,9 +360,29 @@ export const notificationOutbox = pgTable(
     nextTryAt: timestamp("next_try_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    eventId: uuid("event_id"), // the action_log row this notice reports (null for notices made by the page itself)
   },
-  (t) => [index("notification_outbox_due_idx").on(t.state, t.nextTryAt), index("notification_outbox_wallet_idx").on(t.recipientWallet)],
+  (t) => [
+    index("notification_outbox_due_idx").on(t.state, t.nextTryAt),
+    index("notification_outbox_wallet_idx").on(t.recipientWallet),
+    uniqueIndex("notification_outbox_event_idx").on(t.eventId, t.recipientWallet).where(sql`event_id is not null`),
+  ],
 );
+
+// Where the notice maker stopped reading the action log (one row). The first run starts at "now": history is never mailed.
+// The events the notice maker has read. The cursor is only a lower bound (minus a look-back), so an action that commits late
+// is still found; this table says which events were already handled. Cleared after two hours.
+export const notificationSeen = pgTable("notification_seen", {
+  eventId: uuid("event_id").primaryKey(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Migration 0029 only adds the tables and columns above.
+export const notificationCursor = pgTable("notification_cursor", {
+  id: varchar("id", { length: 20 }).primaryKey(),
+  lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+  lastId: uuid("last_id").notNull(),
+});
 
 // The partner's side of an attachment: a member's signed answer, or the record the server read at approval. The latest
 // row for the report as it stands now counts (report_signature changes when the creator sends the impact again).

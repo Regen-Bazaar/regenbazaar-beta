@@ -13,6 +13,7 @@ import { and, eq } from "drizzle-orm";
 import { moderate } from "@rb/pipeline";
 import { partnerRequests, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
+import type { Recorder } from "./action-log";
 import { partnerState } from "./partner-public";
 import { STATE_REASON_MAX } from "./partner-state-text";
 
@@ -78,7 +79,7 @@ export async function cleanReason(raw: unknown, required: boolean): Promise<{ ok
 /**
  * Applies one move, only if the partner is in a state the move starts from. An ending also closes the owner's open request.
  */
-export async function applyMove(db: DB, partnerId: string, move: Move, by: Mover, reason: string | null): Promise<MoveResult> {
+export async function applyMove(db: DB, partnerId: string, move: Move, by: Mover, reason: string | null, record?: Recorder): Promise<MoveResult> {
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(partners).where(eq(partners.id, partnerId)).for("update").limit(1);
     if (!row) return { ok: false as const, status: 404, error: "partner not found" };
@@ -93,6 +94,8 @@ export async function applyMove(db: DB, partnerId: string, move: Move, by: Mover
     if (move === "end") {
       await tx.update(partnerRequests).set({ status: "done", decidedBy: by.wallet, decidedAt: now }).where(and(eq(partnerRequests.partnerId, partnerId), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")));
     }
+    // The log line is part of the move: both are saved or neither.
+    if (record) await record(tx, { before: row.status, after: done.status });
     return { ok: true as const, before: row.status, after: done.status };
   });
 }

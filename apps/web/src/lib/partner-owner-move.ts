@@ -9,15 +9,6 @@ import { ownerMoveText, type OwnerMove } from "./partner-state-text";
 import { fields, memberOf, NOT_FOUND, refuse, type PartnerResult } from "./partner-answer";
 import { consumeNonce, normalizeWallet } from "./validator-auth";
 
-// The action has been done; a failing log write is reported on stderr and never turns a done action into an error.
-async function log(db: DB, line: typeof actionLog.$inferInsert) {
-  try {
-    await db.insert(actionLog).values(line);
-  } catch (err) {
-    console.error("action_log write failed", line.action, err instanceof Error ? err.message : err);
-  }
-}
-
 export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: unknown): Promise<PartnerResult> {
   const who = await memberOf(db, partnerId, wallet);
   if (!who) return NOT_FOUND;
@@ -28,13 +19,17 @@ export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: 
   if (me.role !== "owner") return refuse(403, "only an owner can do this");
 
   if (action === "cancel_end") {
-    const [row] = await db
-      .update(partnerRequests)
-      .set({ status: "cancelled", decidedBy: me.wallet, decidedAt: new Date() })
-      .where(and(eq(partnerRequests.partnerId, partner.id), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")))
-      .returning({ id: partnerRequests.id });
+    const row = await db.transaction(async (tx) => {
+      const [closed] = await tx
+        .update(partnerRequests)
+        .set({ status: "cancelled", decidedBy: me.wallet, decidedAt: new Date() })
+        .where(and(eq(partnerRequests.partnerId, partner.id), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")))
+        .returning({ id: partnerRequests.id });
+      if (!closed) return null;
+      await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_end_cancel", objectType: "partner", objectId: partner.id });
+      return closed;
+    });
     if (!row) return refuse(409, "there is no open request to take back");
-    await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_end_cancel", objectType: "partner", objectId: partner.id });
     return { status: 200, body: { ok: true } };
   }
 
@@ -59,9 +54,10 @@ export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: 
   const signed = { wallet: me.wallet, text, message: text, signature: b.signature as string };
 
   if (move === "pause") {
-    const done = await applyMove(db, partner.id, "close", { wallet: me.wallet, name: me.name, source: "partner" }, null);
+    const done = await applyMove(db, partner.id, "close", { wallet: me.wallet, name: me.name, source: "partner" }, null, async (tx, r) => {
+      await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_close", objectType: "partner", objectId: partner.id, before: { status: r.before }, after: { status: r.after }, signed });
+    });
     if (!done.ok) return refuse(done.status, done.error);
-    await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_close", objectType: "partner", objectId: partner.id, before: { status: done.before }, after: { status: done.after }, signed });
     return { status: 200, body: { ok: true } };
   }
 
@@ -76,9 +72,10 @@ export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: 
       .values({ partnerId: partner.id, kind: "end", askedBy: me.wallet, askedByName: me.name, reason: reason.reason, signedText: text, signature: b.signature as string })
       .onConflictDoNothing()
       .returning({ id: partnerRequests.id });
-    return made ? { error: null } : { error: "the end is already asked for" };
+    if (!made) return { error: "the end is already asked for" };
+    await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_end_ask", objectType: "partner", objectId: partner.id, note: reason.reason, signed });
+    return { error: null };
   });
   if (asked.error) return refuse(409, asked.error);
-  await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_end_ask", objectType: "partner", objectId: partner.id, note: reason.reason, signed });
   return { status: 200, body: { ok: true } };
 }

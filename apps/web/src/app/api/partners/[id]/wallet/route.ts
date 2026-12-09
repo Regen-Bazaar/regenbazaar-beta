@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { partnerWallets } from "@rb/db/schema";
 import { getDb } from "../../../../../lib/db";
 import { requireActor } from "../../../../../lib/validator-auth";
-import { logAction } from "../../../../../lib/action-log";
+import { logActionIn } from "../../../../../lib/action-log";
 import { checkTeamAction } from "../../../../../lib/action-signature";
 import { cleanReason } from "../../../../../lib/partner-state";
 import { confirmChange, declineChange } from "../../../../../lib/partner-wallet";
@@ -42,9 +42,9 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   );
   if (!signed.ok) return signed.response;
   const admin = { wallet: a.actor.wallet ?? null, name: a.actor.name ?? (a.actor.via === "shared" ? "shared access code" : null) };
-  const done = decision === "confirm" ? await confirmChange(db, id.toLowerCase(), requestId, admin) : await declineChange(db, id.toLowerCase(), requestId, admin, clean.reason ?? "");
-  if (done.status === 200) {
-    await logAction(db, a.actor, {
+  // The log line is written inside the transaction of the answer itself.
+  const record = (tx: Pick<typeof db, "insert">) =>
+    logActionIn(tx, a.actor, {
       action: decision === "confirm" ? "partner_wallet_confirm" : "partner_wallet_decline",
       objectType: "partner",
       objectId: id.toLowerCase(),
@@ -52,6 +52,6 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       note: clean.reason,
       signed: signed.signed,
     });
-  }
+  const done = decision === "confirm" ? await confirmChange(db, id.toLowerCase(), requestId, admin, record) : await declineChange(db, id.toLowerCase(), requestId, admin, clean.reason ?? "", record);
   return NextResponse.json(done.body, { status: done.status });
 }

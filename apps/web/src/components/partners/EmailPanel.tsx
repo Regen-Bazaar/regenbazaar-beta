@@ -9,6 +9,7 @@ import { FIXED_LINE_TEXT } from "../../lib/partner-notice-text";
 interface Own {
   address: string | null;
   pending: string | null;
+  failing: boolean;
   linkEndsAt: string | null;
   switches: { claims: boolean; profile: boolean; impacts: boolean };
 }
@@ -84,6 +85,15 @@ export function EmailPanel() {
           <p>
             <b className="break-all">{own.address}</b>, confirmed
           </p>
+        )}
+        {own.failing && (
+          <div className="note note-bad">
+            <Icon name="alert" />
+            <div>
+              <b>This address does not work</b>
+              The mail server refused it three times, so we stopped writing to it. Use another address.
+            </div>
+          </div>
         )}
         {shown && !editing && (
           <div className="note">

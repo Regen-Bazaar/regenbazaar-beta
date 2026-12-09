@@ -3,7 +3,7 @@ import { partners } from "@rb/db/schema";
 import { eq } from "drizzle-orm";
 import { getDb } from "../../../../lib/db";
 import { requireActor } from "../../../../lib/validator-auth";
-import { logAction, type LogAction } from "../../../../lib/action-log";
+import { logActionIn, type LogAction } from "../../../../lib/action-log";
 import { checkTeamAction } from "../../../../lib/action-signature";
 import { cleanReason, applyMove, isMove, type Move } from "../../../../lib/partner-state";
 import { isUuid } from "../../../../lib/uuid";
@@ -41,17 +41,18 @@ export async function PATCH(req: Request, ctx: { params: Promise<{ id: string }>
     move === "close" || move === "suspend" || move === "end" ? { action: `partner_${move}`, partnerId: id, reason: reason ?? "" } : { action: move === "reopen" ? "partner_reopen" : "partner_resume", partnerId: id };
   const signed = await checkTeamAction(a.actor, body.signed, action);
   if (!signed.ok) return signed.response;
-  const done = await applyMove(db, id, move, { wallet: a.actor.wallet ?? null, name: a.actor.name ?? (a.actor.via === "shared" ? "shared access code" : null), source: "admin" }, reason);
-  if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status });
-  await logAction(db, a.actor, {
+  const done = await applyMove(db, id, move, { wallet: a.actor.wallet ?? null, name: a.actor.name ?? (a.actor.via === "shared" ? "shared access code" : null), source: "admin" }, reason, async (tx, r) => {
+    await logActionIn(tx, a.actor, {
     action: LOG[move],
     objectType: "partner",
     objectId: id,
-    before: { status: done.before },
-    after: { status: done.after },
+    before: { status: r.before },
+    after: { status: r.after },
     note: reason,
     signed: signed.signed,
   });
+  });
+  if (!done.ok) return NextResponse.json({ error: done.error }, { status: done.status });
   const [updated] = await db.select().from(partners).where(eq(partners.id, id)).limit(1);
   return NextResponse.json(updated);
 }

@@ -16,6 +16,9 @@ import { NETWORK_ALL, WALLET_CHANGE_HOURS, stopAskText, walletChangeStatement } 
 import { fields, memberOf, NOT_FOUND, refuse, type PartnerResult } from "./partner-answer";
 import { partnerState } from "./partner-public";
 import { partnerWalletSet } from "./partner-wallet-set";
+
+/** A log line written inside the transaction of the change it reports (notices are read from the log). */
+type InTx = (tx: Pick<DB, "insert">) => Promise<void>;
 export { partnerWalletSet };
 
 const HOUR = 3_600_000;
@@ -111,13 +114,18 @@ export async function requestChange(db: DB, partnerId: string, wallet: string, r
   if (!(await consumeNonce(main.nonce)) || (proof && !(await consumeNonce(proof.nonce)))) return refuse(401, "a signature was already used or has expired. Sign again.");
 
   // The unique index on open requests refuses a second one for the same network, also when two owners ask at once.
-  const [row] = await db
-    .insert(partnerWallets)
-    .values({ partnerId: partner.id, network, address: payout, kind, askedBy: me.wallet, askedByName: me.name, signed: { statement, ...signed }, walletProof: proof?.signed ?? null })
-    .onConflictDoNothing()
-    .returning();
+  // The log line is written in the same transaction as the request: both happen or neither (notices read the log).
+  const row = await db.transaction(async (tx) => {
+    const [made] = await tx
+      .insert(partnerWallets)
+      .values({ partnerId: partner.id, network, address: payout, kind, askedBy: me.wallet, askedByName: me.name, signed: { statement, ...signed }, walletProof: proof?.signed ?? null })
+      .onConflictDoNothing()
+      .returning();
+    if (!made) return null;
+    await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_wallet_request", objectType: "partner", objectId: partner.id, before: { payoutAddress: from }, after: { payoutAddress: payout, network, walletKind: kind, requestId: made.id }, signed: { wallet: me.wallet, text: statement, ...signed } });
+    return made;
+  });
   if (!row) return refuse(409, "a change of the payout wallet is already waiting");
-  await logQuiet(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_wallet_request", objectType: "partner", objectId: partner.id, before: { payoutAddress: from }, after: { payoutAddress: payout, network, walletKind: kind, requestId: row.id }, signed: { wallet: me.wallet, text: statement, ...signed } });
   return { status: 200, body: { ok: true } };
 }
 
@@ -130,13 +138,17 @@ export async function cancelChange(db: DB, partnerId: string, wallet: string, ra
   const id = fields(raw).requestId;
   if (typeof id !== "string") return refuse(422, "choose the change");
   await settleWallets(db, partner.id);
-  const [row] = await db
-    .update(partnerWallets)
-    .set({ status: "cancelled", closedBy: me.wallet, closedByName: me.name, closedAt: new Date() })
-    .where(and(eq(partnerWallets.id, id), eq(partnerWallets.partnerId, partner.id), inArray(partnerWallets.status, ["pending", "confirmed"])))
-    .returning({ id: partnerWallets.id, address: partnerWallets.address });
+  const row = await db.transaction(async (tx) => {
+    const [closed] = await tx
+      .update(partnerWallets)
+      .set({ status: "cancelled", closedBy: me.wallet, closedByName: me.name, closedAt: new Date() })
+      .where(and(eq(partnerWallets.id, id), eq(partnerWallets.partnerId, partner.id), inArray(partnerWallets.status, ["pending", "confirmed"])))
+      .returning({ id: partnerWallets.id, address: partnerWallets.address });
+    if (!closed) return null;
+    await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_wallet_cancel", objectType: "partner", objectId: partner.id, after: { requestId: closed.id, payoutAddress: closed.address } });
+    return closed;
+  });
   if (!row) return refuse(409, "this change has already started or was closed");
-  await logQuiet(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_wallet_cancel", objectType: "partner", objectId: partner.id, after: { requestId: row.id, payoutAddress: row.address } });
   return { status: 200, body: { ok: true } };
 }
 
@@ -172,18 +184,14 @@ export async function askStop(db: DB, partnerId: string, wallet: string, raw: un
   }
   if (!signer || normalizeWallet(signer) !== normalizeWallet(wallet)) return refuse(401, "the signature does not match this request and your wallet; sign it again");
   if (!(await consumeNonce(b.nonce))) return refuse(401, "this signature was already used or has expired; sign it again");
-  const [made] = await db.insert(partnerRequests).values({ partnerId: partner.id, kind: "stop", askedBy: me.wallet, askedByName: me.name, reason: `The wallet ${lost} is lost.`, signedText: text, signature: b.signature as string }).onConflictDoNothing().returning({ id: partnerRequests.id });
+  const made = await db.transaction(async (tx) => {
+    const [row] = await tx.insert(partnerRequests).values({ partnerId: partner.id, kind: "stop", askedBy: me.wallet, askedByName: me.name, reason: `The wallet ${lost} is lost.`, signedText: text, signature: b.signature as string }).onConflictDoNothing().returning({ id: partnerRequests.id });
+    if (!row) return null;
+    await tx.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_stop_ask", objectType: "partner", objectId: partner.id, after: { impacts, payoutAddress: lost }, signed: { wallet: me.wallet, text, message: text, signature: b.signature as string } });
+    return row;
+  });
   if (!made) return refuse(409, "this is already asked for");
-  await logQuiet(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_stop_ask", objectType: "partner", objectId: partner.id, after: { impacts, payoutAddress: lost }, signed: { wallet: me.wallet, text, message: text, signature: b.signature as string } });
   return { status: 200, body: { ok: true } };
-}
-
-async function logQuiet(db: DB, line: typeof actionLog.$inferInsert) {
-  try {
-    await db.insert(actionLog).values(line);
-  } catch (err) {
-    console.error("action_log write failed", line.action, err instanceof Error ? err.message : err);
-  }
 }
 
 // ---- what the cabinet and the admin list read ------------------------------------------------------------------------
@@ -255,7 +263,7 @@ export async function walletView(db: DB, partnerId: string): Promise<WalletView 
 // ---- the admin's answer ----------------------------------------------------------------------------------------------
 
 /** An admin other than the asker confirms; the change starts 48 hours after the ask, or at once if that time has passed. */
-export async function confirmChange(db: DB, partnerId: string, requestId: string, admin: { wallet: string | null; name: string | null }): Promise<PartnerResult> {
+export async function confirmChange(db: DB, partnerId: string, requestId: string, admin: { wallet: string | null; name: string | null }, record?: InTx): Promise<PartnerResult> {
   const [r] = await db.select().from(partnerWallets).where(and(eq(partnerWallets.id, requestId), eq(partnerWallets.partnerId, partnerId))).limit(1);
   if (!r) return NOT_FOUND;
   if (r.status !== "pending") return refuse(409, "this change was already answered");
@@ -266,22 +274,30 @@ export async function confirmChange(db: DB, partnerId: string, requestId: string
   }
   const now = new Date();
   const validFrom = new Date(Math.max(now.getTime(), r.createdAt.getTime() + WALLET_CHANGE_HOURS * HOUR));
-  const [done] = await db
-    .update(partnerWallets)
-    .set({ status: "confirmed", confirmedBy: admin.wallet, confirmedByName: admin.name, confirmedAt: now, validFrom })
-    .where(and(eq(partnerWallets.id, r.id), eq(partnerWallets.status, "pending")))
-    .returning({ id: partnerWallets.id });
+  const done = await db.transaction(async (tx) => {
+    const [d] = await tx
+      .update(partnerWallets)
+      .set({ status: "confirmed", confirmedBy: admin.wallet, confirmedByName: admin.name, confirmedAt: now, validFrom })
+      .where(and(eq(partnerWallets.id, r.id), eq(partnerWallets.status, "pending")))
+      .returning({ id: partnerWallets.id });
+    if (d && record) await record(tx); // the log line is part of the confirmation: both are saved or neither
+    return d;
+  });
   if (!done) return refuse(409, "this change was already answered");
   await settleWallets(db, partnerId);
   return { status: 200, body: { ok: true, startsAt: validFrom.toISOString() } };
 }
 
-export async function declineChange(db: DB, partnerId: string, requestId: string, admin: { wallet: string | null; name: string | null }, reason: string): Promise<PartnerResult> {
+export async function declineChange(db: DB, partnerId: string, requestId: string, admin: { wallet: string | null; name: string | null }, reason: string, record?: InTx): Promise<PartnerResult> {
   await settleWallets(db, partnerId);
-  const [done] = await db
-    .update(partnerWallets)
-    .set({ status: "declined", closedBy: admin.wallet, closedByName: admin.name, closedAt: new Date(), closedReason: reason })
-    .where(and(eq(partnerWallets.id, requestId), eq(partnerWallets.partnerId, partnerId), or(eq(partnerWallets.status, "pending"), eq(partnerWallets.status, "confirmed"))))
-    .returning({ id: partnerWallets.id });
+  const done = await db.transaction(async (tx) => {
+    const [d] = await tx
+      .update(partnerWallets)
+      .set({ status: "declined", closedBy: admin.wallet, closedByName: admin.name, closedAt: new Date(), closedReason: reason })
+      .where(and(eq(partnerWallets.id, requestId), eq(partnerWallets.partnerId, partnerId), or(eq(partnerWallets.status, "pending"), eq(partnerWallets.status, "confirmed"))))
+      .returning({ id: partnerWallets.id });
+    if (d && record) await record(tx);
+    return d;
+  });
   return done ? { status: 200, body: { ok: true } } : refuse(409, "this change has already started or was closed");
 }

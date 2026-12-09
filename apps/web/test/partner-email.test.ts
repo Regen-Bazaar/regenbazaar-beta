@@ -22,7 +22,8 @@ const signInRoute = await import("../src/app/api/auth/sign-in/route");
 const emailRoute = await import("../src/app/api/partner/email/route");
 const confirmRoute = await import("../src/app/api/partner/email/confirm/route");
 const partnersRoute = await import("../src/app/api/partners/route");
-const { normalizeEmail, giveAddress, confirmAddress, ownEmail, confirmedWallets, removeAddress, dropAddressIfNoTeam } = await import("../src/lib/member-email");
+const { dropOrphanAddresses } = await import("../src/lib/notify");
+const { normalizeEmail, giveAddress, confirmAddress, ownEmail, confirmedWallets, removeAddress } = await import("../src/lib/member-email");
 
 const db = await getDb();
 const fresh = () => privateKeyToAccount(generatePrivateKey());
@@ -154,7 +155,7 @@ test("a new request replaces a link that has not gone out; a second one within a
   assert.equal((await ownEmail(db, alice)).pending, "two@example.com");
 });
 
-test("switches need an address and save; remove deletes the row; leaving every team deletes the address", async () => {
+test("switches need an address and save; remove deletes the row; an address with no team is cleaned away", async () => {
   const { alice, p } = await team();
   const c = await cookieOf(alice);
   const sw = (b: unknown) => emailRoute.POST(req("/api/partner/email", { method: "POST", cookie: c, body: b }));
@@ -168,10 +169,12 @@ test("switches need an address and save; remove deletes the row; leaving every t
   assert.equal((await db.select().from(schema.memberEmails)).length, 0);
   assert.deepEqual((await ownEmail(db, alice)).switches, { claims: true, profile: true, impacts: true });
   await giveAddress(db, alice, "alice@example.com");
-  await dropAddressIfNoTeam(db, alice);
+  await dropOrphanAddresses(db);
   assert.equal((await db.select().from(schema.memberEmails)).length, 1, "still on a team");
   await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.partnerId, p.id));
-  await dropAddressIfNoTeam(db, alice);
+  assert.equal((await db.select().from(schema.memberEmails)).length, 1, "a waiting row of theirs keeps it");
+  await db.delete(schema.notificationOutbox);
+  await dropOrphanAddresses(db);
   assert.equal((await db.select().from(schema.memberEmails)).length, 0);
   await removeAddress(db, alice);
 });

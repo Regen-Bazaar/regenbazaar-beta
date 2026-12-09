@@ -1,11 +1,10 @@
-import { dropAddressIfNoTeam } from "../../../../../lib/member-email";
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { isAddress, zeroAddress } from "viem";
 import { partnerMembers, partners } from "@rb/db/schema";
 import { getDb } from "../../../../../lib/db";
 import { requireActor, type Actor } from "../../../../../lib/validator-auth";
-import { logAction } from "../../../../../lib/action-log";
+import { logActionIn } from "../../../../../lib/action-log";
 import { checkTeamAction, type SignedAction } from "../../../../../lib/action-signature";
 import { isMemberRole, membersOf } from "../../../../../lib/partner-members";
 import { isUuid } from "../../../../../lib/uuid";
@@ -64,9 +63,13 @@ export async function POST(req: Request, ctx: Ctx) {
   const signed = await signedBy(actor, body.signed, { action: "partner_member_add", partnerId: partner.id, wallet, name, role });
   if (!signed.ok) return signed.response;
   // The unique index on active rows refuses a second row for the same wallet, also when two requests race.
-  const [added] = await db.insert(partnerMembers).values({ partnerId: partner.id, wallet, name, role, addedBy: signed.signed.wallet }).onConflictDoNothing().returning();
+  // The row and its log line are one transaction (notices are read from the log).
+  const added = await db.transaction(async (tx) => {
+    const [a] = await tx.insert(partnerMembers).values({ partnerId: partner.id, wallet, name, role, addedBy: signed.signed.wallet }).onConflictDoNothing().returning();
+    if (a) await logActionIn(tx, actor, { action: "partner_member_add", objectType: "partner", objectId: partner.id, after: { wallet, name, role }, signed: signed.signed });
+    return a;
+  });
   if (!added) return NextResponse.json({ error: "this wallet is already in the team" }, { status: 409 });
-  await logAction(db, actor, { action: "partner_member_add", objectType: "partner", objectId: partner.id, after: { wallet, name, role }, signed: signed.signed });
   return NextResponse.json({ members: await membersOf(db, partner.id) }, { status: 201 });
 }
 
@@ -91,11 +94,11 @@ export async function DELETE(req: Request, ctx: Ctx) {
       .set({ removedAt: new Date() })
       .where(and(eq(partnerMembers.id, member.id), isNull(partnerMembers.removedAt)))
       .returning({ id: partnerMembers.id });
-    return done ? ("removed" as const) : ("gone" as const);
+    if (!done) return "gone" as const;
+    await logActionIn(tx, actor, { action: "partner_member_remove", objectType: "partner", objectId: partner.id, before: { wallet, name: member.name, role: member.role }, signed: signed.signed });
+    return "removed" as const;
   });
   if (outcome === "last") return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
   const removed = outcome === "removed";
-  if (removed) await dropAddressIfNoTeam(db, wallet);
-  if (removed) await logAction(db, actor, { action: "partner_member_remove", objectType: "partner", objectId: partner.id, before: { wallet, name: member.name, role: member.role }, signed: signed.signed });
   return NextResponse.json({ members: await membersOf(db, partner.id) });
 }
