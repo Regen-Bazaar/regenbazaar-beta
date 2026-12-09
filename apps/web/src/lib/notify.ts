@@ -265,8 +265,11 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
       await finish(db, row.id, "failed", r.detail);
       // A refusal by the old address (the warning) is not counted against the new one.
       if (kind !== "email_confirm" && m && address === m.address) {
-        const bounces = m.hardBounces + 1;
-        await db.update(memberEmails).set({ hardBounces: bounces, ...(bounces >= FAIL_AT ? { failingAt: now } : {}), updatedAt: now }).where(eq(memberEmails.id, m.id));
+        // Atomic and guarded by the destination: if the address was replaced while this was sent, nothing is counted.
+        await db
+          .update(memberEmails)
+          .set({ hardBounces: sql`${memberEmails.hardBounces} + 1`, failingAt: sql`case when ${memberEmails.hardBounces} + 1 >= ${FAIL_AT} then coalesce(${memberEmails.failingAt}, ${now}) else ${memberEmails.failingAt} end`, updatedAt: now })
+          .where(and(eq(memberEmails.id, m.id), eq(memberEmails.address, address)));
       }
       out.failed++;
     } else if (now.getTime() - row.createdAt.getTime() > GIVE_UP_MS || row.tries + 1 >= 12) {

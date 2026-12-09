@@ -500,3 +500,15 @@ test("a refusal by the old address after the new one is confirmed does not count
   assert.equal(m!.hardBounces, 0);
   void p;
 });
+
+test("the rolling limit reads the real time: a slow pass that started long ago does not count sends outside the real minute", async () => {
+  const { p, o1 } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  await deriveNotices(db, LATER());
+  // a send 90 seconds ago; the pass started 60 seconds ago, so its own window would reach back 2 minutes
+  await db.insert(schema.notificationOutbox).values({ kind: "partner_resume", partnerId: p.id, recipientWallet: o1, state: "sent", sentAt: new Date(Date.now() - 90_000) });
+  const started = new Date(Date.now() - 60_000);
+  await db.update(schema.notificationOutbox).set({ nextTryAt: new Date(Date.now() - 120_000) });
+  assert.equal((await sendDue(db, started, { perMinute: 1, perDay: 300 })).sent, 1);
+});
