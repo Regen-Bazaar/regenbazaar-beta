@@ -232,6 +232,7 @@ export async function walletView(db: DB, partnerId: string): Promise<WalletView 
   const rows = await db.select().from(partnerWallets).where(eq(partnerWallets.partnerId, partnerId)).orderBy(desc(partnerWallets.createdAt));
   const [ask] = await db.select().from(partnerRequests).where(and(eq(partnerRequests.partnerId, partnerId), eq(partnerRequests.kind, "stop"), eq(partnerRequests.status, "open"))).limit(1);
   const lastApplied = rows.filter((r) => r.status === "applied" || r.status === "replaced").sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))[0];
+  const lastGlobal = rows.filter((r) => r.network === NETWORK_ALL && (r.status === "applied" || r.status === "replaced")).sort((a, b) => (b.appliedAt?.getTime() ?? 0) - (a.appliedAt?.getTime() ?? 0))[0]; // only a change for every network moves the record wallet
   const latestClosed = rows.find((r) => r.status === "declined" || r.status === "cancelled");
   const history: WalletView["history"] = [];
   for (const r of rows.filter((x) => x.previousAddress && (x.status === "applied" || x.status === "replaced"))) {
@@ -240,7 +241,7 @@ export async function walletView(db: DB, partnerId: string): Promise<WalletView 
   return {
     current: p.payoutAddress,
     keeping: await impactsPaying(db, partnerId, p.payoutAddress),
-    currentSince: lastApplied ? { kind: lastApplied.kind === "safe" ? "safe" : lastApplied.kind === "other" ? "other" : "same", at: (lastApplied.validFrom ?? lastApplied.appliedAt ?? lastApplied.createdAt).toISOString() } : null,
+    currentSince: lastGlobal ? { kind: lastGlobal.kind === "safe" ? "safe" : lastGlobal.kind === "other" ? "other" : "same", at: (lastGlobal.validFrom ?? lastGlobal.appliedAt ?? lastGlobal.createdAt).toISOString() } : null,
     pending: rows.filter((r) => r.status === "pending" || r.status === "confirmed").map(change),
     history,
     closed:

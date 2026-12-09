@@ -3,7 +3,7 @@
 // The payout wallet in the cabinet (step 9): what is waiting, what was replaced, the owner's way to change it, and the
 // owner's choice to ask Regen Bazaar to stop the sales of impacts that pay a lost wallet. Everything is signed with the
 // owner's own wallet; the new wallet proves control the same way as at acceptance. The server builds the same texts.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAccount } from "wagmi";
 import { createSiweMessage } from "viem/siwe";
 import { getAddress, isAddress } from "viem";
@@ -320,14 +320,14 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
   const lostable = w.history.find((h) => h.impacts > 0);
   const seenKey = w.closed?.status === "cancelled" ? `rb_wallet_cancel_seen:${data.partner.id}:${w.closed.at}` : "";
   // The cancel notice shows once per browser: the first visit after it, then it goes.
-  const [firstLook] = useState(() => {
+  const firstLook = useMemo(() => {
     if (!seenKey) return false;
     try {
       return window.localStorage.getItem(seenKey) === null;
     } catch {
       return true;
     }
-  });
+  }, [seenKey]);
   useEffect(() => {
     if (!seenKey) return;
     try {
