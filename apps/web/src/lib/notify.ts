@@ -14,7 +14,6 @@ const CURSOR = "action_log";
 const NIL = "00000000-0000-0000-0000-000000000000";
 const LAG_MS = 5_000; // let log rows still being written land before they are read
 const LOOKBACK_MS = 15 * 60_000; // an action that commits late (its time is its start) is still found within this
-const SEEN_KEEP_MS = 2 * 3600_000;
 const BACKOFF_MIN = [1, 5, 15, 60, 180, 360, 720];
 const GIVE_UP_MS = 24 * 3600_000;
 const KEEP_DAYS = 90;
@@ -143,7 +142,8 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
     if (ev.createdAt > cur.lastAt) cur.lastAt = ev.createdAt;
   }
   if (events.length) await db.update(notificationCursor).set({ lastAt: cur.lastAt, lastId: events[events.length - 1]!.id }).where(eq(notificationCursor.id, CURSOR));
-  await db.delete(notificationSeen).where(lt(notificationSeen.seenAt, new Date(now.getTime() - SEEN_KEEP_MS)));
+  // A handled event is kept while it is still inside the look-back window of the cursor (also through a long idle spell).
+  await db.execute(sql`delete from notification_seen s where not exists (select 1 from action_log a where a.id = s.event_id and a.created_at > ${new Date(cur.lastAt.getTime() - LOOKBACK_MS - 60_000)})`);
   return { read: events.length, queued };
 }
 
@@ -201,7 +201,8 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
   if (!mailOn()) return { ...out, idle: true };
 
   const sentSince = async (since: Date) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(notificationOutbox).where(and(eq(notificationOutbox.state, "sent"), gt(notificationOutbox.sentAt, since))))[0]?.n ?? 0);
-  const room = Math.min(limits.perMinute - (await sentSince(new Date(now.getTime() - 60_000))), limits.perDay - (await sentSince(new Date(now.getTime() - 86_400_000))));
+  const clock = Math.max(now.getTime(), Date.now()); // the rolling window is read at the real time, not the start of a slow pass
+  const room = Math.min(limits.perMinute - (await sentSince(new Date(clock - 60_000))), limits.perDay - (await sentSince(new Date(clock - 86_400_000))));
   if (room <= 0) return out;
   const due = await db
     .select()
@@ -240,7 +241,7 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
       const sw = SWITCH_OF[kind];
       if ((sw === "claims" && !m.notifyClaims) || (sw === "profile" && !m.notifyProfile) || (sw === "impacts" && !m.notifyImpacts)) { await hold("switched off"); continue; }
       // Only a person who is still on a team is written to; the one notice that tells a person of their removal is the exception.
-      const [still] = kind === "member_removed_you" ? [{ id: "removed" }] : await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt), ...(row.partnerId && kind !== "email_change_asked" ? [eq(partnerMembers.partnerId, row.partnerId)] : []))).limit(1);
+      const [still] = kind === "member_removed_you" ? [{ id: "removed" }] : await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt), ...(row.partnerId && !(kind === "email_change_asked" && asked) ? [eq(partnerMembers.partnerId, row.partnerId)] : []))).limit(1);
       if (!still) { await hold("not on a team any more"); continue; }
     }
     if (!address) { await hold("no address"); continue; }
@@ -262,7 +263,8 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
     } else if (r.hard) {
       // The mail server refused this address inside the session. Three such refusals mark it as not working.
       await finish(db, row.id, "failed", r.detail);
-      if (kind !== "email_confirm" && m) {
+      // A refusal by the old address (the warning) is not counted against the new one.
+      if (kind !== "email_confirm" && m && address === m.address) {
         const bounces = m.hardBounces + 1;
         await db.update(memberEmails).set({ hardBounces: bounces, ...(bounces >= FAIL_AT ? { failingAt: now } : {}), updatedAt: now }).where(eq(memberEmails.id, m.id));
       }

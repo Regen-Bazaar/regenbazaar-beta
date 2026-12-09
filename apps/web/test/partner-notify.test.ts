@@ -469,3 +469,34 @@ test("an action that commits late is still read; an event is never read twice; a
   await sendDue(db, new Date(Date.now() + 120_000));
   assert.equal(sent.length, 0);
 });
+
+test("handled events are kept through a long idle spell; names lose schemes and bare domains", async () => {
+  const { p } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  await deriveNotices(db, new Date(Date.now() + 60_000));
+  const n = (await rows()).length;
+  assert.equal(n, 2);
+  // three hours later, nothing new: the event is not read again
+  const idle = new Date(Date.now() + 3 * 3600_000);
+  assert.equal((await deriveNotices(db, idle)).queued, 0);
+  assert.equal((await deriveNotices(db, new Date(idle.getTime() + 60_000))).read, 0);
+  assert.equal((await rows()).length, n);
+  const nm = (name: string) => buildNotice({ kind: "partner_suspend", partnerId: p.id, partnerName: name, at: new Date() }).text;
+  for (const bad of ["Acme ftp://example.com/x", "Acme example.com", "Acme www.example.org/a", "Acme sub.example.co.uk"]) assert.ok(!/ftp:|example/.test(nm(bad)), bad);
+  assert.match(nm("Acme Reef Co"), /Acme Reef Co/);
+});
+
+test("a refusal by the old address after the new one is confirmed does not count against the new one", async () => {
+  const { p, o1 } = await setup();
+  await db.delete(schema.notificationOutbox);
+  await giveAddress(db, o1, "new@example.com");
+  const token = ((await rows()).find((x) => x.kind === "email_confirm")!.payload as { token: string }).token;
+  await confirmAddress(db, o1, token);
+  failWith = () => Object.assign(new Error("550 gone"), { responseCode: 550 });
+  await sendDue(db, new Date(Date.now() + 60_000));
+  const [m] = await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, o1));
+  assert.equal(m!.address, "new@example.com");
+  assert.equal(m!.hardBounces, 0);
+  void p;
+});
