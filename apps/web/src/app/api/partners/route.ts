@@ -33,6 +33,8 @@ export async function GET(req: Request) {
       maxEditions: listings.maxEditions,
       firstSaleAt: listings.firstSaleAt,
       orgId: impactSubmissions.orgId,
+      withdrawnAt: listings.withdrawnAt,
+      withdrawnReason: listings.withdrawnReason,
     })
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
@@ -72,9 +74,14 @@ export async function GET(req: Request) {
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
       creators: new Set(attached.filter((l) => l.partnerId === p.id && l.active).map((l) => l.orgId)).size, // distinct creators with an impact on sale
+      // A false claim that was withdrawn counts against the partner (architecture 3.5, point 6): derived from the listings, never stored.
+      withdrawn: attached
+        .filter((l) => l.partnerId === p.id && l.withdrawnAt)
+        .sort((x, y) => y.withdrawnAt!.getTime() - x.withdrawnAt!.getTime())
+        .map((l) => ({ title: l.title, at: l.withdrawnAt!.toISOString(), reason: l.withdrawnReason })),
       listings: attached
         .filter((l) => l.partnerId === p.id)
-        .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, orgId: _o, ...l }) => ({
+        .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, orgId: _o, withdrawnAt: _w, withdrawnReason: _r, ...l }) => ({
           ...l,
           tokenId: String(l.tokenId),
           maxEditions,

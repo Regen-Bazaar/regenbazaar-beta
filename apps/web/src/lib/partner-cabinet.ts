@@ -74,6 +74,7 @@ export interface Cabinet {
     walletUrl: string | null;
     walletExplorer: string | null;
   };
+  withdrawn: number; // false claims that were withdrawn, counted from the impacts below
   impacts: CabinetImpact[];
   claims: CabinetClaim[]; // name this partner and are not listed with it
   records: boolean; // the partner's own record answers, so its team is not asked
@@ -244,6 +245,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       walletUrl: explorer ? `${explorer.url}/address/${p.payoutAddress}` : null,
       walletExplorer: explorer?.name ?? null,
     },
+    withdrawn: impacts.filter((i) => i.status === "withdrawn").length,
     impacts,
     claims: await claimsOf(db, partnerId, impacts.map((i) => i.submissionId)),
     records: confirmationKind(p) === "machine",

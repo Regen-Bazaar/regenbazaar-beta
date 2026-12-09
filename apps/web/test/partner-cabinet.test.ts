@@ -26,6 +26,8 @@ const listRoute = await import("../src/app/api/partner/route");
 const cabinetRoute = await import("../src/app/api/partner/[id]/route");
 const membersRoute = await import("../src/app/api/partners/[id]/members/route");
 const partnersRoute = await import("../src/app/api/partners/route");
+const purchasesRoute = await import("../src/app/api/partner/[id]/purchases/route");
+const { toCsv, csvCell } = await import("../src/lib/csv");
 
 const db = await getDb();
 type Account = ReturnType<typeof privateKeyToAccount>;
@@ -311,4 +313,90 @@ test("every coin has the same month rows, and a stopped partner is told the day,
   const { answerImpact } = await import("../src/lib/partner-answer");
   const refused = await answerImpact(db, a.id, alice, { submissionId: s.id, answer: "ours", nonce: "abcdefgh12345678", signature: `0x${"1".repeat(130)}` });
   assert.deepEqual(refused, { status: 409, body: { error: "answers are closed while the partnership is stopped or ended" } });
+});
+
+
+// ---- step 11: the sales table and the withdrawn counter
+function parseCsv(text: string): string[][] {
+  const out: string[][] = [];
+  let row: string[] = [], cell = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) {
+      if (c === '"' && text[i + 1] === '"') (cell += '"', i++);
+      else if (c === '"') q = false;
+      else cell += c;
+    } else if (c === '"') q = true;
+    else if (c === ",") (row.push(cell), (cell = ""));
+    else if (c === "\r" && text[i + 1] === "\n") (row.push(cell), out.push(row), (row = []), (cell = ""), i++);
+    else cell += c;
+  }
+  if (cell || row.length) (row.push(cell), out.push(row));
+  return out;
+}
+const csvOf = async (id: string, cookie?: string) => purchasesRoute.GET(req(`/api/partner/${id}/purchases`, { cookie }), params(id));
+
+test("the csv writer quotes every cell and neutralises formulas, commas, quotes, apostrophes and newlines", () => {
+  assert.equal(csvCell("=1+1"), `"'=1+1"`);
+  assert.equal(csvCell("+1"), `"'+1"`);
+  assert.equal(csvCell("-1"), `"'-1"`);
+  assert.equal(csvCell("@SUM(A1)"), `"'@SUM(A1)"`);
+  assert.equal(csvCell("  =cmd"), `"'  =cmd"`);
+  assert.equal(csvCell('a "b", c\nd\'s'), `"a ""b"", c\nd's"`);
+  assert.equal(csvCell(null), '""');
+  assert.equal(toCsv([["a", 1]]), '"a","1"');
+});
+
+test("only a member gets the sales file; others get the cabinet's refusals", async () => {
+  const { a, b, alice, bob } = await twoPartners();
+  assert.equal((await csvOf(a.id)).status, 401);
+  assert.equal((await csvOf(a.id, await signedIn(bob))).status, 404);
+  assert.equal((await csvOf(b.id, await signedIn(alice))).status, 404);
+  assert.equal((await csvOf("00000000-0000-0000-0000-000000000000", await signedIn(alice))).status, 404);
+  const ok = await csvOf(a.id, await signedIn(alice));
+  assert.equal(ok.status, 200);
+  assert.match(ok.headers.get("content-type") ?? "", /text\/csv/);
+  assert.match(ok.headers.get("content-disposition") ?? "", /attachment; filename="regen-bazaar-purchases-/);
+});
+
+test("the sales file has one row per purchase and survives hostile titles", async () => {
+  const a = await partner("Partner A", WALLET_A);
+  const alice = fresh().address.toLowerCase();
+  await db.insert(schema.partnerMembers).values({ partnerId: a.id, wallet: alice, role: "owner", name: "Alice" });
+  const nasty = '=HYPERLINK("http://x"),"quoted", it\'s\nnew line';
+  await listing(a.id, WALLET_A, "11", nasty);
+  await listing(a.id, WALLET_A, "12", "+cmd|calc");
+  await record([...buyV2(11n, 3n, 3_000_000n, 100, WALLET_A, 75_000n), ...buyV2(12n, 1n, 1_000_000n, 200, WALLET_A, 25_000n)]);
+  const res = await csvOf(a.id, await signedIn(alice));
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  assert.deepEqual([...bytes.slice(0, 3)], [0xef, 0xbb, 0xbf]); // BOM, so a spreadsheet reads UTF-8
+  const rows = parseCsv(new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes).slice(1));
+  assert.deepEqual(rows[0], ["Date (UTC)", "Impact", "Editions", "Received", "Coin", "Wallet", "Transaction"]);
+  assert.equal(rows.length, 3);
+  const titles = rows.slice(1).map((r) => r[1]).sort();
+  assert.deepEqual(titles, [`'${nasty}`, "'+cmd|calc"].sort());
+  for (const r of rows.slice(1)) assert.equal(r.length, 7);
+  assert.deepEqual(rows.slice(1).map((r) => r[3]).sort(), ["0.0250", "0.0750"]);
+});
+
+test("no file when the purchase record cannot be read in full", async () => {
+  const { a, alice } = await twoPartners();
+  await db.update(schema.editionEvents).set({ partnerWallet: null, partnerPaid: null });
+  assert.equal((await csvOf(a.id, await signedIn(alice))).status, 503);
+});
+
+test("withdrawn impacts are counted per partner, with the reason, in the cabinet and in the admin list", async () => {
+  const { a, b, alice } = await twoPartners();
+  const [l] = await db.select().from(schema.listings).where(eq(schema.listings.tokenId, "11"));
+  await db.update(schema.listings).set({ withdrawnAt: new Date(Date.UTC(2026, 11, 8)), withdrawnReason: "The lesson dates were false", active: false }).where(eq(schema.listings.id, l.id));
+  const { body } = await open(a.id, await signedIn(alice));
+  assert.equal(body.withdrawn, 1);
+  assert.equal(body.impacts.find((i: { status: string }) => i.status === "withdrawn").why, "The lesson dates were false");
+  const { cookie: admin } = await staff("admin");
+  const res = await partnersRoute.GET(req("/api/partners", { cookie: admin }));
+  const list = (await res.json()) as { id: string; withdrawn: { title: string; reason: string }[] }[];
+  assert.equal(list.find((p) => p.id === a.id)!.withdrawn.length, 1);
+  assert.equal(list.find((p) => p.id === a.id)!.withdrawn[0].reason, "The lesson dates were false");
+  assert.equal(list.find((p) => p.id === b.id)!.withdrawn.length, 0);
+  assert.equal((await open(b.id, await signedIn((await db.select().from(schema.partnerMembers).where(eq(schema.partnerMembers.partnerId, b.id)))[0].wallet))).body.withdrawn, 0);
 });
