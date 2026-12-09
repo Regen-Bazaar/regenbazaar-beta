@@ -267,6 +267,10 @@ test("a removed person loses the cabinet on the very next request", async () => 
   assert.equal((await open(a.id, cookie)).status, 200);
   const remove = (signed?: unknown) => membersRoute.DELETE(req(`/api/partners/${a.id}/members`, { method: "DELETE", cookie: adm.cookie, body: { wallet: alice, signed } }), params(a.id));
   assert.equal((await remove()).status, 401);
+  const signedRemove = await signTeamAction(adm.account, { action: "partner_member_remove", partnerId: a.id, wallet: alice });
+  // Alice is the only owner: she stays until another owner exists.
+  assert.equal((await remove(signedRemove)).status, 409);
+  await db.insert(schema.partnerMembers).values({ partnerId: a.id, wallet: fresh().address.toLowerCase(), role: "owner", name: "Second owner" });
   assert.equal((await remove(await signTeamAction(adm.account, { action: "partner_member_remove", partnerId: a.id, wallet: alice }))).status, 200);
   assert.equal((await open(a.id, cookie)).status, 404);
   assert.deepEqual(((await (await listRoute.GET(req("/api/partner", { cookie }))).json()) as { partners: unknown[] }).partners, []);
