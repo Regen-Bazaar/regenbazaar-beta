@@ -48,9 +48,9 @@ type Partner = {
   status: string;
   invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
   signedBy?: { name: string; at: string } | null; // admins only
-  profileWaiting?: { description: string; website: string | null; countries: string[]; checksText: string | null; was: { description: string | null; website: string | null; countries: string[]; checksText: string | null }; sentBy: string; sentAt: string } | null;
+  profileWaiting?: { description: string; website: string | null; countries: string[]; checksText: string | null; was: { description: string | null; website: string | null; countries: string[]; checksText: string | null }; sentBy: string; sentByRole?: string | null; sentAt: string } | null;
   stopAsk?: { by: string; at: string } | null; // admins only: the owner's ask to stop the sales of impacts paying a lost wallet
-  walletChanges?: { current: string; keeping: number; pending: { id: string; address: string; kind: string; askedBy: string; mine: boolean; askedAt: string; confirmedAt: string | null; startsAt: string }[] } | null;
+  walletChanges?: { current: string; keeping: number; pending: { id: string; address: string; kind: string; askedBy: string; askedByRole?: string | null; mine: boolean; askedAt: string; confirmedAt: string | null; startsAt: string }[] } | null;
   endAsk?: { by: string; at: string; reason: string | null } | null; // admins only: the owner's open ask to end it
   stateByName?: string | null;
   stateAt?: string | null;
@@ -352,10 +352,10 @@ export default function Partners() {
     }
     if (needsOwner(p) && !p.active) items.push({ icon: "link", title: "Invite an owner", sub: "A one-time link to its cabinet", run: () => void makeLink(p) });
     if (isAdmin && p.listings.length > 0) {
-      items.push({ icon: "minus", title: "Detach an impact", sub: "Only on old contracts", run: () => (p.listings.length === 1 ? setDetach({ p, l: p.listings[0] }) : setPick(p)) });
+      items.push({ icon: "minus", title: "Detach an impact", sub: "Only before its first sale, on old contracts", run: () => (p.listings.length === 1 ? setDetach({ p, l: p.listings[0] }) : setPick(p)) });
     }
     if (isAdmin && p.status === "active" && p.active) items.push({ icon: "pause", title: "Pause new impacts", sub: "Impacts on sale go on selling", run: () => openMove(p, "close") });
-    if (isAdmin && live(p) && p.active) items.push({ icon: "lock", title: "Stop its sales", sub: "For suspected fraud or a stolen wallet", run: () => openMove(p, "suspend") });
+    if (isAdmin && live(p) && p.active) items.push({ icon: "alert", title: "Stop its sales", sub: "For suspected fraud or a stolen wallet", run: () => openMove(p, "suspend") });
     if (isAdmin && live(p) && p.active) items.push({ icon: "x", title: "End the partnership", sub: "Impacts on sale go on selling and paying it", run: () => openMove(p, "end") });
     return items;
   };
@@ -406,63 +406,8 @@ export default function Partners() {
         </div>
       )}
 
-      {!denied && apps && (
-        <AdminApplications
-          queue={queue}
-          adminToken={token}
-          invite={(a) => (setError(""), setFrom({ applicationId: a.id, name: a.name, contact: a.contact }), setInviting(true))}
-        />
-      )}
-
-      {!denied && !apps && (
-        <div className="vp-lead">
-          <p className="vf-lead">
-            {isAdmin
-              ? "A partner gets its share inside each purchase. The share is set once."
-              : "As a validator you see the queue, your own log lines and this list. An admin adds and detaches partners, stops and resumes their sales and manages the team."}
-          </p>
-          {!denied && !apps && isAdmin && me.mode === "personal" && (
-            <button type="button" className="btn btn-primary" onClick={() => (setError(""), setFrom(null), setInviting(true))}>
-              <Icon name="plus" />
-              Invite a partner
-            </button>
-          )}
-        </div>
-      )}
-      {error && <ErrorNote text={error} className="mt-4 text-danger" />}
-      {!denied && !apps && !loading && rows.length > 0 && (
-        <div className="vp-split">
-          <p className="mb-2 text-muted">Each sale of a partner&apos;s impact</p>
-          <SplitBar partner={{ name: "Partner", feeBps: STANDARD_BPS }} />
-        </div>
-      )}
-
-      {denied || apps ? null : loading ? (
-        <div className="mt-5">
-          <SkeletonRows n={2} />
-        </div>
-      ) : loadError ? (
-        <div className="note mt-6 max-w-[640px]" role="alert">
-          <Icon name="alert" />
-          <div>
-            <b>Partners cannot be read just now</b>
-            Nothing was changed.
-            <div className="mt-3">
-              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>
-                <Icon name="refresh" />
-                Try again
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : rows.length === 0 ? (
-        <EmptyCard icon="link" title="No partners yet">
-          {isAdmin ? `${me.mode === "personal" ? "Invite the first one above." : "Add the first one below."} Its share is paid on every sale of the impacts it is attached to.` : "An admin adds partners."}
-        </EmptyCard>
-      ) : (
-        <>
-        {rows.some((p) => p.walletChanges?.pending.length) && (
-          <section className="mt-6" aria-label="Needs you">
+      {!denied && !apps && !loading && !loadError && rows.some((p) => p.walletChanges?.pending.length || p.profileWaiting) && (
+          <section className="mt-5" aria-label="Needs you">
             <h2 className="text-title mb-3">Needs you</h2>
             <div className="vf-pgrid">
               {rows.flatMap((p) =>
@@ -474,7 +419,7 @@ export default function Partners() {
                         <PartnerLogo partner={{ name: p.name, logoPath: p.logoPath ?? null }} />
                         <div className="min-w-0">
                           <b>{p.name} asks to change its payout wallet</b>
-                          <span className="label">{w.mine ? `You asked for it, for ${w.askedBy}, ${stampAt(w.askedAt)}` : `Signed by ${w.askedBy}, ${stampAt(w.askedAt)}`}</span>
+                          <span className="label">{w.mine ? `You asked for it, for ${w.askedBy}, ${stampAt(w.askedAt)}` : `Signed by ${w.askedBy}${w.askedByRole ? `, ${w.askedByRole}` : ""}, ${stampAt(w.askedAt)}`}</span>
                         </div>
                       </div>
                       <div className="pair">
@@ -545,9 +490,110 @@ export default function Partners() {
                   );
                 }),
               )}
+              {rows.flatMap((p) =>
+                p.profileWaiting
+                  ? [
+                      <div key={`profile-${p.id}`} className="card vf-pcard">
+                        <div className="walletbox min-w-0">
+                          <PartnerLogo partner={{ name: p.name, logoPath: p.logoPath ?? null }} />
+                          <div className="min-w-0">
+                            <b>{p.name} changed its public page</b>
+                            <span className="label">Sent by {p.profileWaiting.sentBy}{p.profileWaiting.sentByRole ? `, ${p.profileWaiting.sentByRole}` : ""}, {stampAt(p.profileWaiting.sentAt)}. Read it before it goes public.</span>
+                          </div>
+                        </div>
+                        {(
+                          [
+                            ["What it does", p.profileWaiting.was.description, p.profileWaiting.description],
+                            ["What it checks", p.profileWaiting.was.checksText, p.profileWaiting.checksText],
+                            ["Website", p.profileWaiting.was.website, p.profileWaiting.website],
+                            ["Countries", p.profileWaiting.was.countries.join(", "), p.profileWaiting.countries.join(", ")],
+                          ] as [string, string | null, string | null][]
+                        ).map(([label, was, now]) =>
+                          (was ?? "") === (now ?? "") ? null : (
+                            <div key={label} className="flex flex-col gap-1">
+                              <span className="pc-sub font-semibold">{label}, changed</span>
+                              <span className="text-muted">
+                                <span className="pc-sub">Was</span>
+                                {was || "Nothing yet"}
+                              </span>
+                              <span>
+                                <span className="pc-sub">Now</span>
+                                {now || "Nothing"}
+                              </span>
+                            </div>
+                          ),
+                        )}
+                        <div className="btn-row justify-end">
+                          <button type="button" className="btn btn-secondary" disabled={busy === p.id} onClick={() => (setAskText(""), setAsk({ kind: "profile", p }))}>
+                            Refuse
+                          </button>
+                          <button type="button" className="btn btn-primary" disabled={busy === p.id} onClick={() => void answerProfile(p, "approve")}>
+                            <Icon name="sign" />
+                            Sign and publish
+                          </button>
+                        </div>
+                      </div>,
+                    ]
+                  : [],
+              )}
             </div>
           </section>
         )}
+      {!denied && apps && (
+        <AdminApplications
+          queue={queue}
+          adminToken={token}
+          invite={(a) => (setError(""), setFrom({ applicationId: a.id, name: a.name, contact: a.contact }), setInviting(true))}
+        />
+      )}
+
+      {!denied && !apps && (
+        <div className="vp-lead">
+          <p className="vf-lead">
+            {isAdmin
+              ? "A partner gets its share inside each purchase. The share is set once."
+              : "As a validator you see the queue, your own log lines and this list. An admin adds and detaches partners, stops and resumes their sales and manages the team."}
+          </p>
+          {!denied && !apps && isAdmin && me.mode === "personal" && (
+            <button type="button" className="btn btn-primary" onClick={() => (setError(""), setFrom(null), setInviting(true))}>
+              <Icon name="plus" />
+              Invite a partner
+            </button>
+          )}
+        </div>
+      )}
+      {error && <ErrorNote text={error} className="mt-4 text-danger" />}
+      {!denied && !apps && !loading && rows.length > 0 && (
+        <div className="vp-split">
+          <p className="mb-2 text-muted">Each sale of a partner&apos;s impact</p>
+          <SplitBar partner={{ name: "Partner", feeBps: STANDARD_BPS }} />
+        </div>
+      )}
+
+      {denied || apps ? null : loading ? (
+        <div className="mt-5">
+          <SkeletonRows n={2} />
+        </div>
+      ) : loadError ? (
+        <div className="note mt-6 max-w-[640px]" role="alert">
+          <Icon name="alert" />
+          <div>
+            <b>Partners cannot be read just now</b>
+            Nothing was changed.
+            <div className="mt-3">
+              <button type="button" className="btn btn-secondary btn-sm" onClick={() => void load()}>
+                <Icon name="refresh" />
+                Try again
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : rows.length === 0 ? (
+        <EmptyCard icon="link" title="No partners yet">
+          {isAdmin ? `${me.mode === "personal" ? "Invite the first one above." : "Add the first one below."} Its share is paid on every sale of the impacts it is attached to.` : "An admin adds partners."}
+        </EmptyCard>
+      ) : (
+        <>
         <div className="vf-pgrid">
           {rows.map((p) => {
             const pending = p.status === "invited" || p.status === "accepted";
@@ -673,39 +719,6 @@ export default function Partners() {
                   </button>
                 )}
               </div>
-              {p.profileWaiting && (
-                <div className="note">
-                  <Icon name="eye" />
-                  <div>
-                    <b>{p.name} changed its public page</b>
-                    Sent by {p.profileWaiting.sentBy}, {day(p.profileWaiting.sentAt)}. Read it before it goes public.
-                    {(
-                      [
-                        ["What it does", p.profileWaiting.was.description, p.profileWaiting.description],
-                        ["What it checks", p.profileWaiting.was.checksText, p.profileWaiting.checksText],
-                        ["Website", p.profileWaiting.was.website, p.profileWaiting.website],
-                        ["Countries", p.profileWaiting.was.countries.join(", "), p.profileWaiting.countries.join(", ")],
-                      ] as [string, string | null, string | null][]
-                    ).map(([label, was, now]) =>
-                      (was ?? "") === (now ?? "") ? null : (
-                        <span key={label} className="block mt-3">
-                          <span className="label">{label}, changed</span>
-                          <span className="block text-muted"><span className="pc-sub">Was</span>{was || "(empty)"}</span>
-                          <span className="block"><span className="pc-sub">Now</span>{now || "(empty)"}</span>
-                        </span>
-                      ),
-                    )}
-                    <div className="mt-3 flex gap-2">
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => (setAskText(""), setAsk({ kind: "profile", p }))}>
-                        Refuse
-                      </button>
-                      <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void answerProfile(p, "approve")}>
-                        Sign and publish
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              )}
               {p.stopAsk && live(p) && (
                 <p className="hint !mt-0">
                   <Icon name="alert" />

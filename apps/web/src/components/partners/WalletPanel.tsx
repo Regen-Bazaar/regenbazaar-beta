@@ -71,7 +71,7 @@ const CHOICES: [Kind, IconName, string, (me: string) => string][] = [
   ["safe", "users", "A shared wallet (Safe)", () => "several people approve each payment"],
 ];
 
-function Steps3({ signed, confirmed }: { signed: { name: string; at: string } | null; confirmed: string | null }) {
+function Steps3({ signed, confirmed, startsAt }: { signed: { name: string; at: string } | null; confirmed: string | null; startsAt?: string }) {
   return (
     <ol className="tl">
       <li>
@@ -93,11 +93,11 @@ function Steps3({ signed, confirmed }: { signed: { name: string; at: string } | 
         </span>
       </li>
       <li>
-        <span className="tl-dot">
+        <span className={`tl-dot ${confirmed ? "tl-now" : ""}`}>
           <Icon name="clock" />
         </span>
         <span>
-          <b>The change starts 48 hours after you sign</b>
+          <b>{startsAt ? `The change starts ${stamp(startsAt)}` : "The change starts 48 hours after you sign"}</b>
           {!signed && <span className="label">Until then you can cancel it</span>}
         </span>
       </li>
@@ -157,7 +157,7 @@ function ChangeSheet({ open, data, onClose, onDone }: { open: boolean; data: Dat
               {kind === k && k !== "same" && (
                 <label className="block py-2">
                   <span className="field-label">{k === "safe" ? "Safe address" : "Its address"}</span>
-                  <input className="field mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
+                  <textarea className="field mono resize-none" rows={2} value={address} onChange={(e) => setAddress(e.target.value.replace(/\s+/g, ""))} placeholder="0x…" spellCheck={false} autoComplete="off" />
                   {k === "other" && <span className="hint"><Icon name="check" /><span>It signs once, to show it is yours, when you press the button.</span></span>}
                 </label>
               )}
@@ -276,14 +276,18 @@ function LostSheet({ open, data, lost, onClose, onDone }: { open: boolean; data:
             <>
               <div className="steps2">
                 <span>
-                  1. Your choice <span className="label">stop their sales</span>
+                  <Icon name="check" /> 1. Your choice <span className="label">stop their sales</span>
                 </span>
                 <span className="on">
-                  2. Sign <span className="label">no fee</span>
+                  <Icon name="sign" /> 2. Sign <span className="label">no fee</span>
                 </span>
               </div>
               <span className="label">The message you sign</span>
-              <p className="pc-quote not-italic">{text.split("\n")[0]}</p>
+              <p className="pc-quote not-italic">
+                {text.split("\n")[0].split(lost.address.toLowerCase())[0]}
+                <span className="mono nowrap text-label">{lost.address.toLowerCase()}</span>
+                {text.split("\n")[0].split(lost.address.toLowerCase())[1]}
+              </p>
               {error && (
                 <p className="errtxt" role="alert">
                   <Icon name="alert" />
@@ -360,11 +364,7 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
       {open && (
         <>
           <Pair from={w.current} to={open.address} />
-          <Steps3 signed={{ name: open.askedBy, at: open.askedAt }} confirmed={open.confirmedAt} />
-          <p className="hint !mt-0">
-            <Icon name="clock" />
-            <span>The change starts {stamp(open.startsAt)}.</span>
-          </p>
+          <Steps3 signed={{ name: open.askedBy, at: open.askedAt }} confirmed={open.confirmedAt} startsAt={open.startsAt} />
           {error && <p className="errtxt">{error}</p>}
           {owner && (
             <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => void cancel(open.id)}>
@@ -433,7 +433,6 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
       )}
       {owner && mayAsk && !w.closed && swap("Change the wallet")}
       {owner && mayAsk && w.closed && w.closed.status === "cancelled" && !recent() && swap("Change the wallet")}
-      {!owner && <p className="hint">Changing the payout wallet is for owners.</p>}
       <ChangeSheet open={change} data={data} onClose={() => setChange(false)} onDone={onDone} />
       <LostSheet open={!!lost} data={data} lost={lost} onClose={() => setLost(null)} onDone={onDone} />
     </div>

@@ -37,7 +37,7 @@ export function PartnerMoveSheet({ move, name, selling, creators, busy, error, r
               <Icon name="alert" />
               <div>
                 <b>{n(creators, "creator stops", "creators stop")} earning</b>
-                {n(selling, "impact", "impacts")} on sale stop selling. Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
+                Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
               </div>
             </div>
           )}

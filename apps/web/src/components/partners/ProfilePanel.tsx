@@ -2,7 +2,7 @@
 
 // The partner's public page, as visitors see it, and the owners' way to change it (step 10). A change waits for an admin
 // to read it; until then the page keeps its old text. Members read only.
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { Cabinet } from "../../lib/partner-cabinet";
 import type { MemberRole } from "../../lib/partner-members";
@@ -95,6 +95,22 @@ export function ProfilePanel({ data, onDone }: { data: Data; onDone: () => void 
   const [min, max] = PROFILE_LIMITS.description;
   const ok = description.trim().length >= min && description.trim().length <= max;
   const owners = data.members.filter((m) => m.role === "owner").map((m) => m.name);
+  // "Your changes are on your page": shown the first time an owner looks after publishing, then it goes.
+  const pubKey = owner && !pending && data.profile.publishedAt ? `rb_profile_pub_seen:${data.partner.id}:${data.profile.publishedAt}` : "";
+  const showPub = useMemo(() => {
+    if (!pubKey) return false;
+    try {
+      return window.localStorage.getItem(pubKey) === null;
+    } catch {
+      return true;
+    }
+  }, [pubKey]);
+  useEffect(() => {
+    if (!pubKey) return;
+    try {
+      window.localStorage.setItem(pubKey, "1");
+    } catch {}
+  }, [pubKey]);
 
   const run = async (body: Record<string, unknown>) => {
     setBusy(true);
@@ -136,6 +152,15 @@ export function ProfilePanel({ data, onDone }: { data: Data; onDone: () => void 
           </div>
         </div>
       )}
+      {showPub && data.profile.publishedAt && (
+        <div className="note note-ok">
+          <Icon name="check" />
+          <div>
+            <b>Your changes are on your page</b>
+            Published {stamp(data.profile.publishedAt)}.
+          </div>
+        </div>
+      )}
       {refused && owner && (
         <div className="note note-bad">
           <Icon name="x" />
@@ -146,7 +171,9 @@ export function ProfilePanel({ data, onDone }: { data: Data; onDone: () => void 
           </div>
         </div>
       )}
-      {!owner && (
+      {!owner ? (
+        <>
+          <Visitors data={data} />
         <div className="note">
           <Icon name="users" />
           <div>
@@ -154,7 +181,9 @@ export function ProfilePanel({ data, onDone }: { data: Data; onDone: () => void 
             {owners.length ? `Ask ${owners.join(" or ")} if something is wrong.` : "Ask Regen Bazaar if something is wrong."}
           </div>
         </div>
-      )}
+      
+        </>
+      ) : (
       <div className="pc-cols even">
         <section className="sec">
           {waiting && pending && (
@@ -215,6 +244,7 @@ export function ProfilePanel({ data, onDone }: { data: Data; onDone: () => void 
           <Visitors data={data} />
         </div>
       </div>
+      )}
     </div>
   );
 }
