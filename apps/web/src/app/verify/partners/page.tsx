@@ -45,6 +45,7 @@ type Partner = {
   active: boolean;
   createdAt: string;
   listings: PartnerListing[];
+  withdrawn?: { title: string; at: string; reason: string | null }[];
   status: string;
   invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
   signedBy?: { name: string; at: string } | null; // admins only
@@ -653,6 +654,19 @@ export default function Partners() {
                   </>
                 )}
               </div>
+              {!!p.withdrawn?.length && (
+                <div className="note note-bad">
+                  <Icon name="alert" />
+                  <div>
+                    <b>{p.withdrawn.length} false {p.withdrawn.length === 1 ? "claim" : "claims"} withdrawn</b>
+                    {p.withdrawn.map((w) => (
+                      <span key={`${w.title}-${w.at}`} className="block">
+                        {w.title}, {day(w.at)}{w.reason ? `: ${w.reason}` : ""}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="vf-actions">
                 {pending ? (
                   <span className={`mark ${p.status === "invited" ? "mark-q" : "mark-warn"}`}>

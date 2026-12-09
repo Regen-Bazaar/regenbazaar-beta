@@ -53,14 +53,6 @@ function four(amount: string): string {
   return `${s.slice(0, -4)}.${s.slice(-4)}`;
 }
 
-/** The purchases as CSV. Titles are creators' words: a cell must never start a spreadsheet formula. */
-function purchasesCsv(rows: NonNullable<Data["sales"]>["purchases"]): string {
-  const cell = (v: string) => `"${(/^[=+\-@\t\r]/.test(v) ? `'${v}` : v).replace(/"/g, '""')}"`;
-  const head = ["Date (UTC)", "Impact", "Editions", "Received", "Coin", "Wallet", "Transaction"];
-  const lines = rows.map((x) => [x.date.slice(0, 10), x.title, String(x.editions), x.amount, x.symbol, full(x.wallet), x.txUrl ?? ""]);
-  return [head, ...lines].map((l) => l.map(cell).join(",")).join("\r\n");
-}
-
 const STATE: Record<Data["partner"]["state"], [string, string, IconName]> = {
   active: ["Active", "", "check"],
   waiting: ["Waiting for Regen Bazaar", "mark-warn", "clock"],
@@ -707,12 +699,12 @@ function ImpactRow({ i }: { i: CabinetImpact }) {
 }
 
 function Impacts({ data, onAnswer }: { data: Data; onAnswer: (c: CabinetClaim) => void }) {
-  const [show, setShow] = useState<"all" | "ask" | "sale">("all");
+  const [show, setShow] = useState<"all" | "ask" | "sale" | "withdrawn">("all");
   const total = data.impacts.length + data.claims.length;
   if (total === 0) return <NothingYet data={data} link={null} />;
   const toAnswer = data.claims.filter((c) => c.state === "ask").length;
-  const claims = show === "sale" ? [] : show === "ask" ? data.claims.filter((c) => c.state === "ask") : data.claims;
-  const rows = show === "ask" ? [] : show === "sale" ? data.impacts.filter((i) => i.status === "sale") : data.impacts;
+  const claims = show === "sale" || show === "withdrawn" ? [] : show === "ask" ? data.claims.filter((c) => c.state === "ask") : data.claims;
+  const rows = show === "ask" ? [] : show === "sale" ? data.impacts.filter((i) => i.status === "sale") : show === "withdrawn" ? data.impacts.filter((i) => i.status === "withdrawn") : data.impacts;
   const chip = (key: typeof show, text: string) => (
     <button type="button" className="chip" aria-pressed={show === key} onClick={() => setShow(key)}>
       {text}
@@ -730,6 +722,7 @@ function Impacts({ data, onAnswer }: { data: Data; onAnswer: (c: CabinetClaim) =
         {chip("all", `All ${total}`)}
         {toAnswer > 0 && chip("ask", `Waiting for you ${toAnswer}`)}
         {data.onSale > 0 && chip("sale", `On sale ${data.onSale}`)}
+        {data.withdrawn > 0 && chip("withdrawn", `Withdrawn ${data.withdrawn}`)}
       </div>
       {claims.length + rows.length === 0 ? (
         <State icon={show === "ask" ? "check" : "store"} title={show === "ask" ? "Nothing waits for you" : "Nothing is on sale now"}>
@@ -846,7 +839,7 @@ function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; 
           <h2>
             {sales.purchases.length} {sales.purchases.length === 1 ? "purchase" : "purchases"}
           </h2>
-          <a className="textlink" download="regen-bazaar-purchases.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(`\uFEFF${purchasesCsv(sales.purchases)}`)}`}>
+          <a className="textlink" download href={`/api/partner/${data.partner.id}/purchases`}>
             <Icon name="download" />
             Download as a table
           </a>
