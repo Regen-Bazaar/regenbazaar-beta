@@ -143,7 +143,7 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
   }
   if (events.length) await db.update(notificationCursor).set({ lastAt: cur.lastAt, lastId: events[events.length - 1]!.id }).where(eq(notificationCursor.id, CURSOR));
   // A handled event is kept while it is still inside the look-back window of the cursor (also through a long idle spell).
-  await db.execute(sql`delete from notification_seen s where not exists (select 1 from action_log a where a.id = s.event_id and a.created_at > ${new Date(cur.lastAt.getTime() - LOOKBACK_MS - 60_000)})`);
+  await db.execute(sql`delete from notification_seen s where not exists (select 1 from action_log a where a.id = s.event_id and a.created_at > ${new Date(cur.lastAt.getTime() - LOOKBACK_MS - 60_000).toISOString()}::timestamptz)`);
   return { read: events.length, queued };
 }
 
@@ -268,7 +268,7 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
         // Atomic and guarded by the destination: if the address was replaced while this was sent, nothing is counted.
         await db
           .update(memberEmails)
-          .set({ hardBounces: sql`${memberEmails.hardBounces} + 1`, failingAt: sql`case when ${memberEmails.hardBounces} + 1 >= ${FAIL_AT} then coalesce(${memberEmails.failingAt}, ${now}) else ${memberEmails.failingAt} end`, updatedAt: now })
+          .set({ hardBounces: sql`${memberEmails.hardBounces} + 1`, failingAt: sql`case when ${memberEmails.hardBounces} + 1 >= ${FAIL_AT} then coalesce(${memberEmails.failingAt}, ${now.toISOString()}::timestamptz) else ${memberEmails.failingAt} end`, updatedAt: now })
           .where(and(eq(memberEmails.id, m.id), eq(memberEmails.address, address)));
       }
       out.failed++;

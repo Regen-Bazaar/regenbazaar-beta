@@ -2,7 +2,7 @@
 // that works once for 24 hours (only its fingerprint is stored). Only the owner reads the address; admin routes get a
 // yes or no. Nothing here changes any partner state.
 import { randomBytes } from "node:crypto";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, sql } from "drizzle-orm";
 import { memberEmails, notificationOutbox, partnerMembers } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { hashToken } from "./validator-auth";
@@ -94,7 +94,7 @@ export async function confirmAddress(db: DB, wallet: string, token: unknown): Pr
   const done = await db
     .update(memberEmails)
     .set({ address: sql`${memberEmails.pendingAddress}`, confirmedAt: now, pendingAddress: null, pendingHash: null, pendingExpiresAt: null, pendingSentAt: null, hardBounces: 0, failingAt: null, updatedAt: now })
-    .where(and(eq(memberEmails.wallet, wallet.toLowerCase()), eq(memberEmails.pendingHash, hashToken(token)), sql`${memberEmails.pendingExpiresAt} > ${now}`))
+    .where(and(eq(memberEmails.wallet, wallet.toLowerCase()), eq(memberEmails.pendingHash, hashToken(token)), gt(memberEmails.pendingExpiresAt, now)))
     .returning({ id: memberEmails.id });
   return done.length ? { status: 200, body: { ok: true } } : bad;
 }
