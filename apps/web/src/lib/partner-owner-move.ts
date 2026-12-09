@@ -2,12 +2,21 @@
 // the owner's wallet), ask for the end (signed; an admin ends it), take that ask back. Resuming a pause is an admin's.
 import { and, eq } from "drizzle-orm";
 import { recoverMessageAddress } from "viem";
-import { actionLog, partnerRequests } from "@rb/db/schema";
+import { actionLog, partnerRequests, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { cleanReason, applyMove, moveError } from "./partner-state";
 import { ownerMoveText, type OwnerMove } from "./partner-state-text";
 import { fields, memberOf, NOT_FOUND, refuse, type PartnerResult } from "./partner-answer";
 import { consumeNonce, normalizeWallet } from "./validator-auth";
+
+// The action has been done; a failing log write is reported on stderr and never turns a done action into an error.
+async function log(db: DB, line: typeof actionLog.$inferInsert) {
+  try {
+    await db.insert(actionLog).values(line);
+  } catch (err) {
+    console.error("action_log write failed", line.action, err instanceof Error ? err.message : err);
+  }
+}
 
 export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: unknown): Promise<PartnerResult> {
   const who = await memberOf(db, partnerId, wallet);
@@ -25,7 +34,7 @@ export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: 
       .where(and(eq(partnerRequests.partnerId, partner.id), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")))
       .returning({ id: partnerRequests.id });
     if (!row) return refuse(409, "there is no open request to take back");
-    await db.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_end_cancel", objectType: "partner", objectId: partner.id });
+    await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_end_cancel", objectType: "partner", objectId: partner.id });
     return { status: 200, body: { ok: true } };
   }
 
@@ -52,17 +61,24 @@ export async function ownerMove(db: DB, partnerId: string, wallet: string, raw: 
   if (move === "pause") {
     const done = await applyMove(db, partner.id, "close", { wallet: me.wallet, name: me.name, source: "partner" }, null);
     if (!done.ok) return refuse(done.status, done.error);
-    await db.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_close", objectType: "partner", objectId: partner.id, before: { status: done.before }, after: { status: done.after }, signed });
+    await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_close", objectType: "partner", objectId: partner.id, before: { status: done.before }, after: { status: done.after }, signed });
     return { status: 200, body: { ok: true } };
   }
 
-  // The unique index on open requests refuses a second one, also when two owners ask at the same moment.
-  const [asked] = await db
-    .insert(partnerRequests)
-    .values({ partnerId: partner.id, kind: "end", askedBy: me.wallet, askedByName: me.name, reason: reason.reason, signedText: text, signature: b.signature as string })
-    .onConflictDoNothing()
-    .returning({ id: partnerRequests.id });
-  if (!asked) return refuse(409, "the end is already asked for");
-  await db.insert(actionLog).values({ actorWallet: me.wallet, actorName: me.name, action: "partner_end_ask", objectType: "partner", objectId: partner.id, note: reason.reason, signed });
+  // The partner row is locked while the state is read again: an ask cannot be filed after the partnership ended. The
+  // unique index on open requests refuses a second one, also when two owners ask at the same moment.
+  const asked = await db.transaction(async (tx) => {
+    const [row] = await tx.select().from(partners).where(eq(partners.id, partner.id)).for("update").limit(1);
+    const now = row ? moveError(row, "end") : "not found";
+    if (now) return { error: now };
+    const [made] = await tx
+      .insert(partnerRequests)
+      .values({ partnerId: partner.id, kind: "end", askedBy: me.wallet, askedByName: me.name, reason: reason.reason, signedText: text, signature: b.signature as string })
+      .onConflictDoNothing()
+      .returning({ id: partnerRequests.id });
+    return made ? { error: null } : { error: "the end is already asked for" };
+  });
+  if (asked.error) return refuse(409, asked.error);
+  await log(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_end_ask", objectType: "partner", objectId: partner.id, note: reason.reason, signed });
   return { status: 200, body: { ok: true } };
 }

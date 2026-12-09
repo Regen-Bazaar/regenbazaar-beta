@@ -7,6 +7,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { eq } from "drizzle-orm";
 
 process.env.PGLITE_DIR = "memory://";
+delete process.env.DATABASE_URL;
 delete process.env.VALIDATOR_AUTH; // shared access code: an admin move carries no wallet signature
 process.env.ADMIN_TOKEN = "shared-code-for-tests-0123456789";
 

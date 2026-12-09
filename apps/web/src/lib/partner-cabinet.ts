@@ -68,8 +68,8 @@ export interface Cabinet {
     publicPath: string | null;
     endedAt: string | null;
     stoppedAt: string | null; // when an admin stopped the sales
-    changed: { by: string | null; at: string | null; reason: string | null; byPartner: boolean } | null; // who put it in its present state (closed, suspended, ended), when and why
-    endAsk: { by: string; at: string; reason: string | null } | null; // the owner's open ask to end the partnership
+    changed: { by: string | null; byWallet: string | null; at: string | null; reason: string | null; byPartner: boolean } | null; // who put it in its present state (closed, suspended, ended), when and why
+    endAsk: { by: string; byWallet: string; at: string; reason: string | null } | null; // the owner's open ask to end the partnership
     walletUrl: string | null;
     walletExplorer: string | null;
   };
@@ -235,8 +235,8 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       publicPath: p.public && p.slug && partnerState(p) ? `/partners/${p.slug}` : null,
       endedAt: p.endedAt?.toISOString() ?? null,
       stoppedAt: state === "suspended" ? (p.stateAt?.toISOString() ?? null) : null,
-      changed: state === "closed" || state === "suspended" || state === "ended" ? { by: p.stateByName, at: p.stateAt?.toISOString() ?? null, reason: p.stateReason, byPartner: p.stateSource === "partner" } : null,
-      endAsk: ask && (state === "active" || state === "closed") ? { by: ask.askedByName, at: ask.createdAt.toISOString(), reason: ask.reason } : null,
+      changed: state === "closed" || state === "suspended" || state === "ended" ? { by: p.stateByName, byWallet: p.stateBy, at: p.stateAt?.toISOString() ?? null, reason: p.stateReason, byPartner: p.stateSource === "partner" } : null,
+      endAsk: ask && state !== "ended" ? { by: ask.askedByName, byWallet: ask.askedBy, at: ask.createdAt.toISOString(), reason: ask.reason } : null,
       walletUrl: explorer ? `${explorer.url}/address/${p.payoutAddress}` : null,
       walletExplorer: explorer?.name ?? null,
     },

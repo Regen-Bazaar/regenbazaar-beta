@@ -541,7 +541,7 @@ function whoWhen(data: Data): string {
   if (!c) return "";
   const when = c.at ? ` on ${day(c.at)}` : "";
   if (!c.byPartner) return `Regen Bazaar decided this${when}.`;
-  const mine = c.by && data.members.find((m) => m.wallet === data.wallet)?.name === c.by;
+  const mine = !!c.byWallet && c.byWallet === data.wallet;
   return `${mine ? "You" : (c.by ?? "An owner")} asked for this${when}.`;
 }
 
@@ -567,6 +567,7 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
         <div>
           <b>New impacts are paused</b>
           {whoWhen(data)} What is on sale goes on selling and paying you. Regen Bazaar opens new impacts again when you ask.
+          {reason && <q className="mt-2 block">{reason}</q>}
           <div className="mt-3">
             <Write name={p.name} className="btn btn-secondary btn-sm" />
           </div>

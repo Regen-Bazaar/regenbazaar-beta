@@ -70,7 +70,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
             {waiting > 0 && (
               <li>
                 <Icon name="alert" />
-                {impactsWord(waiting)} wait for your answer. Answer them first, or they go on without a partner
+                {impactsWord(waiting)} wait for your answer. Answer them first, or they go on without a partner. An answered one joins you only if new impacts are open again when a validator verifies it
               </li>
             )}
           </ul>
@@ -158,7 +158,7 @@ export function EndAskNote({ data, onDone }: { data: Data; onDone: () => void })
   const [error, setError] = useState("");
   const ask = data.partner.endAsk;
   if (!ask) return null;
-  const mine = data.members.find((m) => m.wallet === data.wallet)?.name === ask.by;
+  const mine = ask.byWallet === data.wallet;
   return (
     <div className="note">
       <Icon name="calendar" />
