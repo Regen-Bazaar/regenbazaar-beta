@@ -86,7 +86,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
                 Your public page stays, marked as a former partner
               </li>
               <li>
-                <Icon name="alert" />
+                <Icon name="lock" />
                 This cannot be undone
               </li>
             </ul>
@@ -102,14 +102,20 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
             <span>{error}</span>
           </p>
         )}
-        <button type="button" className="btn btn-primary btn-block" disabled={busy || (move === "end" && why.length > 0 && why.length < 5)} onClick={() => void send()}>
+        <button type="button" className={`btn btn-block ${move === "end" ? "btn-danger" : "btn-primary"}`} disabled={busy || (move === "end" && why.length > 0 && why.length < 5)} onClick={() => void send()}>
           <Icon name="sign" />
           {busy ? "Confirm in your wallet…" : move === "end" ? "Sign and ask to end" : "Sign and pause new impacts"}
         </button>
-        {move === "end" ? <p className="hint !mt-0">Regen Bazaar closes it, usually in 2 days.</p> : null}
-        <button type="button" className="textlink self-center" onClick={close}>
-          {move === "end" ? "Keep the partnership" : "Go on as now"}
-        </button>
+        {move === "end" ? (
+          <p className="hint !mt-0">
+            <Icon name="clock" />
+            <span>Regen Bazaar closes it, usually in 2 days.</span>
+          </p>
+        ) : (
+          <button type="button" className="textlink self-center" onClick={close}>
+            Go on as now
+          </button>
+        )}
       </div>
     </Sheet>
   );
@@ -119,7 +125,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
 export function OwnerMoves({ data, onDone }: { data: Data; onDone: () => void }) {
   const [move, setMove] = useState<OwnerMove | null>(null);
   const state = data.partner.state;
-  const mayPause = state === "active";
+  const mayPause = state === "active" && !data.partner.endAsk;
   const mayEnd = (state === "active" || state === "closed") && !data.partner.endAsk;
   if (data.role !== "owner") {
     const owners = data.members.filter((m) => m.role === "owner").map((m) => m.name);

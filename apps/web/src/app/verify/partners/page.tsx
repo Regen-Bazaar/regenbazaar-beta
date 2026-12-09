@@ -57,6 +57,8 @@ type Partner = {
   stateSource?: string | null;
 };
 
+const stampAt = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const shortAddr = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
 const explorer = getNetwork(DEFAULT_NETWORK_KEY).chain.blockExplorers?.default.url ?? "";
 /** Every partner's share now; a card draws its own split only when it differs. */
 const STANDARD_BPS = 250;
@@ -458,6 +460,94 @@ export default function Partners() {
           {isAdmin ? `${me.mode === "personal" ? "Invite the first one above." : "Add the first one below."} Its share is paid on every sale of the impacts it is attached to.` : "An admin adds partners."}
         </EmptyCard>
       ) : (
+        <>
+        {rows.some((p) => p.walletChanges?.pending.length) && (
+          <section className="mt-6" aria-label="Needs you">
+            <h2 className="text-title mb-3">Needs you</h2>
+            <div className="vf-pgrid">
+              {rows.flatMap((p) =>
+                (p.walletChanges?.pending ?? []).map((w) => {
+                  const wc = p.walletChanges!;
+                  return (
+                    <div key={w.id} className="card vf-pcard">
+                      <div className="walletbox min-w-0">
+                        <PartnerLogo partner={{ name: p.name, logoPath: p.logoPath ?? null }} />
+                        <div className="min-w-0">
+                          <b>{p.name} asks to change its payout wallet</b>
+                          <span className="label">{w.mine ? `You asked for it, for ${w.askedBy}, ${stampAt(w.askedAt)}` : `Signed by ${w.askedBy}, ${stampAt(w.askedAt)}`}</span>
+                        </div>
+                      </div>
+                      <div className="pair">
+                        <div>
+                          <span className="label">Now</span>
+                          <b className="mono">{shortAddr(wc.current)}</b>
+                        </div>
+                        <Icon name="chev" />
+                        <div>
+                          <span className="label">New</span>
+                          <b className="mono">{shortAddr(w.address)}</b>
+                        </div>
+                      </div>
+                      <ul className="grid gap-2">
+                        {w.kind === "other" && (
+                          <li className="pline pline-ok">
+                            <Icon name="check" />
+                            <span>The new wallet signed that it is theirs</span>
+                          </li>
+                        )}
+                        {w.kind === "safe" && (
+                          <li className="pline pline-ok">
+                            <Icon name="users" />
+                            <span>A Safe the owner belongs to</span>
+                          </li>
+                        )}
+                        {wc.keeping > 0 && (
+                          <li className="pline pline-no">
+                            <Icon name="alert" />
+                            <span>{wc.keeping} {wc.keeping === 1 ? "impact goes" : "impacts go"} on paying the old wallet</span>
+                          </li>
+                        )}
+                        <li className="pline">
+                          <Icon name="clock" />
+                          <span>{w.confirmedAt ? `Confirmed ${stampAt(w.confirmedAt)}. It starts ${stampAt(w.startsAt)}` : `It starts ${stampAt(w.startsAt)}, if confirmed`}</span>
+                        </li>
+                      </ul>
+                      {!w.confirmedAt && !w.mine && (
+                        <p className="hint !mt-0">
+                          <Icon name="chat" />
+                          <span>Write to the owner by the contact you know before you confirm.</span>
+                        </p>
+                      )}
+                      {w.mine && !w.confirmedAt && (
+                        <p className="hint !mt-0">
+                          <Icon name="users" />
+                          <span>You asked for this change, so another admin confirms it.</span>
+                        </p>
+                      )}
+                      <div className="btn-row justify-end">
+                        {!w.confirmedAt && !w.mine && (
+                          <button type="button" className="btn btn-secondary" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline")}>
+                            Decline
+                          </button>
+                        )}
+                        {(w.confirmedAt || w.mine) && (
+                          <button type="button" className="btn btn-secondary" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline", "Cancelled by an admin.")}>
+                            <Icon name="x" />
+                            Cancel the change
+                          </button>
+                        )}
+                        <button type="button" className="btn btn-primary" disabled={busy === p.id || !!w.confirmedAt || w.mine} onClick={() => void answerWallet(p, w, "confirm")}>
+                          <Icon name="sign" />
+                          Sign and confirm
+                        </button>
+                      </div>
+                    </div>
+                  );
+                }),
+              )}
+            </div>
+          </section>
+        )}
         <div className="vf-pgrid">
           {rows.map((p) => {
             const pending = p.status === "invited" || p.status === "accepted";
@@ -598,12 +688,10 @@ export default function Partners() {
                       ] as [string, string | null, string | null][]
                     ).map(([label, was, now]) =>
                       (was ?? "") === (now ?? "") ? null : (
-                        <span key={label} className="block mt-2">
-                          <span className="label">{label}</span>
-                          <br />
-                          {was ? <s className="text-muted">{was}</s> : <span className="text-muted">(empty)</span>}
-                          <br />
-                          {now || "(empty)"}
+                        <span key={label} className="block mt-3">
+                          <span className="label">{label}, changed</span>
+                          <span className="block text-muted"><span className="pc-sub">Was</span>{was || "(empty)"}</span>
+                          <span className="block"><span className="pc-sub">Now</span>{now || "(empty)"}</span>
                         </span>
                       ),
                     )}
@@ -618,40 +706,6 @@ export default function Partners() {
                   </div>
                 </div>
               )}
-              {p.walletChanges?.pending.map((w) => {
-                const mine = w.mine;
-                const sh = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
-                return (
-                  <div key={w.id} className="note">
-                    <Icon name="wallet" />
-                    <div>
-                      <b>{p.name} asks to change its payout wallet</b>
-                      Signed by {w.askedBy}, {day(w.askedAt)}. Now <span className="mono">{sh(p.walletChanges!.current)}</span>, new <span className="mono">{sh(w.address)}</span>
-                      {w.kind === "other" ? ". The new wallet signed that it is theirs" : w.kind === "safe" ? ". A Safe the owner belongs to" : ""}.{" "}
-                      {p.walletChanges!.keeping > 0 ? `${p.walletChanges!.keeping} ${p.walletChanges!.keeping === 1 ? "impact goes" : "impacts go"} on paying the old wallet. ` : ""}
-                      {w.confirmedAt ? `Confirmed ${day(w.confirmedAt)}. It starts ${day(w.startsAt)}.` : `It starts ${day(w.startsAt)}, if confirmed. Write to the owner by the contact you know before you confirm.`}
-                      {mine && !w.confirmedAt ? " You asked for this change, so another admin confirms it." : ""}
-                      <div className="mt-3 flex gap-2">
-                        {!w.confirmedAt && !mine && (
-                          <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline")}>
-                            Decline
-                          </button>
-                        )}
-                        {(w.confirmedAt || mine) && (
-                          <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline", "Cancelled by an admin.")}>
-                            Cancel the change
-                          </button>
-                        )}
-                        {!w.confirmedAt && !mine && (
-                          <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "confirm")}>
-                            Sign and confirm
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
               {p.stopAsk && live(p) && (
                 <p className="hint !mt-0">
                   <Icon name="alert" />
@@ -680,6 +734,7 @@ export default function Partners() {
             );
           })}
         </div>
+        </>
       )}
 
       {!denied && !apps && isAdmin && me.mode === "shared" && (

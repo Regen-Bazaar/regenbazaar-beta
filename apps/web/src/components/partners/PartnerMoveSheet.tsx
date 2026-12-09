@@ -11,10 +11,10 @@ import { Sheet } from "../ui/Sheet";
 export const cleanText = (v: string) => v.replace(/\s+/g, " ").trim();
 const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`;
 
-const COPY: Record<Move, { title: (name: string) => string; button: string; keep: string; reason: "none" | "optional" | "required"; label: string }> = {
+const COPY: Record<Move, { title: (name: string) => string; button: string; keep: string; reason: "none" | "optional" | "required"; label: string; placeholder?: string }> = {
   close: { title: (name) => `Pause new impacts for ${name}?`, button: "Sign and pause", keep: "Keep it open", reason: "optional", label: "Reason, the partner reads it (if you want to say)" },
   reopen: { title: (name) => `Open new impacts for ${name} again?`, button: "Sign and open", keep: "Keep it paused", reason: "none", label: "" },
-  suspend: { title: (name) => `Stop the sales of ${name}?`, button: "Sign and stop the sales", keep: "Keep them on sale", reason: "required", label: "Reason, for the partner and its creators" },
+  suspend: { title: (name) => `Stop the sales of ${name}?`, button: "Sign and stop the sales", keep: "Keep them on sale", reason: "required", label: "Reason, for the partner and its creators", placeholder: "What you found and what you are checking" },
   resume: { title: (name) => `Resume the sales of ${name}?`, button: "Sign and resume", keep: "Keep them stopped", reason: "none", label: "" },
   end: { title: (name) => `End the partnership with ${name}?`, button: "Sign and end", keep: "Keep the partner", reason: "required", label: "Reason, the partner reads it" },
 };
@@ -33,16 +33,13 @@ export function PartnerMoveSheet({ move, name, selling, busy, error, run, onClos
       {c && move && (
         <div className="flex flex-col gap-3.5">
           {move === "suspend" && (
-            <ul className="card pc-facts">
-              <li>
-                <Icon name="lock" />
-                {n(selling, "impact stops", "impacts stop")} selling. A purchase already started can still finish within an hour.
-              </li>
-              <li>
-                <Icon name="alert" />
-                Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”.
-              </li>
-            </ul>
+            <div className="note note-bad">
+              <Icon name="alert" />
+              <div>
+                <b>{n(selling, "creator stops", "creators stop")} earning</b>
+                Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
+              </div>
+            </div>
           )}
           {move === "end" && (
             <ul className="card pc-facts">
@@ -55,7 +52,7 @@ export function PartnerMoveSheet({ move, name, selling, busy, error, run, onClos
                 Creators can no longer pick it
               </li>
               <li>
-                <Icon name="alert" />
+                <Icon name="lock" />
                 This cannot be undone
               </li>
             </ul>
@@ -65,13 +62,13 @@ export function PartnerMoveSheet({ move, name, selling, busy, error, run, onClos
           {c.reason !== "none" && (
             <label>
               <span className="field-label">{c.label}</span>
-              <textarea className="field" rows={3} maxLength={STATE_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
+              <textarea className="field" rows={3} placeholder={c.placeholder} maxLength={STATE_REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} />
             </label>
           )}
           {error && <p className="errtxt">{error}</p>}
           <button
             type="button"
-            className="btn btn-primary btn-block"
+            className={`btn btn-block ${move === "suspend" || move === "end" ? "btn-danger" : "btn-primary"}`}
             disabled={busy || !ok}
             onClick={async () => {
               if (await run(move, text)) close();

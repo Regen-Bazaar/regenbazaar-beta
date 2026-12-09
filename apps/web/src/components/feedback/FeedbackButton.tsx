@@ -98,7 +98,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
             )}
             <div>
               <label className="field-label" htmlFor="fb-text">
-                What happened
+                {about ? "Your message" : "What happened"}
               </label>
               <textarea id="fb-text" className="field min-h-[120px]" value={text} maxLength={FEEDBACK_MAX} onChange={(e) => setText(e.target.value)} />
             </div>
@@ -110,7 +110,7 @@ export function FeedbackButton({ label = "Tell us where you got stuck", classNam
             </div>
             <p className="hint">
               <Icon name="eye" />
-              Sent with the page you are on: {pageName}, {chain.name}. No wallet address. The Regen Bazaar team reads it.
+              {about ? "Sent with your partner name and this page. Only the Regen Bazaar team reads it." : `Sent with the page you are on: ${pageName}, ${chain.name}. No wallet address. The Regen Bazaar team reads it.`}
             </p>
             {error && (
               <p className="note note-bad" role="alert">
