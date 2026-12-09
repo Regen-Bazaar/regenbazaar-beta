@@ -254,9 +254,9 @@ function Marks({ data }: { data: Data }) {
   const [stateText, stateClass, stateIcon] = STATE[p.state];
   return (
     <div className="pc-marks">
-      <span className={`mark ${stateClass}`}>
-        <Icon name={stateIcon} className="ic-sm" />
-        {p.state === "ended" && p.endedAt ? `Ended ${day(p.endedAt)}` : stateText}
+      <span className={`mark ${p.state === "active" && p.endAsk ? "mark-warn" : stateClass}`}>
+        <Icon name={p.state === "active" && p.endAsk ? "clock" : stateIcon} className="ic-sm" />
+        {p.state === "ended" && p.endedAt ? `Ended ${day(p.endedAt)}` : p.state === "active" && p.endAsk ? "Ending requested" : stateText}
       </span>
       {data.role === "member" && (
         <span className="mark mark-q">
@@ -374,6 +374,14 @@ function Share({ data }: { data: Data }) {
       </div>
     </section>
   );
+}
+
+function walletLine(data: Data): string {
+  const w = data.payout.currentSince;
+  if (w) return `${w.kind === "safe" ? "A shared wallet (Safe)" : "An ordinary wallet"}, since ${day(w.at)}`;
+  if (data.safeSince) return `A shared wallet (Safe), since ${day(data.safeSince)}`;
+  if (data.signed) return `An ordinary wallet, since ${day(data.signed.at)}`;
+  return "gets your share inside each purchase";
 }
 
 function Wallet({ address, text }: { address: string; text: string }) {
@@ -906,7 +914,7 @@ function Team({ data, onDone }: { data: Data; onDone: () => void }) {
         <section className="sec">
           <h2>Payout wallet</h2>
           <div className="card pc-pad">
-            <Wallet address={data.partner.payoutAddress} text={data.safeSince ? `A shared wallet (Safe), since ${day(data.safeSince)}` : "gets your share inside each purchase"} />
+            <Wallet address={data.partner.payoutAddress} text={walletLine(data)} />
             <WalletPanel data={data} onDone={onDone} />
           </div>
         </section>

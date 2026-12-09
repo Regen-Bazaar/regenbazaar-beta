@@ -19,7 +19,7 @@ const COPY: Record<Move, { title: (name: string) => string; button: string; keep
   end: { title: (name) => `End the partnership with ${name}?`, button: "Sign and end", keep: "Keep the partner", reason: "required", label: "Reason, the partner reads it" },
 };
 
-export function PartnerMoveSheet({ move, name, selling, busy, error, run, onClose }: { move: Move | null; name: string; selling: number; busy: boolean; error: string; run: (move: Move, reason: string) => Promise<boolean>; onClose: () => void }) {
+export function PartnerMoveSheet({ move, name, selling, creators, busy, error, run, onClose }: { move: Move | null; name: string; selling: number; creators: number; busy: boolean; error: string; run: (move: Move, reason: string) => Promise<boolean>; onClose: () => void }) {
   const [reason, setReason] = useState("");
   const c = move ? COPY[move] : null;
   const text = cleanText(reason);
@@ -36,8 +36,8 @@ export function PartnerMoveSheet({ move, name, selling, busy, error, run, onClos
             <div className="note note-bad">
               <Icon name="alert" />
               <div>
-                <b>{n(selling, "creator stops", "creators stop")} earning</b>
-                Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
+                <b>{n(creators, "creator stops", "creators stop")} earning</b>
+                {n(selling, "impact", "impacts")} on sale stop selling. Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
               </div>
             </div>
           )}

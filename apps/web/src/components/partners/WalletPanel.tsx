@@ -3,7 +3,7 @@
 // The payout wallet in the cabinet (step 9): what is waiting, what was replaced, the owner's way to change it, and the
 // owner's choice to ask Regen Bazaar to stop the sales of impacts that pay a lost wallet. Everything is signed with the
 // owner's own wallet; the new wallet proves control the same way as at acceptance. The server builds the same texts.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAccount } from "wagmi";
 import { createSiweMessage } from "viem/siwe";
 import { getAddress, isAddress } from "viem";
@@ -28,7 +28,6 @@ const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "num
 const dayOnly = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const impactsWord = (n: number) => `${n} ${n === 1 ? "impact" : "impacts"}`;
 const pctText = (bps: number) => `${bps / 100}%`;
-const WEEK = 7 * 24 * 3_600_000;
 
 function Pair({ from, to }: { from: string; to: string | null }) {
   return (
@@ -319,7 +318,23 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
   const mayAsk = (data.partner.state === "active" || data.partner.state === "closed") && !open;
   const changed = w.history.length > 0;
   const lostable = w.history.find((h) => h.impacts > 0);
-  const recent = (iso: string) => Date.now() - Date.parse(iso) < WEEK;
+  const seenKey = w.closed?.status === "cancelled" ? `rb_wallet_cancel_seen:${data.partner.id}:${w.closed.at}` : "";
+  // The cancel notice shows once per browser: the first visit after it, then it goes.
+  const [firstLook] = useState(() => {
+    if (!seenKey) return false;
+    try {
+      return window.localStorage.getItem(seenKey) === null;
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    if (!seenKey) return;
+    try {
+      window.localStorage.setItem(seenKey, "1");
+    } catch {}
+  }, [seenKey]);
+  const recent = () => firstLook;
 
   async function cancel(id: string) {
     setBusy(true);
@@ -373,7 +388,7 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
           {owner && mayAsk && swap("Ask again")}
         </>
       )}
-      {!open && w.closed?.status === "cancelled" && recent(w.closed.at) && (
+      {!open && w.closed?.status === "cancelled" && recent() && (
         <>
           <div className="note">
             <Icon name="undo" />
@@ -417,7 +432,7 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
         </button>
       )}
       {owner && mayAsk && !w.closed && swap("Change the wallet")}
-      {owner && mayAsk && w.closed && w.closed.status === "cancelled" && !recent(w.closed.at) && swap("Change the wallet")}
+      {owner && mayAsk && w.closed && w.closed.status === "cancelled" && !recent() && swap("Change the wallet")}
       {!owner && <p className="hint">Changing the payout wallet is for owners.</p>}
       <ChangeSheet open={change} data={data} onClose={() => setChange(false)} onDone={onDone} />
       <LostSheet open={!!lost} data={data} lost={lost} onClose={() => setLost(null)} onDone={onDone} />

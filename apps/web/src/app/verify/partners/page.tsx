@@ -36,6 +36,7 @@ type TeamMember = { wallet: string; name: string; role: "owner" | "member" };
 type Partner = {
   id: string;
   members?: TeamMember[]; // admins only
+  creators?: number; // distinct creators with an impact on sale
   name: string;
   slug?: string | null;
   logoPath?: string | null;
@@ -178,6 +179,8 @@ export default function Partners() {
   const [rows, setRows] = useState<Partner[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
+  const [ask, setAsk] = useState<{ kind: "profile" | "wallet"; p: Partner; w?: { id: string; address: string } } | null>(null);
+  const [askText, setAskText] = useState("");
   const [name, setName] = useState("");
   const [address, setAddress] = useState("");
   const [share, setShare] = useState("");
@@ -261,15 +264,12 @@ export default function Partners() {
     }
   }
 
-  async function answerProfile(p: Partner, decision: "approve" | "refuse"): Promise<void> {
+  async function answerProfile(p: Partner, decision: "approve" | "refuse", why = ""): Promise<void> {
     setError("");
     setBusy(p.id);
     try {
-      let reason = "";
-      if (decision === "refuse") {
-        reason = (window.prompt("Why? The owners read it.") ?? "").replace(/\s+/g, " ").trim();
-        if (reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
-      }
+      const reason = decision === "refuse" ? why.replace(/\s+/g, " ").trim() : "";
+      if (decision === "refuse" && reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
       const signed = me.mode === "personal" ? await signAction({ action: decision === "approve" ? "partner_profile_approve" : "partner_profile_refuse", partnerId: p.id, reason }) : undefined;
       const res = await fetch(`/api/partners/${p.id}/profile`, { method: "POST", headers: { "content-type": "application/json", "x-admin-token": token }, body: JSON.stringify({ decision, reason, signed }) });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
@@ -286,11 +286,8 @@ export default function Partners() {
     setError("");
     setBusy(p.id);
     try {
-      let reason = fixed;
-      if (decision === "decline" && !fixed) {
-        reason = (window.prompt("Why? The owner reads it.") ?? "").replace(/\s+/g, " ").trim();
-        if (reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
-      }
+      const reason = fixed.replace(/\s+/g, " ").trim();
+      if (decision === "decline" && reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
       const action = decision === "confirm" ? ({ action: "partner_wallet_confirm" as const, partnerId: p.id, requestId: w.id, payoutAddress: w.address, network: "all" }) : ({ action: "partner_wallet_decline" as const, partnerId: p.id, requestId: w.id, reason });
       const signed = me.mode === "personal" ? await signAction(action) : undefined;
       const res = await fetch(`/api/partners/${p.id}/wallet`, { method: "POST", headers: { "content-type": "application/json", "x-admin-token": token }, body: JSON.stringify({ requestId: w.id, decision, reason, signed }) });
@@ -529,7 +526,7 @@ export default function Partners() {
                       )}
                       <div className="btn-row justify-end">
                         {!w.confirmedAt && !w.mine && (
-                          <button type="button" className="btn btn-secondary" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline")}>
+                          <button type="button" className="btn btn-secondary" disabled={busy === p.id} onClick={() => (setAskText(""), setAsk({ kind: "wallet", p, w }))}>
                             Decline
                           </button>
                         )}
@@ -699,7 +696,7 @@ export default function Partners() {
                       ),
                     )}
                     <div className="mt-3 flex gap-2">
-                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerProfile(p, "refuse")}>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => (setAskText(""), setAsk({ kind: "profile", p }))}>
                         Refuse
                       </button>
                       <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void answerProfile(p, "approve")}>
@@ -799,6 +796,7 @@ export default function Partners() {
             move={target && moving ? moving.move : null}
             name={target?.name ?? ""}
             selling={target?.listings.filter((l) => l.active).length ?? 0}
+            creators={target?.creators ?? 0}
             busy={!!target && busy === target.id}
             error={moveError}
             run={(move, reason) => (target ? runMove(target, move, reason) : Promise.resolve(false))}
@@ -806,6 +804,37 @@ export default function Partners() {
           />
         );
       })()}
+      <Sheet open={!!ask} onClose={() => setAsk(null)} title={ask ? (ask.kind === "profile" ? `Refuse the changes of ${ask.p.name}?` : `Decline the wallet change of ${ask.p.name}?`) : ""}>
+        {ask && (
+          <div className="flex flex-col gap-3.5">
+            <label>
+              <span className="field-label">{ask.kind === "profile" ? "Why? The owners read it" : "Why? The owner reads it"}</span>
+              <textarea className="field" rows={3} maxLength={300} value={askText} onChange={(e) => setAskText(e.target.value)} />
+            </label>
+            <span className="hint">
+              <Icon name="eye" />
+              <span>{ask.kind === "profile" ? "The page stays as it is. Your reason is shown to the owners." : "The wallet stays as it is. Your reason is shown to the owner."}</span>
+            </span>
+            <button
+              type="button"
+              className="btn btn-danger btn-block"
+              disabled={busy === ask.p.id || askText.replace(/\s+/g, " ").trim().length < 5}
+              onClick={async () => {
+                const a = ask;
+                setAsk(null);
+                if (a.kind === "profile") await answerProfile(a.p, "refuse", askText);
+                else if (a.w) await answerWallet(a.p, a.w, "decline", askText);
+              }}
+            >
+              <Icon name="sign" />
+              {ask.kind === "profile" ? "Sign and refuse" : "Sign and decline"}
+            </button>
+            <button type="button" className="textlink self-center" onClick={() => setAsk(null)}>
+              Go back
+            </button>
+          </div>
+        )}
+      </Sheet>
       <Sheet open={inviting} onClose={() => setInviting(false)} title={from ? `Invite ${from.name}` : "Invite a partner"}>
         {inviting && <InviteForm sign={signAction} adminToken={token} taken={rows} from={from} made={(l) => (setInviting(false), setLink(l), void load(), void queue.load())} />}
       </Sheet>

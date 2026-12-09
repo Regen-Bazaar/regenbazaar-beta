@@ -32,6 +32,7 @@ export async function GET(req: Request) {
       contractGeneration: listings.contractGeneration,
       maxEditions: listings.maxEditions,
       firstSaleAt: listings.firstSaleAt,
+      orgId: impactSubmissions.orgId,
     })
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
@@ -70,9 +71,10 @@ export async function GET(req: Request) {
       walletChanges: walletViews.get(p.id) ? { current: walletViews.get(p.id)!.current, keeping: walletViews.get(p.id)!.keeping, pending: walletViews.get(p.id)!.pending.map((w) => ({ ...w, mine: !!a.actor.wallet && a.actor.wallet.toLowerCase() === w.askedByWallet.toLowerCase() })) } : null,
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
+      creators: new Set(attached.filter((l) => l.partnerId === p.id && l.active).map((l) => l.orgId)).size, // distinct creators with an impact on sale
       listings: attached
         .filter((l) => l.partnerId === p.id)
-        .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, ...l }) => ({
+        .map(({ partnerId: _p, contractGeneration, maxEditions, firstSaleAt, orgId: _o, ...l }) => ({
           ...l,
           tokenId: String(l.tokenId),
           maxEditions,

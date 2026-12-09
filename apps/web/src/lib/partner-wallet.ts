@@ -204,6 +204,7 @@ export interface WalletChange {
 export interface WalletView {
   current: string;
   keeping: number; // impacts that go on paying the current wallet after a change
+  currentSince: { kind: "safe" | "other" | "same"; at: string } | null; // the change that put the current wallet in force
   pending: WalletChange[];
   history: { address: string; to: string; network: string; impacts: number }[]; // wallets that were replaced, newest first
   closed: { status: "declined" | "cancelled"; by: string | null; at: string; reason: string | null; address: string } | null; // the latest, while nothing newer started
@@ -239,6 +240,7 @@ export async function walletView(db: DB, partnerId: string): Promise<WalletView 
   return {
     current: p.payoutAddress,
     keeping: await impactsPaying(db, partnerId, p.payoutAddress),
+    currentSince: lastApplied ? { kind: lastApplied.kind === "safe" ? "safe" : lastApplied.kind === "other" ? "other" : "same", at: (lastApplied.validFrom ?? lastApplied.appliedAt ?? lastApplied.createdAt).toISOString() } : null,
     pending: rows.filter((r) => r.status === "pending" || r.status === "confirmed").map(change),
     history,
     closed:

@@ -167,7 +167,7 @@ export function EndAskNote({ data, onDone }: { data: Data; onDone: () => void })
   const mine = ask.byWallet === data.wallet;
   return (
     <div className="note">
-      <Icon name="calendar" />
+      <Icon name="clock" />
       <div>
         <b>{mine ? "You asked to end the partnership" : `${ask.by} asked to end the partnership`}</b>
         On {day(ask.at)}. Regen Bazaar closes it, usually in 2 days. What is on sale goes on selling and paying you.
