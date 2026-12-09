@@ -287,8 +287,7 @@ test("every coin has the same month rows, and a stopped partner is told the day,
   const celo = chain.currencies.find((c) => c.address !== USDC)!;
   const [first] = await db.select().from(schema.editionEvents).where(eq(schema.editionEvents.tokenId, "11")).limit(1);
   await db.insert(schema.editionEvents).values({ ...first, id: undefined, txHash: hash(4242), logIndex: 4242, currency: celo.address, blockTime: new Date(Date.UTC(2026, 11, 3)) });
-  await db.update(schema.partners).set({ active: false, status: "suspended" }).where(eq(schema.partners.id, a.id));
-  await db.insert(schema.actionLog).values({ action: "partner_pause", objectType: "partner", objectId: a.id, createdAt: new Date(Date.UTC(2026, 11, 7)) });
+  await db.update(schema.partners).set({ active: false, status: "suspended", stateAt: new Date(Date.UTC(2026, 11, 7)) }).where(eq(schema.partners.id, a.id));
   const cookie = await signedIn(alice);
   const { body } = await open(a.id, cookie);
   const rows = body.sales.months.map((c: { months: { month: string; amount: string }[] }) => c.months.map((m) => m.month));

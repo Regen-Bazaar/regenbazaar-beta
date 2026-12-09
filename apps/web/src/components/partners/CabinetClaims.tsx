@@ -20,6 +20,7 @@ const STATE: Record<ClaimState, [string, string, IconName]> = {
   no: ["You said it is not yours", "mark-q", "x"],
   rejected: ["Not verified", "mark-bad", "x"],
   without: ["Without a partner", "mark-q", "minus"],
+  hold: ["On hold", "mark-warn", "pause"],
 };
 
 // The server's refusal (lib/partner-answer.ts) when the partnership stopped or ended after the page was read.
@@ -62,7 +63,7 @@ export function ClaimRow({ c, records, onAnswer }: { c: CabinetClaim; records: b
 
 type Step = "ask" | "sign" | "no" | "nosign";
 
-export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim: CabinetClaim | null; partner: { id: string; name: string; feeBps: number; state: string; stoppedAt: string | null }; wallet: string; onClose: () => void; onDone: () => void }) {
+export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim: CabinetClaim | null; partner: { id: string; name: string; feeBps: number; state: string; stoppedAt: string | null; changed?: { at: string | null } | null }; wallet: string; onClose: () => void; onDone: () => void }) {
   const [step, setStep] = useState<Step>("ask");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -231,8 +232,10 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
               <div>
                 <b>This impact can no longer be yours</b>
                 {partner.state === "ended"
-                  ? "It goes on without a partner."
-                  : `Regen Bazaar stopped your sales${partner.stoppedAt ? ` on ${day(partner.stoppedAt)}` : ""}. It goes on without a partner, unless sales are resumed before a validator verifies it.`}
+                  ? `${partner.changed?.at ? `The partnership ended on ${day(partner.changed.at)}. ` : ""}It goes on without a partner.`
+                  : partner.state === "closed"
+                    ? `New impacts were paused${partner.changed?.at ? ` on ${day(partner.changed.at)}` : ""}. It goes on without a partner, unless the pause ends before a validator verifies it.`
+                    : `Regen Bazaar stopped your sales${partner.stoppedAt ? ` on ${day(partner.stoppedAt)}` : ""}. It goes on without a partner, unless sales are resumed before a validator verifies it.`}
               </div>
             </div>
           )}

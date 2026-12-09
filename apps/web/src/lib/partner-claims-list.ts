@@ -9,7 +9,7 @@ import { sentAgainAt } from "./resubmit";
 import { sdgNumbers } from "./sdg";
 
 /** ask: waits for the team's answer. no: the team said it is not theirs. without: decided without the partner. */
-export type ClaimState = "ask" | "review" | "more" | "no" | "rejected" | "without";
+export type ClaimState = "ask" | "review" | "more" | "no" | "rejected" | "without" | "hold";
 
 export interface CabinetClaim {
   submissionId: string;
@@ -74,6 +74,8 @@ export async function claimsOf(db: DB, partnerId: string, listedIds: string[]): 
     else if (s.status === "verified" || s.status === "tokenized") [state, why] = ["without", "It went on without a partner"];
     else if (s.status !== "pending_verification") continue; // not sent yet
     else if (!a && mayAnswer) state = "ask";
+    else if (!a && confirmationKind(p) === "member" && !p.active) [state, why] = ["hold", "It waits until your sales open again"];
+    else if (!a && confirmationKind(p) === "member" && p.status === "ended") [state, why] = ["without", "The partnership has ended. It goes on without a partner"];
     else if (request) {
       const again = await sentAgainAt(db, s.id);
       if (!again || again < request.createdAt) [state, why] = ["more", request.note];

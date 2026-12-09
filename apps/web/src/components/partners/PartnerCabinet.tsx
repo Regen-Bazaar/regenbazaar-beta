@@ -18,6 +18,7 @@ import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
 import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
+import { EndAskNote, OwnerMoves } from "./OwnerMoves";
 import type { CabinetClaim } from "../../lib/partner-claims-list";
 import "./partners.css";
 import "./cabinet.css";
@@ -205,7 +206,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
       )}
 
       {!loaded && <Unread what={current === "impacts" ? "Your impacts" : "Your partner page"} retry={retry} />}
-      {loaded && !waiting && current === "overview" && <Overview data={loaded} impactsHref={href("impacts")} />}
+      {loaded && !waiting && current === "overview" && <Overview data={loaded} impactsHref={href("impacts")} onDone={retry} />}
       {loaded && !waiting && current === "impacts" && <Impacts data={loaded} onAnswer={setAnswering} />}
       {loaded && !waiting && current === "sales" && <Sales data={loaded} impactsHref={href("impacts")} retry={retry} />}
       {loaded && !waiting && current === "team" && <Team data={loaded} signOut={() => void session.signOut()} />}
@@ -534,14 +535,26 @@ function NothingYet({ data, link }: { data: Data; link: string | null }) {
 /** Opens the feedback form with the partner's name on the message. */
 const Write = ({ name, className }: { name: string; className?: string }) => <FeedbackButton label="Write to Regen Bazaar" className={className} about={name} />;
 
-function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
+/** "You asked for this on 2 Dec 2026" / "Lan Pham asked for this ..." / "Regen Bazaar decided this ...", then the reason. */
+function whoWhen(data: Data): string {
+  const c = data.partner.changed;
+  if (!c) return "";
+  const when = c.at ? ` on ${day(c.at)}` : "";
+  if (!c.byPartner) return `Regen Bazaar decided this${when}.`;
+  const mine = !!c.byWallet && c.byWallet === data.wallet;
+  return `${mine ? "You" : (c.by ?? "An owner")} asked for this${when}.`;
+}
+
+function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: string; onDone: () => void }) {
   const { partner: p, sales, onSale } = data;
+  const reason = p.changed?.reason;
   const note =
     p.state === "suspended" ? (
       <div className="note note-bad">
         <Icon name="alert" />
         <div>
           <b>Regen Bazaar stopped your sales{p.stoppedAt ? ` on ${day(p.stoppedAt)}` : ""}</b>
+          {reason && <q className="mt-2 block">{reason}</q>}
           Nobody can buy your impacts until this is closed. Editions already bought stay with their buyers.
           <div className="mt-3">
             <Write name={p.name} className="btn btn-primary btn-sm" />
@@ -553,7 +566,8 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
         <Icon name="pause" />
         <div>
           <b>New impacts are paused</b>
-          What is on sale goes on selling and paying you. Regen Bazaar opens new impacts again when you ask.
+          {whoWhen(data)} What is on sale goes on selling and paying you. Regen Bazaar opens new impacts again when you ask.
+          {reason && <q className="mt-2 block">{reason}</q>}
           <div className="mt-3">
             <Write name={p.name} className="btn btn-secondary btn-sm" />
           </div>
@@ -564,16 +578,19 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
         <Icon name="calendar" />
         <div>
           <b>{p.endedAt ? `This partnership ended on ${day(p.endedAt)}` : "This partnership has ended"}</b>
+          {reason && <q className="mt-2 block">{reason}</q>}
           Your impacts stay on sale and still pay your wallet. No new impact can name you.
         </div>
       </div>
     ) : null;
+  const foot = <OwnerMoves data={data} onDone={onDone} />;
   const asking = data.claims.filter((c) => c.state === "ask");
   // Nothing listed and nothing to answer: the creator link stays within reach.
   if (data.impacts.length === 0 && asking.length === 0) {
     return (
       <>
         {note}
+        <EndAskNote data={data} onDone={onDone} />
         <div className="pc-cols">
           <div className="pc-col">
             <NothingYet data={data} link={data.inviteLink} />
@@ -581,6 +598,7 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
           <div className="pc-col">
             <Share data={data} />
             <PublicLink path={p.publicPath} />
+            {foot}
           </div>
         </div>
       </>
@@ -591,6 +609,7 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
   return (
     <>
       {note}
+      <EndAskNote data={data} onDone={onDone} />
       <div className="pc-cols">
         <div className="pc-col">
           <NeedsYou claims={asking} href={impactsHref} />
@@ -617,6 +636,7 @@ function Overview({ data, impactsHref }: { data: Data; impactsHref: string }) {
         </div>
         <div className="pc-col">
           <Share data={data} />
+          {foot}
         </div>
       </div>
     </>

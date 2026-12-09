@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { impactSubmissions, listings, partnerMembers, partners } from "@rb/db/schema";
-import { asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { impactSubmissions, listings, partnerMembers, partnerRequests, partners } from "@rb/db/schema";
+import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
@@ -42,10 +42,17 @@ export async function GET(req: Request) {
       ? await db.select({ partnerId: partnerMembers.partnerId, wallet: partnerMembers.wallet, name: partnerMembers.name, role: partnerMembers.role }).from(partnerMembers).where(isNull(partnerMembers.removedAt)).orderBy(asc(partnerMembers.addedAt))
       : null;
   const links = a.actor.role === "admin" ? await latestInvites(db) : null;
+  // The owner's open ask to end a partnership.
+  const asks = new Map(
+    a.actor.role === "admin"
+      ? (await db.select().from(partnerRequests).where(and(eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")))).map((r) => [r.partnerId, { by: r.askedByName, at: r.createdAt.toISOString(), reason: r.reason }] as const)
+      : [],
+  );
   return NextResponse.json(
     rows.map(({ accepted, ...p }) => ({
       ...p,
       invite: links?.get(p.id) ?? null,
+      endAsk: asks.get(p.id) ?? null,
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
       listings: attached

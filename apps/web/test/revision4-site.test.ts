@@ -989,6 +989,25 @@ test("partner wallet: a revision 4 voucher signs the attested wallet after the p
   }
 });
 
+test("partner states: sales go on while a partner is paused or ended, and stop only while it is suspended", async () => {
+  process.env.VOUCHER_SIGNER_PRIVATE_KEY = generatePrivateKey();
+  try {
+    const l = await insertListing({ generation: 4 });
+    const p = await attachPartner(l.id, ATTESTED);
+    const set = (v: Partial<typeof schema.partners.$inferInsert>) => db.update(schema.partners).set(v).where(eq(schema.partners.id, p.id));
+    for (const v of [{ status: "closed", active: true }, { status: "ended", active: true }]) {
+      await set(v);
+      assert.deepEqual(await partnerOfVoucher(await voucherOf(l.id)), [ATTESTED, "250"], v.status);
+    }
+    await set({ status: "suspended", active: false });
+    assert.equal((await voucherOf(l.id)).status, 409);
+    await set({ status: "active", active: true });
+    assert.deepEqual(await partnerOfVoucher(await voucherOf(l.id)), [ATTESTED, "250"]);
+  } finally {
+    delete process.env.VOUCHER_SIGNER_PRIVATE_KEY;
+  }
+});
+
 test("partner wallet: a row without a stored wallet falls back to the partner's; the migration back-fills it", async () => {
   const l = await insertListing({ chainId: TODAY, generation: 3 });
   await attachPartner(l.id, null);

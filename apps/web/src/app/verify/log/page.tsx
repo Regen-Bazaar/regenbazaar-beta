@@ -27,7 +27,7 @@ type Member = { id: string; name: string | null; wallet: string };
 
 const ACTIONS = [
   "sign_in", "sign_in_refused", "sign_out", "proof_check", "open_impact", "add_note", "set_place_names", "set_proof_level", "set_esm", "approve", "reject", "request_info",
-  "partner_create", "partner_invite", "partner_accept", "partner_activate", "partner_pause", "partner_resume", "partner_detach", "partner_member_add", "partner_member_remove", "validator_add", "validator_remove", "role_change", "first_admin",
+  "partner_create", "partner_invite", "partner_accept", "partner_activate", "partner_pause", "partner_resume", "partner_close", "partner_reopen", "partner_suspend", "partner_end", "partner_end_ask", "partner_end_cancel", "partner_detach", "partner_member_add", "partner_member_remove", "validator_add", "validator_remove", "role_change", "first_admin",
   "withdraw_request", "withdraw_approve", "withdraw_reject", "edition_limit_lift", "photo_hide", "photo_show", "resubmit",
 ];
 const TONE: Record<string, { cls: string; icon: IconName }> = {
@@ -46,6 +46,9 @@ const TONE: Record<string, { cls: string; icon: IconName }> = {
   partner_member_add: { cls: "", icon: "users" },
   partner_member_remove: { cls: "mark-warn", icon: "users" },
   partner_pause: { cls: "mark-warn", icon: "lock" },
+  partner_suspend: { cls: "mark-bad", icon: "lock" },
+  partner_close: { cls: "mark-warn", icon: "pause" },
+  partner_end: { cls: "mark-q", icon: "calendar" },
   photo_hide: { cls: "mark-warn", icon: "eyeoff" },
   resubmit: { cls: "", icon: "text" },
 };
