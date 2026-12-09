@@ -108,12 +108,6 @@ services:
       VALIDATOR_AUTH: ${VALIDATOR_AUTH:-shared}
       # Public origin; personal sign-in only accepts messages made for this site. Empty = https://app.regenbazaar.com.
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
-      # Partner notices by email (docs in the private repo: partner-notifications). Empty host = no mail is sent.
-      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
-      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-25}
-      MAIL_FROM: ${MAIL_FROM:-}
-      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
-      MAIL_TEST_ALLOWLIST: ${MAIL_TEST_ALLOWLIST:-}
       # Creator photos: originals (private) and public copies. Uploads stop above the cap.
       MEDIA_DIR: /data/media
       MEDIA_TOTAL_CAP_GB: ${MEDIA_TOTAL_CAP_GB:-8}

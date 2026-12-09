@@ -538,4 +538,19 @@ CREATE TABLE IF NOT EXISTS "member_emails" (
   "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT "member_emails_wallet_unique" UNIQUE("wallet")
 );
+CREATE TABLE IF NOT EXISTS "notification_outbox" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "kind" varchar(40) NOT NULL,
+  "partner_id" uuid,
+  "recipient_wallet" varchar(42) NOT NULL,
+  "payload" jsonb,
+  "state" varchar(10) DEFAULT 'waiting' NOT NULL,
+  "tries" integer DEFAULT 0 NOT NULL,
+  "last_error" text,
+  "next_try_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "sent_at" timestamp with time zone
+);
+CREATE INDEX IF NOT EXISTS "notification_outbox_due_idx" ON "notification_outbox" ("state", "next_try_at");
+CREATE INDEX IF NOT EXISTS "notification_outbox_wallet_idx" ON "notification_outbox" ("recipient_wallet");
 `;

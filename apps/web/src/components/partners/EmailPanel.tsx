@@ -61,7 +61,7 @@ export function EmailPanel() {
   async function give(address: string) {
     const out = await post({ action: "give", email: address });
     if (!out) return;
-    setNote(out.mail === "sent" ? "We sent you a link. Open it and press the button." : out.mail === "confirmed" ? "" : "We could not send the link just now. Press “Send the link again” a little later.");
+    setNote(out.mail === "queued" ? "The link is on its way. It can take a few minutes. Open it and press the button." : "");
     setEditing(false);
     setText("");
     await load();

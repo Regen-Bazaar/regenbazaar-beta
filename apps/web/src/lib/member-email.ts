@@ -3,12 +3,9 @@
 // yes or no. Nothing here changes any partner state.
 import { randomBytes } from "node:crypto";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { memberEmails, partnerMembers } from "@rb/db/schema";
+import { memberEmails, notificationOutbox, partnerMembers } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { hashToken } from "./validator-auth";
-import { siteUrl } from "./site";
-import { mayMail, sendMail } from "./mail";
-import { FIXED_LINE_TEXT as FIXED_LINE } from "./partner-notice-text";
 
 const LINK_HOURS = 24;
 const RESEND_SECONDS = 60;
@@ -59,18 +56,6 @@ export async function confirmedWallets(db: DB, wallets: string[]): Promise<Set<s
 
 export type Reply = { status: number; body: Record<string, unknown> };
 
-const confirmationText = (link: string) =>
-  [
-    "Someone, hopefully you, gave this address in a Regen Bazaar partner cabinet to get notices about the partner's account.",
-    "",
-    "To confirm that this address is yours, open this link and press the button on the page. You must be signed in with the same wallet:",
-    link,
-    "",
-    "The link works once and for 24 hours. If you did not ask for this, ignore this message: nothing is switched on without it.",
-    "",
-    FIXED_LINE,
-  ].join("\n");
-
 /** Gives (or changes) the address: stores it as waiting and sends the link. The old confirmed address keeps working until the new one is confirmed. */
 export async function giveAddress(db: DB, wallet: string, raw: unknown): Promise<Reply> {
   const address = normalizeEmail(raw);
@@ -83,13 +68,17 @@ export async function giveAddress(db: DB, wallet: string, raw: unknown): Promise
   }
   const token = randomBytes(32).toString("base64url");
   const expires = new Date(Date.now() + LINK_HOURS * 3600_000);
-  await db
-    .insert(memberEmails)
-    .values({ wallet, pendingAddress: address, pendingHash: hashToken(token), pendingExpiresAt: expires, pendingSentAt: new Date() })
-    .onConflictDoUpdate({ target: memberEmails.wallet, set: { pendingAddress: address, pendingHash: hashToken(token), pendingExpiresAt: expires, pendingSentAt: new Date(), updatedAt: new Date() } });
-  // The link opens a page with a button; a mail scanner that opens it confirms nothing.
-  const sent = (await mayMail(db, wallet, address)) ? await sendMail({ to: address, subject: "Confirm your email for Regen Bazaar", text: confirmationText(siteUrl("/partner/email/confirm") + `#t=${token}`) }) : null;
-  return { status: 200, body: { ok: true, mail: sent?.ok ? "sent" : "not-sent", pending: address, linkEndsAt: expires.toISOString() } };
+  // The page does not send mail. The link is a row in the outbox, written with the address, in one transaction; the sender
+  // (the recorder container) builds and sends the message. An older link that has not gone out yet is replaced.
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(memberEmails)
+      .values({ wallet, pendingAddress: address, pendingHash: hashToken(token), pendingExpiresAt: expires, pendingSentAt: new Date() })
+      .onConflictDoUpdate({ target: memberEmails.wallet, set: { pendingAddress: address, pendingHash: hashToken(token), pendingExpiresAt: expires, pendingSentAt: new Date(), updatedAt: new Date() } });
+    await tx.delete(notificationOutbox).where(and(eq(notificationOutbox.recipientWallet, wallet), eq(notificationOutbox.kind, "email_confirm"), eq(notificationOutbox.state, "waiting")));
+    await tx.insert(notificationOutbox).values({ kind: "email_confirm", recipientWallet: wallet, payload: { token }, nextTryAt: new Date() });
+  });
+  return { status: 200, body: { ok: true, mail: "queued", pending: address, linkEndsAt: expires.toISOString() } };
 }
 
 /** The link's button: the signed-in wallet confirms its waiting address. One use, 24 hours. */

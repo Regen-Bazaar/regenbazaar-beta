@@ -1,9 +1,8 @@
 // A team member's email address (notifications step b): given, confirmed by a link that works once for 24 hours, read only
-// by its owner, never returned by an admin route, and mail goes only where the rules allow. Real handlers on PGlite; the
-// mail transport is replaced by one that records what it was given (and by nodemailer's JSON transport for headers).
-import { test, beforeEach, afterEach } from "node:test";
+// by its owner and never returned by an admin route. The web side sends no mail: the link is a row in the outbox for the
+// sender (PR 2). Real handlers on PGlite.
+import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import nodemailer from "nodemailer";
 import { createSiweMessage } from "viem/siwe";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { eq, sql } from "drizzle-orm";
@@ -24,7 +23,6 @@ const emailRoute = await import("../src/app/api/partner/email/route");
 const confirmRoute = await import("../src/app/api/partner/email/confirm/route");
 const partnersRoute = await import("../src/app/api/partners/route");
 const { normalizeEmail, giveAddress, confirmAddress, ownEmail, confirmedWallets, removeAddress, dropAddressIfNoTeam } = await import("../src/lib/member-email");
-const { sendMail, useTransportForTests } = await import("../src/lib/mail");
 
 const db = await getDb();
 const fresh = () => privateKeyToAccount(generatePrivateKey());
@@ -38,16 +36,13 @@ function req(url: string, o: { method?: string; cookie?: string; body?: unknown;
   return new Request(`${ORIGIN}${url}`, { method: o.method ?? "GET", headers, body: o.body === undefined ? undefined : JSON.stringify(o.body) });
 }
 
-const sent: { to: string; subject: string; text: string; from: string }[] = [];
 beforeEach(async () => {
-  for (const t of ["action_log", "validator_sessions", "creator_sessions", "auth_nonces", "member_emails", "partner_members", "partners"]) await db.execute(sql.raw(`delete from ${t}`));
+  for (const t of ["action_log", "validator_sessions", "creator_sessions", "auth_nonces", "notification_outbox", "member_emails", "partner_members", "partners"]) await db.execute(sql.raw(`delete from ${t}`));
   await db.execute(sql`delete from users`);
-  sent.length = 0;
-  delete process.env.MAIL_TEST_ALLOWLIST;
-  delete process.env.MAIL_SMTP_HOST;
-  useTransportForTests({ sendMail: (async (o: never) => (sent.push(o), {})) as never });
 });
-afterEach(() => useTransportForTests(null));
+const outbox = async () => db.select().from(schema.notificationOutbox);
+// The token the sender will put in the link: it is the outbox row's payload.
+const tokenFor = async (wallet: string) => ((await outbox()).filter((r) => r.recipientWallet === wallet && r.kind === "email_confirm" && r.state === "waiting").at(-1)!.payload as { token: string }).token;
 
 async function team(isPublic = false) {
   const [p] = await db.insert(schema.partners).values({ name: "Partner A", payoutAddress: "0x" + "a".repeat(40), feeBps: 250, public: isPublic, slug: isPublic ? "partner-a" : null }).returning();
@@ -61,7 +56,6 @@ async function team(isPublic = false) {
 }
 const cookieOf = async (wallet: string) => `rb_creator=${await createCreatorSession(db, wallet)}`;
 const give = async (cookie: string, email: unknown) => emailRoute.POST(req("/api/partner/email", { method: "POST", cookie, body: { action: "give", email } }));
-const tokenOf = (text: string) => /#t=([A-Za-z0-9_-]+)/.exec(text)![1];
 
 test("addresses are validated: one plain ASCII address, nothing that could ride into a header", () => {
   assert.equal(normalizeEmail("  Name@Example.COM "), "name@example.com");
@@ -71,15 +65,17 @@ test("addresses are validated: one plain ASCII address, nothing that could ride 
   }
 });
 
-test("an unconfirmed address gets nothing and is not an address of record; the link sent holds no address", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
+test("an unconfirmed address gets nothing: the page sends no mail, the link is an outbox row without the address", async () => {
   const { alice } = await team();
   const res = await give(await cookieOf(alice), "alice@example.com");
   assert.equal(res.status, 200);
-  assert.equal(sent.length, 1);
-  assert.equal(sent[0]!.to, "alice@example.com");
-  assert.match(sent[0]!.text, /^.*Someone, hopefully you/);
-  assert.ok(sent[0]!.text.includes("Regen Bazaar never asks for a signature or a wallet address by mail."));
+  assert.equal((await res.json()).mail, "queued");
+  const rows = await outbox();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0]!.kind, "email_confirm");
+  assert.equal(rows[0]!.recipientWallet, alice);
+  assert.equal(rows[0]!.state, "waiting");
+  assert.ok(!JSON.stringify(rows).includes("alice@example.com"), "no address in the outbox");
   const own = await ownEmail(db, alice);
   assert.equal(own.address, null);
   assert.equal(own.pending, "alice@example.com");
@@ -87,25 +83,22 @@ test("an unconfirmed address gets nothing and is not an address of record; the l
 });
 
 test("the link works once, only for the wallet that asked, and not after 24 hours; the stored token is only a fingerprint", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com,bob@example.com";
   const { alice, bob } = await team();
   await give(await cookieOf(alice), "alice@example.com");
-  const token = tokenOf(sent[0]!.text);
+  const token = await tokenFor(alice);
   const [row] = await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, alice));
-  assert.notEqual(row.pendingHash, token);
-  assert.equal(row.pendingHash!.length, 64);
-  assert.ok(!JSON.stringify(row).includes(token));
-  // another wallet cannot use it
-  assert.equal((await confirmAddress(db, bob, token)).status, 400);
+  assert.notEqual(row!.pendingHash, token);
+  assert.equal(row!.pendingHash!.length, 64);
+  assert.ok(!JSON.stringify(row).includes(token), "the member row holds no token");
+  assert.equal((await confirmAddress(db, bob, token)).status, 400, "another wallet");
   assert.equal((await confirmAddress(db, alice, "x".repeat(43))).status, 400);
   assert.equal((await confirmAddress(db, alice, token)).status, 200);
   assert.equal((await ownEmail(db, alice)).address, "alice@example.com");
   assert.equal((await confirmAddress(db, alice, token)).status, 400, "one use");
-  // expired
   await giveAddress(db, bob, "bob@example.com");
-  const t2 = tokenOf(sent[1]!.text);
+  const t2 = await tokenFor(bob);
   await db.update(schema.memberEmails).set({ pendingExpiresAt: new Date(Date.now() - 1000) }).where(eq(schema.memberEmails.wallet, bob));
-  assert.equal((await confirmAddress(db, bob, t2)).status, 400);
+  assert.equal((await confirmAddress(db, bob, t2)).status, 400, "after 24 hours");
   assert.equal((await ownEmail(db, bob)).address, null);
 });
 
@@ -117,33 +110,28 @@ test("the confirm route needs the sign-in, the same origin and answers a GET wit
 });
 
 test("a person reads only their own address; admin routes carry yes or no, never an address", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com,bob@example.com";
   const { alice, bob } = await team();
   await give(await cookieOf(alice), "alice@example.com");
-  await confirmAddress(db, alice, tokenOf(sent[0]!.text));
+  await confirmAddress(db, alice, await tokenFor(alice));
   await give(await cookieOf(bob), "bob@example.com");
   const mine = await (await emailRoute.GET(req("/api/partner/email", { cookie: await cookieOf(bob) }))).json();
   assert.equal(mine.address, null);
   assert.equal(mine.pending, "bob@example.com");
   assert.ok(!JSON.stringify(mine).includes("alice@example.com"));
-  // the route takes no wallet or id from the request
   const probe = await (await emailRoute.GET(req(`/api/partner/email?wallet=${alice}`, { cookie: await cookieOf(bob) }))).json();
-  assert.ok(!JSON.stringify(probe).includes("alice@example.com"));
-  // an admin's list
+  assert.ok(!JSON.stringify(probe).includes("alice@example.com"), "the route takes no wallet from the request");
   const account = fresh();
   await db.insert(schema.users).values({ walletAddress: account.address.toLowerCase(), displayName: "admin", role: "admin" });
   const message = createSiweMessage({ address: account.address, chainId: 421614, domain: HOST, nonce: await issueNonce(), uri: ORIGIN, version: "1", statement: "Sign in to Regen Bazaar as validator", issuedAt: new Date(), expirationTime: new Date(Date.now() + 300_000) });
   const si = await signInRoute.POST(req("/api/auth/sign-in", { method: "POST", body: { message, signature: await account.signMessage({ message }) } }));
   const cookie = (si.headers.get("set-cookie") ?? "").split(";")[0];
-  const res = await partnersRoute.GET(req("/api/partners", { cookie }));
-  const text = await res.text();
+  const text = await (await partnersRoute.GET(req("/api/partners", { cookie }))).text();
   assert.ok(!text.includes("@"), "no address in the admin list");
   const list = JSON.parse(text) as { members: { wallet: string; emailConfirmed: boolean }[] }[];
-  const flags = Object.fromEntries(list[0]!.members.map((m) => [m.wallet, m.emailConfirmed]));
-  assert.deepEqual(flags, { [alice]: true, [bob]: false });
+  assert.deepEqual(Object.fromEntries(list[0]!.members.map((m) => [m.wallet, m.emailConfirmed])), { [alice]: true, [bob]: false });
 });
 
-test("only people on a team can keep an address; no sign-in is refused; a cross-site POST is refused", async () => {
+test("only people on a team can keep an address; no sign-in is refused; a cross-site POST is refused; bad input queues nothing", async () => {
   const stranger = fresh().address.toLowerCase();
   assert.equal((await emailRoute.GET(req("/api/partner/email"))).status, 401);
   assert.equal((await give(await cookieOf(stranger), "x@example.com")).status, 404);
@@ -151,86 +139,34 @@ test("only people on a team can keep an address; no sign-in is refused; a cross-
   assert.equal((await emailRoute.POST(req("/api/partner/email", { method: "POST", cookie: await cookieOf(alice), origin: "https://evil.example", body: { action: "give", email: "a@example.com" } }))).status, 403);
   assert.equal((await give(await cookieOf(alice), "not an address")).status, 422);
   assert.equal((await give(await cookieOf(alice), "a@example.com\nBcc: x@y.com")).status, 422);
-  assert.equal(sent.length, 0);
+  assert.equal((await outbox()).length, 0);
+  assert.equal((await db.select().from(schema.memberEmails)).length, 0);
 });
 
-test("mail goes out only where allowed: a partner that is not public mails only the test allow-list", async () => {
-  const { alice, bob } = await team(false);
-  await giveAddress(db, alice, "alice@example.com");
-  assert.equal(sent.length, 0, "not public and not on the list");
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
-  await db.update(schema.memberEmails).set({ pendingSentAt: null });
-  await giveAddress(db, alice, "alice@example.com");
-  assert.equal(sent.length, 1);
-  await db.update(schema.partners).set({ public: true, slug: "partner-a" });
-  await giveAddress(db, bob, "bob@example.com");
-  assert.equal(sent.length, 2, "public partner");
-});
-
-test("with the mail server unset nothing is sent and the row waits", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
-  useTransportForTests(null);
+test("a new request replaces a link that has not gone out; a second one within a minute for the same address is refused", async () => {
   const { alice } = await team();
-  const res = await give(await cookieOf(alice), "alice@example.com");
-  const body = await res.json();
-  assert.equal(res.status, 200);
-  assert.equal(body.mail, "not-sent");
-  assert.equal((await ownEmail(db, alice)).pending, "alice@example.com");
-  assert.deepEqual(await sendMail({ to: "a@example.com", subject: "s", text: "t" }), { ok: false, reason: "off", hard: false, detail: "mail is not switched on" });
-});
-
-test("a failing mail server never fails the request, and a 5xx answer is a hard failure", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
-  useTransportForTests({ sendMail: (async () => { throw Object.assign(new Error("550 no such user"), { responseCode: 550 }); }) as never });
-  const { alice } = await team();
-  const res = await give(await cookieOf(alice), "alice@example.com");
-  assert.equal(res.status, 200);
-  assert.equal((await res.json()).mail, "not-sent");
-  const r = await sendMail({ to: "a@example.com", subject: "s", text: "t" });
-  assert.equal(r.ok, false);
-  assert.equal(!r.ok && r.hard, true);
-});
-
-test("headers: a line break anywhere is refused, and the library encodes what it is given", async () => {
-  assert.equal((await sendMail({ to: "a@example.com\nBcc: x@y.com", subject: "s", text: "t" })).ok, false);
-  assert.equal((await sendMail({ to: "a@example.com", subject: "Hi\r\nBcc: x@y.com", text: "t" })).ok, false);
-  const json = nodemailer.createTransport({ jsonTransport: true });
-  useTransportForTests(json);
-  const ok = await sendMail({ to: "a@example.com", subject: "Confirm — ünï “quoted”", text: "body" });
-  assert.equal(ok.ok, true);
-  const out = (await json.sendMail({ from: "Regen Bazaar <notify@mail.regenbazaar.com>", to: "a@example.com", subject: "Confirm — ünï “quoted”", text: "body" })) as { message: string };
-  const m = JSON.parse(out.message) as { subject: string; to: { address: string }[] };
-  assert.equal(m.subject, "Confirm — ünï “quoted”");
-  assert.equal(m.to[0].address, "a@example.com");
-});
-
-test("the link is built from the fixed site address, never from the request's Host, and does nothing by itself", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
-  const { alice } = await team();
-  await emailRoute.POST(req("/api/partner/email", { method: "POST", cookie: await cookieOf(alice), host: "evil.example", body: { action: "give", email: "alice@example.com" } }));
-  const links = sent[0]!.text.match(/https?:\/\/\S+/g) ?? [];
-  assert.equal(links.length, 1);
-  assert.ok(links[0].startsWith("https://app.regenbazaar.com/partner/email/confirm#t="));
-  assert.ok(!sent[0]!.text.includes("evil.example"));
-  // the token sits after the #, so the page that opens only shows a button: no query string, no state change on GET
-  assert.ok(!links[0].includes("?"));
+  await giveAddress(db, alice, "one@example.com");
+  await giveAddress(db, alice, "two@example.com");
+  const rows = await outbox();
+  assert.equal(rows.length, 1, "one waiting link per person");
+  assert.equal(((rows[0]!.payload as { token: string }).token.length > 20), true);
+  assert.equal((await giveAddress(db, alice, "two@example.com")).status, 429);
+  assert.equal((await ownEmail(db, alice)).pending, "two@example.com");
 });
 
 test("switches need an address and save; remove deletes the row; leaving every team deletes the address", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "alice@example.com";
   const { alice, p } = await team();
   const c = await cookieOf(alice);
   const sw = (b: unknown) => emailRoute.POST(req("/api/partner/email", { method: "POST", cookie: c, body: b }));
   assert.equal((await sw({ action: "switches", claims: false, profile: true, impacts: true })).status, 409);
   await give(c, "alice@example.com");
-  await confirmAddress(db, alice, tokenOf(sent[0]!.text));
+  await confirmAddress(db, alice, await tokenFor(alice));
   assert.equal((await sw({ action: "switches", claims: false, profile: true })).status, 422);
   assert.equal((await sw({ action: "switches", claims: false, profile: true, impacts: false })).status, 200);
   assert.deepEqual((await ownEmail(db, alice)).switches, { claims: false, profile: true, impacts: false });
   assert.equal((await sw({ action: "remove" })).status, 200);
   assert.equal((await db.select().from(schema.memberEmails)).length, 0);
   assert.deepEqual((await ownEmail(db, alice)).switches, { claims: true, profile: true, impacts: true });
-  // leaving the team
   await giveAddress(db, alice, "alice@example.com");
   await dropAddressIfNoTeam(db, alice);
   assert.equal((await db.select().from(schema.memberEmails)).length, 1, "still on a team");
@@ -240,20 +176,19 @@ test("switches need an address and save; remove deletes the row; leaving every t
   await removeAddress(db, alice);
 });
 
-test("changing the address keeps the confirmed one working until the new one is confirmed; a second link too soon is refused", async () => {
-  process.env.MAIL_TEST_ALLOWLIST = "old@example.com,new@example.com";
+test("changing the address keeps the confirmed one working until the new one is confirmed", async () => {
   const { alice } = await team();
   await giveAddress(db, alice, "old@example.com");
-  await confirmAddress(db, alice, tokenOf(sent[0]!.text));
+  await confirmAddress(db, alice, await tokenFor(alice));
   assert.equal((await giveAddress(db, alice, "new@example.com")).status, 200);
   let own = await ownEmail(db, alice);
   assert.equal(own.address, "old@example.com");
   assert.equal(own.pending, "new@example.com");
-  assert.equal((await giveAddress(db, alice, "new@example.com")).status, 429);
-  await confirmAddress(db, alice, tokenOf(sent[1]!.text));
+  await confirmAddress(db, alice, await tokenFor(alice));
   own = await ownEmail(db, alice);
   assert.equal(own.address, "new@example.com");
   assert.equal(own.pending, null);
+  const before = (await outbox()).length;
   assert.equal((await giveAddress(db, alice, "new@example.com")).status, 200, "the same confirmed address is a no-op");
-  assert.equal(sent.length, 2);
+  assert.equal((await outbox()).length, before);
 });
