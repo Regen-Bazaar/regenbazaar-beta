@@ -78,12 +78,22 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (!member) return NextResponse.json({ error: "this wallet is not in the team" }, { status: 404 });
   const signed = await signedBy(actor, body.signed, { action: "partner_member_remove", partnerId: partner.id, wallet });
   if (!signed.ok) return signed.response;
-  if (member.role === "owner" && (await membersOf(db, partner.id)).filter((m) => m.role === "owner").length <= 1) return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
-  const [removed] = await db
-    .update(partnerMembers)
-    .set({ removedAt: new Date() })
-    .where(and(eq(partnerMembers.id, member.id), isNull(partnerMembers.removedAt)))
-    .returning({ id: partnerMembers.id });
+  // The partner row is locked, so two removals at once cannot both count two owners.
+  const outcome = await db.transaction(async (tx) => {
+    await tx.select({ id: partners.id }).from(partners).where(eq(partners.id, partner.id)).for("update");
+    if (member.role === "owner") {
+      const owners = await tx.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.partnerId, partner.id), eq(partnerMembers.role, "owner"), isNull(partnerMembers.removedAt)));
+      if (owners.length <= 1) return "last" as const;
+    }
+    const [done] = await tx
+      .update(partnerMembers)
+      .set({ removedAt: new Date() })
+      .where(and(eq(partnerMembers.id, member.id), isNull(partnerMembers.removedAt)))
+      .returning({ id: partnerMembers.id });
+    return done ? ("removed" as const) : ("gone" as const);
+  });
+  if (outcome === "last") return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
+  const removed = outcome === "removed";
   if (removed) await logAction(db, actor, { action: "partner_member_remove", objectType: "partner", objectId: partner.id, before: { wallet, name: member.name, role: member.role }, signed: signed.signed });
   return NextResponse.json({ members: await membersOf(db, partner.id) });
 }
