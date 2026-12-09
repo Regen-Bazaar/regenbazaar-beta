@@ -50,7 +50,8 @@ async function loop() {
 // Partner notices by email (partner-notifications): the same container, its own timer, so a slow chain read never holds mail.
 // With MAIL_SMTP_HOST unset it only derives and keeps the outbox tidy; nothing is sent.
 async function notifyLoop() {
-  const every = Math.max(15, Number(process.env.NOTIFY_INTERVAL_SECONDS ?? 30)) * 1000;
+  const asked = Number(process.env.NOTIFY_INTERVAL_SECONDS);
+  const every = Math.max(15, Number.isFinite(asked) && asked > 0 ? asked : 30) * 1000;
   line({ at: new Date().toISOString(), msg: "partner notice job started", everySeconds: every / 1000, mail: Boolean(process.env.MAIL_SMTP_HOST?.trim()) });
   while (!stopping) {
     try {

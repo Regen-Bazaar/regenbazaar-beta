@@ -59,7 +59,7 @@ export async function sendMail(m: MailMessage): Promise<MailResult> {
   if (!mailOn() && !override) return { ok: false, reason: "off", hard: false, detail: "mail is not switched on" };
   const from = env("MAIL_FROM") || DEFAULT_FROM;
   const replyTo = env("MAIL_REPLY_TO");
-  if (![m.to, m.subject, from, replyTo].every(clean)) return { ok: false, reason: "refused", hard: true, detail: "a header holds a line break" };
+  if (![m.to, m.subject, from, replyTo].every(clean)) return { ok: false, reason: "refused", hard: false, detail: "a header holds a line break" };
   try {
     // The envelope sender is the signed domain's address, the same as From.
     await transport().sendMail({ from, to: m.to, subject: m.subject, text: m.text, envelope: { from: bare(from), to: m.to }, ...(replyTo ? { replyTo } : {}), headers: { "Auto-Submitted": "auto-generated" } });

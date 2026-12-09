@@ -70,6 +70,10 @@ export interface NoticeInput {
   token?: string; // email_confirm only
 }
 
+/** The partner's name as shown in a notice: one line, no link and no full wallet address, at most 80 characters. */
+export const shownName = (name: string) =>
+  name.replace(/\s+/g, " ").replace(/(https?:\/\/|www\.)\S*/gi, "").replace(/0x[0-9a-fA-F]{40}/g, "").replace(/\s+/g, " ").trim().slice(0, 80) || "your partner";
+
 export function buildNotice(n: NoticeInput): { subject: string; text: string } {
   if (n.kind === "email_confirm") {
     return {
@@ -91,7 +95,7 @@ export function buildNotice(n: NoticeInput): { subject: string; text: string } {
   return {
     subject: t.subject,
     text: [
-      t.line(n.partnerName),
+      t.line(shownName(n.partnerName)),
       `When: ${stamp(n.at)}.`,
       ...(t.check ? ["", t.check] : []),
       "",

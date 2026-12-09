@@ -4,6 +4,11 @@ CREATE TABLE "notification_cursor" (
 	"last_id" uuid NOT NULL
 );
 --> statement-breakpoint
+CREATE TABLE "notification_seen" (
+	"event_id" uuid PRIMARY KEY NOT NULL,
+	"seen_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+--> statement-breakpoint
 ALTER TABLE "member_emails" ADD COLUMN "hard_bounces" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
 ALTER TABLE "member_emails" ADD COLUMN "failing_at" timestamp with time zone;--> statement-breakpoint
 ALTER TABLE "notification_outbox" ADD COLUMN "event_id" uuid;--> statement-breakpoint

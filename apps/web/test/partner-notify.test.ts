@@ -26,7 +26,7 @@ const T0 = () => new Date();
 const LATER = () => new Date(Date.now() + 60_000); // events "now" are older than the 5 second lag at this time
 
 beforeEach(async () => {
-  for (const t of ["action_log", "notification_outbox", "notification_cursor", "member_emails", "partner_members", "listings", "impact_submissions", "organizations", "partners"]) await db.execute(sql.raw(`delete from ${t}`));
+  for (const t of ["action_log", "notification_outbox", "notification_cursor", "notification_seen", "member_emails", "partner_members", "partner_wallets", "partner_requests", "listings", "impact_submissions", "organizations", "partners"]) await db.execute(sql.raw(`delete from ${t}`));
   sent.length = 0;
   failWith = null;
   delete process.env.MAIL_TEST_ALLOWLIST;
@@ -433,4 +433,39 @@ test("a log line and its action are one transaction: a rolled-back move leaves n
   assert.equal((await cancelChange(db, p.id, o1, { requestId: w!.id })).status, 200);
   assert.equal(await lines("partner_wallet_cancel"), 1);
   assert.equal((await db.select().from(schema.partnerWallets).where(eq(schema.partnerWallets.id, w!.id)))[0]!.status, "cancelled");
+});
+
+test("an action that commits late is still read; an event is never read twice; a name cannot bring a link or an address; the old address gets the warning even after the new one is confirmed", async () => {
+  const { p, o1 } = await setup();
+  await deriveNotices(db, T0());
+  // a later action is read first, then an earlier-stamped one commits
+  await log("partner_resume", p.id, { createdAt: new Date(Date.now() + 2000) });
+  await deriveNotices(db, new Date(Date.now() + 30_000));
+  await log("partner_suspend", p.id, { createdAt: new Date(Date.now() + 1000) });
+  await deriveNotices(db, new Date(Date.now() + 60_000));
+  const k = (await rows()).map((x) => x.kind);
+  assert.equal(k.filter((x) => x === "partner_suspend").length, 2);
+  assert.equal(k.filter((x) => x === "partner_resume").length, 2);
+  assert.equal((await deriveNotices(db, new Date(Date.now() + 90_000))).queued, 0);
+  // names
+  const n = buildNotice({ kind: "partner_suspend", partnerId: p.id, partnerName: "Acme https://example.com/x 0x" + "a".repeat(40), at: new Date() });
+  assert.ok(!/https?:|0x[0-9a-f]{40}/i.test(n.text.replace(/https:\/\/app\.regenbazaar\.com\S*/, "")), n.text);
+  assert.match(n.text, /Acme/);
+  // the warning goes to the old address
+  await db.delete(schema.notificationOutbox);
+  await giveAddress(db, o1, "new@example.com");
+  const [warn] = (await rows()).filter((x) => x.kind === "email_change_asked" && x.recipientWallet === o1);
+  assert.deepEqual(warn!.payload, { to: "o1@example.com" });
+  const token = ((await rows()).find((x) => x.kind === "email_confirm")!.payload as { token: string }).token;
+  await confirmAddress(db, o1, token);
+  await sendDue(db, new Date(Date.now() + 60_000));
+  assert.ok(sent.some((x) => x.to === "o1@example.com" && /address in the partner cabinet was changed/.test(x.subject)));
+  // membership in another partner does not let a notice for a partner one left go out
+  const [q] = await db.insert(schema.partners).values({ name: "Partner B", payoutAddress: "0x" + "b".repeat(40), feeBps: 250, public: true, slug: "b" }).returning();
+  await db.insert(schema.partnerMembers).values({ partnerId: q!.id, wallet: o1, role: "owner", name: "o1 in B" });
+  await db.insert(schema.notificationOutbox).values({ kind: "partner_suspend", partnerId: p.id, recipientWallet: o1 });
+  await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.partnerId, p.id));
+  sent.length = 0;
+  await sendDue(db, new Date(Date.now() + 120_000));
+  assert.equal(sent.length, 0);
 });

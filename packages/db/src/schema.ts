@@ -370,7 +370,14 @@ export const notificationOutbox = pgTable(
 );
 
 // Where the notice maker stopped reading the action log (one row). The first run starts at "now": history is never mailed.
-// Migration 0029 only adds this table and the columns above.
+// The events the notice maker has read. The cursor is only a lower bound (minus a look-back), so an action that commits late
+// is still found; this table says which events were already handled. Cleared after two hours.
+export const notificationSeen = pgTable("notification_seen", {
+  eventId: uuid("event_id").primaryKey(),
+  seenAt: timestamp("seen_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Migration 0029 only adds the tables and columns above.
 export const notificationCursor = pgTable("notification_cursor", {
   id: varchar("id", { length: 20 }).primaryKey(),
   lastAt: timestamp("last_at", { withTimezone: true }).notNull(),

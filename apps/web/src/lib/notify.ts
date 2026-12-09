@@ -4,7 +4,7 @@
 //                   after 24 hours, counts hard failures, keeps the outbox clean.
 // A notice never changes any state and is never a condition of an action. Security notices ignore the switches.
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { actionLog, listings, memberEmails, notificationCursor, notificationOutbox, partnerMembers, partners } from "@rb/db/schema";
+import { actionLog, listings, memberEmails, notificationCursor, notificationSeen, notificationOutbox, partnerMembers, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { createHash } from "node:crypto";
 import { mailOn, mayAllowlisted, sendMail } from "./mail-policy";
@@ -12,7 +12,9 @@ import { SWITCH_OF, buildNotice, type NoticeKind } from "./notify-templates";
 
 const CURSOR = "action_log";
 const NIL = "00000000-0000-0000-0000-000000000000";
-const LAG_MS = 5_000; // let log rows still being written land before the cursor passes them
+const LAG_MS = 5_000; // let log rows still being written land before they are read
+const LOOKBACK_MS = 15 * 60_000; // an action that commits late (its time is its start) is still found within this
+const SEEN_KEEP_MS = 2 * 3600_000;
 const BACKOFF_MIN = [1, 5, 15, 60, 180, 360, 720];
 const GIVE_UP_MS = 24 * 3600_000;
 const KEEP_DAYS = 90;
@@ -62,12 +64,14 @@ async function reachable(db: DB, wallets: string[], kind: NoticeKind): Promise<s
 }
 
 type Tx = Pick<DB, "insert">;
-async function enqueue(db: Tx, rows: { kind: NoticeKind; partnerId: string | null; wallet: string; eventId: string | null }[]) {
-  if (rows.length === 0) return;
-  await db
+async function enqueue(db: Tx, rows: { kind: NoticeKind; partnerId: string | null; wallet: string; eventId: string | null; payload?: unknown }[]): Promise<number> {
+  if (rows.length === 0) return 0;
+  const made = await db
     .insert(notificationOutbox)
-    .values(rows.map((r) => ({ kind: r.kind, partnerId: r.partnerId, recipientWallet: r.wallet, eventId: r.eventId })))
-    .onConflictDoNothing();
+    .values(rows.map((r) => ({ kind: r.kind, partnerId: r.partnerId, recipientWallet: r.wallet, eventId: r.eventId, payload: r.payload ?? null })))
+    .onConflictDoNothing()
+    .returning({ id: notificationOutbox.id });
+  return made.length;
 }
 
 /** The notice for a change of address, written by the page's own transaction: the person (their old address, still the
@@ -80,9 +84,12 @@ export async function noticeEmailChange(db: DB, wallet: string): Promise<void> {
     : [];
   const to = new Set([wallet, ...owners.map((o) => lower(o.wallet))]);
   const ok = new Set(await reachable(db, [...to], "email_change_asked"));
+  // The person's own warning goes to the address they had when it was asked, also if it is retried after the new address was
+  // confirmed (cleared when sent, given up or ended, like the confirmation token).
+  const [own] = await db.select({ address: memberEmails.address }).from(memberEmails).where(eq(memberEmails.wallet, wallet)).limit(1);
   await enqueue(
     db,
-    [...to].filter((w) => ok.has(w)).map((w) => ({ kind: "email_change_asked" as const, partnerId: owners.find((o) => lower(o.wallet) === w)?.partnerId ?? mine[0]?.partnerId ?? null, wallet: w, eventId: null })),
+    [...to].filter((w) => ok.has(w)).map((w) => ({ kind: "email_change_asked" as const, partnerId: owners.find((o) => lower(o.wallet) === w)?.partnerId ?? mine[0]?.partnerId ?? null, wallet: w, eventId: null, payload: w === wallet && own?.address ? { to: own.address } : undefined })),
   );
 }
 
@@ -99,10 +106,12 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
     return { read: 0, queued: 0 };
   }
   const horizon = new Date(now.getTime() - LAG_MS);
+  // The cursor is only a lower bound minus a look-back; `notification_seen` says which events were already handled, so an
+  // action that commits late is still read, and an event is never read twice.
   const events = await db
     .select()
     .from(actionLog)
-    .where(and(or(gt(actionLog.createdAt, cur.lastAt), and(eq(actionLog.createdAt, cur.lastAt), gt(actionLog.id, cur.lastId))), lt(actionLog.createdAt, horizon)))
+    .where(and(gt(actionLog.createdAt, new Date(cur.lastAt.getTime() - LOOKBACK_MS)), lt(actionLog.createdAt, horizon), sql`${actionLog.id} not in (select event_id from notification_seen)`))
     .orderBy(asc(actionLog.createdAt), asc(actionLog.id))
     .limit(200);
   let queued = 0;
@@ -127,12 +136,14 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
         const ok = new Set(await reachable(db, told, kind));
         const rows = told.filter((w) => ok.has(lower(w))).map((w) => ({ kind, partnerId, wallet: lower(w), eventId: ev.id }));
         for (const x of extra) if ((await reachable(db, [x.wallet], x.kind)).length) rows.push({ kind: x.kind, partnerId, wallet: x.wallet, eventId: ev.id });
-        await enqueue(db, rows);
-        queued += rows.length;
+        queued += await enqueue(db, rows);
       }
     }
-    await db.update(notificationCursor).set({ lastAt: ev.createdAt, lastId: ev.id }).where(eq(notificationCursor.id, CURSOR));
+    await db.insert(notificationSeen).values({ eventId: ev.id }).onConflictDoNothing();
+    if (ev.createdAt > cur.lastAt) cur.lastAt = ev.createdAt;
   }
+  if (events.length) await db.update(notificationCursor).set({ lastAt: cur.lastAt, lastId: events[events.length - 1]!.id }).where(eq(notificationCursor.id, CURSOR));
+  await db.delete(notificationSeen).where(lt(notificationSeen.seenAt, new Date(now.getTime() - SEEN_KEEP_MS)));
   return { read: events.length, queued };
 }
 
@@ -222,12 +233,14 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
       address = m.pendingAddress;
     } else {
       address = m?.address ?? null;
+      const asked = kind === "email_change_asked" ? (row.payload as { to?: string } | null)?.to : undefined;
+      if (asked) address = asked;
       if (!m || !address) { await hold("no confirmed address"); continue; }
       if (m.failingAt) { await hold("the address does not work"); continue; }
       const sw = SWITCH_OF[kind];
       if ((sw === "claims" && !m.notifyClaims) || (sw === "profile" && !m.notifyProfile) || (sw === "impacts" && !m.notifyImpacts)) { await hold("switched off"); continue; }
       // Only a person who is still on a team is written to; the one notice that tells a person of their removal is the exception.
-      const [still] = kind === "member_removed_you" ? [{ id: "removed" }] : await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt))).limit(1);
+      const [still] = kind === "member_removed_you" ? [{ id: "removed" }] : await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt), ...(row.partnerId && kind !== "email_change_asked" ? [eq(partnerMembers.partnerId, row.partnerId)] : []))).limit(1);
       if (!still) { await hold("not on a team any more"); continue; }
     }
     if (!address) { await hold("no address"); continue; }
@@ -244,7 +257,7 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
     const msg = buildNotice({ kind, partnerId: row.partnerId, partnerName: partner?.name ?? "your partner", at: ev?.at ?? row.createdAt, token });
     const r = await sendMail({ to: address, ...msg });
     if (r.ok) {
-      await finish(db, row.id, "sent", null, now);
+      await finish(db, row.id, "sent", null);
       out.sent++;
     } else if (r.hard) {
       // The mail server refused this address inside the session. Three such refusals mark it as not working.

@@ -556,7 +556,14 @@ CREATE TABLE IF NOT EXISTS "notification_outbox" (
 );
 CREATE INDEX IF NOT EXISTS "notification_outbox_due_idx" ON "notification_outbox" ("state", "next_try_at");
 CREATE INDEX IF NOT EXISTS "notification_outbox_wallet_idx" ON "notification_outbox" ("recipient_wallet");
+ALTER TABLE "notification_outbox" ADD COLUMN IF NOT EXISTS "event_id" uuid;
+ALTER TABLE "member_emails" ADD COLUMN IF NOT EXISTS "hard_bounces" integer DEFAULT 0 NOT NULL;
+ALTER TABLE "member_emails" ADD COLUMN IF NOT EXISTS "failing_at" timestamp with time zone;
 CREATE UNIQUE INDEX IF NOT EXISTS "notification_outbox_event_idx" ON "notification_outbox" ("event_id", "recipient_wallet") WHERE event_id is not null;
+CREATE TABLE IF NOT EXISTS "notification_seen" (
+  "event_id" uuid PRIMARY KEY NOT NULL,
+  "seen_at" timestamp with time zone DEFAULT now() NOT NULL
+);
 CREATE TABLE IF NOT EXISTS "notification_cursor" (
   "id" varchar(20) PRIMARY KEY NOT NULL,
   "last_at" timestamp with time zone NOT NULL,
