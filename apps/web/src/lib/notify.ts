@@ -118,6 +118,12 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
           const w = (ev.after as { wallet?: unknown } | null)?.wallet;
           if (typeof w === "string") extra.push({ kind: "member_added_you", wallet: lower(w) });
         }
+        // The person removed is told too (an owner removed by a stolen co-owner wallet is why): their address is kept until
+        // this notice is sent or given up, and they get nothing after it.
+        if (ev.action === "partner_member_remove") {
+          const w = (ev.before as { wallet?: unknown } | null)?.wallet;
+          if (typeof w === "string") extra.push({ kind: "member_removed_you", wallet: lower(w) });
+        }
         const ok = new Set(await reachable(db, told, kind));
         const rows = told.filter((w) => ok.has(lower(w))).map((w) => ({ kind, partnerId, wallet: lower(w), eventId: ev.id }));
         for (const x of extra) if ((await reachable(db, [x.wallet], x.kind)).length) rows.push({ kind: x.kind, partnerId, wallet: x.wallet, eventId: ev.id });
@@ -137,6 +143,22 @@ async function partnerOf(db: DB, ev: typeof actionLog.$inferSelect): Promise<str
     return l?.partnerId ?? null;
   }
   return ev.objectType === "partner" ? lower(ev.objectId) : null;
+}
+
+/**
+ * An address is kept only while its person is on a team. After a removal it stays until the notice of the removal is sent or
+ * given up (a waiting row of theirs, or a removal event the notice maker has not read yet, keeps it).
+ */
+export async function dropOrphanAddresses(db: DB): Promise<void> {
+  await db.execute(sql`
+    delete from member_emails m
+    where not exists (select 1 from partner_members pm where pm.wallet = m.wallet and pm.removed_at is null)
+      and not exists (select 1 from notification_outbox o where o.recipient_wallet = m.wallet and o.state = 'waiting')
+      and not exists (
+        select 1 from action_log a
+        left join notification_cursor c on c.id = ${CURSOR}
+        where a.action = 'partner_member_remove' and a.before ->> 'wallet' = m.wallet
+          and (c.id is null or a.created_at > c.last_at or (a.created_at = c.last_at and a.id > c.last_id)))`);
 }
 
 export interface SendLimits {
@@ -164,6 +186,7 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
   await db.update(notificationOutbox).set({ state: "failed", lastError: "not sent within 24 hours", payload: null }).where(and(eq(notificationOutbox.state, "waiting"), lt(notificationOutbox.createdAt, new Date(now.getTime() - GIVE_UP_MS))));
   await db.delete(notificationOutbox).where(lt(notificationOutbox.createdAt, new Date(now.getTime() - KEEP_DAYS * 86_400_000)));
   await db.update(notificationOutbox).set({ payload: null }).where(and(sql`${notificationOutbox.state} <> 'waiting'`, sql`${notificationOutbox.payload} is not null`));
+  await dropOrphanAddresses(db);
   if (!mailOn()) return { ...out, idle: true };
 
   const sentSince = async (since: Date) => Number((await db.select({ n: sql<number>`count(*)::int` }).from(notificationOutbox).where(and(eq(notificationOutbox.state, "sent"), gt(notificationOutbox.sentAt, since))))[0]?.n ?? 0);
@@ -203,8 +226,8 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
       if (m.failingAt) { await hold("the address does not work"); continue; }
       const sw = SWITCH_OF[kind];
       if ((sw === "claims" && !m.notifyClaims) || (sw === "profile" && !m.notifyProfile) || (sw === "impacts" && !m.notifyImpacts)) { await hold("switched off"); continue; }
-      // Only a person who is still on a team is written to.
-      const [still] = await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt))).limit(1);
+      // Only a person who is still on a team is written to; the one notice that tells a person of their removal is the exception.
+      const [still] = kind === "member_removed_you" ? [{ id: "removed" }] : await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, row.recipientWallet), isNull(partnerMembers.removedAt))).limit(1);
       if (!still) { await hold("not on a team any more"); continue; }
     }
     if (!address) { await hold("no address"); continue; }

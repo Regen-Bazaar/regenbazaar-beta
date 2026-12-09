@@ -117,8 +117,3 @@ export async function setSwitches(db: DB, wallet: string, input: unknown): Promi
   return { status: 200, body: { ok: true } };
 }
 
-/** Someone who is on no team any more keeps no address with us. */
-export async function dropAddressIfNoTeam(db: DB, wallet: string): Promise<void> {
-  const [still] = await db.select({ id: partnerMembers.id }).from(partnerMembers).where(and(eq(partnerMembers.wallet, wallet.toLowerCase()), isNull(partnerMembers.removedAt))).limit(1);
-  if (!still) await db.delete(memberEmails).where(eq(memberEmails.wallet, wallet.toLowerCase()));
-}

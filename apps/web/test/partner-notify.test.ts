@@ -12,7 +12,7 @@ process.env.PUBLIC_SITE_URL = "https://app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
-const { deriveNotices, sendDue, notifyOnce, noticeEmailChange } = await import("../src/lib/notify");
+const { deriveNotices, sendDue, notifyOnce, noticeEmailChange, dropOrphanAddresses } = await import("../src/lib/notify");
 const { buildNotice } = await import("../src/lib/notify-templates");
 const { useTransportForTests } = await import("../src/lib/mail");
 const { ownEmail, giveAddress, confirmAddress } = await import("../src/lib/member-email");
@@ -111,18 +111,13 @@ test("a failed log row (result failed or an error) tells nobody; a partner objec
   assert.equal((await rows()).length, 0);
 });
 
-test("the person added is told too, when they have a confirmed address; a removed person is not mailed", async () => {
+test("the person added is told too, when they have a confirmed address", async () => {
   const { p, o1, o2, m1 } = await setup();
   await deriveNotices(db, T0());
   await log("partner_member_add", p.id, { after: { wallet: m1, name: "Member one", role: "member" } });
   await deriveNotices(db, LATER());
   const kinds = (await rows()).map((x) => `${x.kind}:${x.recipientWallet}`).sort();
   assert.deepEqual(kinds, [`partner_member_add:${o1}`, `partner_member_add:${o2}`, `member_added_you:${m1}`].sort());
-  // m1 is removed after the notice was queued: held, nothing sent
-  await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.wallet, m1));
-  await sendDue(db, LATER());
-  assert.ok(!sent.some((s) => s.to === "m1@example.com"));
-  assert.equal((await rows()).find((x) => x.recipientWallet === m1)!.state, "held");
 });
 
 test("mail goes out: one message per row, from the signed domain's address, the envelope matches, rows end as sent without a payload", async () => {
@@ -285,7 +280,7 @@ test("a change of an address that works tells the person at the old address and 
 });
 
 test("a message never has an acting link, an amount or a full wallet address; a hostile partner name stays in the body", async () => {
-  const kinds = ["email_change_asked", "partner_wallet_request", "partner_wallet_confirm", "partner_wallet_decline", "partner_wallet_cancel", "partner_stop_ask", "partner_suspend", "partner_resume", "partner_member_add", "partner_member_remove", "member_added_you", "partner_close", "partner_pause", "partner_reopen", "partner_end_ask", "partner_end_cancel", "partner_end", "partner_profile_approve", "partner_profile_refuse", "withdraw_approve"] as const;
+  const kinds = ["email_change_asked", "partner_wallet_request", "partner_wallet_confirm", "partner_wallet_decline", "partner_wallet_cancel", "partner_stop_ask", "partner_suspend", "partner_resume", "partner_member_add", "partner_member_remove", "member_added_you", "member_removed_you", "partner_close", "partner_pause", "partner_reopen", "partner_end_ask", "partner_end_cancel", "partner_end", "partner_profile_approve", "partner_profile_refuse", "withdraw_approve"] as const;
   const name = 'Evil "Co"\nBcc: x@y.com — ünï';
   const id = "11111111-1111-1111-1111-111111111111";
   const json = nodemailer.createTransport({ jsonTransport: true });
@@ -364,4 +359,78 @@ test("the real transport speaks plain SMTP to the host and port from the env: no
   } finally {
     server.close();
   }
+});
+
+test("a removed person gets exactly one notice, their address stays until it is sent and is gone after, and they get nothing later", async () => {
+  const { p, o1, o2, m1 } = await setup();
+  await deriveNotices(db, T0());
+  // a notice queued before the removal, still waiting
+  await log("partner_suspend", p.id);
+  await deriveNotices(db, LATER());
+  await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.wallet, m1));
+  await log("partner_member_remove", p.id, { before: { wallet: m1, name: "Member one", role: "member" } });
+  await deriveNotices(db, LATER());
+  await dropOrphanAddresses(db);
+  assert.equal((await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, m1))).length, 1, "kept while the notice waits");
+  await sendDue(db, LATER());
+  const toM1 = sent.filter((x) => x.to === "m1@example.com");
+  assert.equal(toM1.length, 1);
+  assert.match(toM1[0]!.subject, /removed from a partner team/);
+  assert.equal((await rows()).filter((x) => x.recipientWallet === m1 && x.kind === "member_removed_you").length, 1);
+  await sendDue(db, LATER());
+  assert.equal((await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, m1))).length, 0, "gone once sent");
+  // later events never reach them
+  await log("partner_resume", p.id);
+  await deriveNotices(db, LATER());
+  await sendDue(db, LATER());
+  assert.equal(sent.filter((x) => x.to === "m1@example.com").length, 1);
+  assert.deepEqual((await rows()).filter((x) => x.recipientWallet === m1).map((x) => x.kind), ["member_removed_you"]);
+  void o1; void o2;
+});
+
+test("a removed owner is told too; an address is kept while the removal event is not yet read; given up notices free it", async () => {
+  const { p, o2 } = await setup();
+  await deriveNotices(db, T0());
+  await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.wallet, o2));
+  await log("partner_member_remove", p.id, { before: { wallet: o2, name: "Owner two", role: "owner" } });
+  await dropOrphanAddresses(db);
+  assert.equal((await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, o2))).length, 1, "the event is not read yet");
+  await deriveNotices(db, LATER());
+  assert.ok((await rows()).some((x) => x.recipientWallet === o2 && x.kind === "member_removed_you"));
+  // never sent (mail down): after 24 hours it is given up and the address goes
+  await db.update(schema.notificationOutbox).set({ createdAt: new Date(Date.now() - 25 * 3600_000) });
+  await sendDue(db, new Date());
+  assert.equal((await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, o2))).length, 0);
+});
+
+test("a log line and its action are one transaction: a rolled-back move leaves no line, a committed one always has it", async () => {
+  const { applyMove } = await import("../src/lib/partner-state");
+  const { confirmChange, cancelChange } = await import("../src/lib/partner-wallet");
+  const { logActionIn } = await import("../src/lib/action-log");
+  const { p, o1 } = await setup();
+  const by = { wallet: o1, name: "x", source: "partner" } as never;
+  const lines = async (a: string) => (await db.select().from(schema.actionLog).where(eq(schema.actionLog.action, a))).length;
+  const status = async () => (await db.select().from(schema.partners).where(eq(schema.partners.id, p.id)))[0]!.status;
+  const before = await status();
+  // the line fails after the state change: the change is undone
+  await assert.rejects(applyMove(db, p.id, "close", by, null, async (tx) => { await logActionIn(tx, null, { action: "partner_close", objectType: "partner", objectId: p.id }); throw new Error("boom"); }));
+  assert.equal(await status(), before);
+  assert.equal(await lines("partner_close"), 0);
+  // committed: the line is there
+  const done = await applyMove(db, p.id, "close", by, null, async (tx, r) => { await logActionIn(tx, null, { action: "partner_close", objectType: "partner", objectId: p.id, before: { status: r.before }, after: { status: r.after } }); });
+  assert.ok(done.ok);
+  assert.equal(await lines("partner_close"), 1);
+  assert.notEqual(await status(), before);
+  // a wallet change answered: same
+  const [w] = await db.insert(schema.partnerWallets).values({ partnerId: p.id, network: "all", address: "0x" + "d".repeat(40), kind: "other", askedBy: o1, askedByName: "x", signed: {} }).returning();
+  const admin = { wallet: wallet(), name: "admin" };
+  await assert.rejects(confirmChange(db, p.id, w!.id, admin, async (tx) => { await logActionIn(tx, null, { action: "partner_wallet_confirm", objectType: "partner", objectId: p.id }); throw new Error("boom"); }));
+  assert.equal((await db.select().from(schema.partnerWallets).where(eq(schema.partnerWallets.id, w!.id)))[0]!.status, "pending");
+  assert.equal(await lines("partner_wallet_confirm"), 0);
+  assert.equal((await confirmChange(db, p.id, w!.id, admin, async (tx) => { await logActionIn(tx, null, { action: "partner_wallet_confirm", objectType: "partner", objectId: p.id }); })).status, 200);
+  assert.equal(await lines("partner_wallet_confirm"), 1);
+  // an owner takes it back: the change and its line together
+  assert.equal((await cancelChange(db, p.id, o1, { requestId: w!.id })).status, 200);
+  assert.equal(await lines("partner_wallet_cancel"), 1);
+  assert.equal((await db.select().from(schema.partnerWallets).where(eq(schema.partnerWallets.id, w!.id)))[0]!.status, "cancelled");
 });

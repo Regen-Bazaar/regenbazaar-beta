@@ -17,6 +17,7 @@ export type NoticeKind =
   | "partner_member_add"
   | "partner_member_remove"
   | "member_added_you"
+  | "member_removed_you"
   | "partner_close"
   | "partner_pause"
   | "partner_reopen"
@@ -47,6 +48,7 @@ const T: Record<Exclude<NoticeKind, "email_confirm">, { subject: string; tab: Ta
   partner_member_add: { subject: "A person was added to the team", tab: "team", line: (p) => `A person was added to the team of ${p}.`, check: "If you did not expect this, open the cabinet and check the team." },
   partner_member_remove: { subject: "A person was removed from the team", tab: "team", line: (p) => `A person was removed from the team of ${p}.`, check: "If you did not expect this, open the cabinet and check the team." },
   member_added_you: { subject: "You were added to a partner team", tab: "overview", line: (p) => `You were added to the team of ${p} in the Regen Bazaar partner cabinet.` },
+  member_removed_you: { subject: "You were removed from a partner team", tab: "overview", line: (p) => `You were removed from the team of ${p} in the Regen Bazaar partner cabinet. You no longer have access to it.`, check: "If you did not expect this, write to Regen Bazaar." },
   partner_close: { subject: "New impacts were paused", tab: "overview", line: (p) => `New impacts through ${p} are paused. Impacts already on sale go on selling.` },
   partner_pause: { subject: "Sales were paused", tab: "overview", line: (p) => `The sales of ${p} were paused.` },
   partner_reopen: { subject: "New impacts were reopened", tab: "overview", line: (p) => `${p} takes new impacts again.` },
