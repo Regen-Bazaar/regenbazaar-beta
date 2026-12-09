@@ -27,7 +27,10 @@ export async function ownerTeam(db: DB, partnerId: string, wallet: string, raw: 
     const name = typeof b.name === "string" ? b.name.trim() : "";
     if (name.length < 2 || name.length > 80) return refuse(422, "name must be 2 to 80 characters");
     if (!isMemberRole(b.role)) return refuse(422, "role must be owner or member");
-    if (team.some((m) => m.wallet === target)) return refuse(409, "this wallet is already in the team");
+    {
+      const same = team.find((m) => m.wallet === target);
+      if (same) return refuse(409, `${same.name} already uses this wallet here.`);
+    }
     change = { action: "add", wallet: target, name, role: b.role };
   } else if (b.action === "remove") {
     const m = team.find((x) => x.wallet === target);
@@ -50,7 +53,7 @@ export async function ownerTeam(db: DB, partnerId: string, wallet: string, raw: 
   if (change.action === "add") {
     // The unique index on active rows refuses a second row for the same wallet, also when two requests race.
     const [added] = await db.insert(partnerMembers).values({ partnerId: partner.id, wallet: change.wallet, name: change.name, role: change.role, addedBy: me.wallet }).onConflictDoNothing().returning({ id: partnerMembers.id });
-    if (!added) return refuse(409, "this wallet is already in the team");
+    if (!added) return refuse(409, "This wallet is already on the team.");
   } else {
     const [removed] = await db
       .update(partnerMembers)

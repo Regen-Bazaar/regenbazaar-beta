@@ -87,7 +87,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
               </li>
               <li>
                 <Icon name="lock" />
-                This cannot be undone
+                This cannot be undone once Regen Bazaar confirms it
               </li>
             </ul>
             <label>
@@ -109,7 +109,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
         {move === "end" ? (
           <p className="hint !mt-0">
             <Icon name="clock" />
-            <span>Regen Bazaar closes it, usually in 2 days.</span>
+            <span>Regen Bazaar closes it, usually in 2 days. Until then you can take the ask back.</span>
           </p>
         ) : (
           <button type="button" className="textlink self-center" onClick={close}>

@@ -50,7 +50,10 @@ function AddSheet({ open, data, onClose, onDone }: { open: boolean; data: Data; 
     setWallet("");
     onClose();
   });
-  const ok = name.trim().length >= 2 && isAddress(wallet.trim(), { strict: false });
+  const [sentWallet, setSentWallet] = useState("");
+  const here = wallet.trim().toLowerCase();
+  const dup = !!s.error && /already uses this wallet|already on the team/.test(s.error) && here === sentWallet;
+  const ok = name.trim().length >= 2 && isAddress(wallet.trim(), { strict: false }) && !dup;
   return (
     <Sheet open={open} onClose={onClose} title="Add a person">
       <div className="flex flex-col gap-3.5">
@@ -60,7 +63,13 @@ function AddSheet({ open, data, onClose, onDone }: { open: boolean; data: Data; 
         </label>
         <label>
           <span className="field-label">Wallet</span>
-          <input className="field mono" value={wallet} onChange={(e) => setWallet(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
+          <input className="field mono" value={wallet} aria-invalid={dup} onChange={(e) => (setWallet(e.target.value), s.reset())} placeholder="0x…" spellCheck={false} autoComplete="off" />
+          {dup && (
+            <span className="errtxt" role="alert">
+              <Icon name="alert" />
+              <span>{s.error}</span>
+            </span>
+          )}
           <span className="hint">
             <Icon name="wallet" />
             <span>The wallet they sign in with. With email sign-in, they find it in their wallet menu.</span>
@@ -80,13 +89,13 @@ function AddSheet({ open, data, onClose, onDone }: { open: boolean; data: Data; 
             </button>
           ))}
         </div>
-        {s.error && (
+        {s.error && !dup && (
           <p className="errtxt" role="alert">
             <Icon name="alert" />
             <span>{s.error}</span>
           </p>
         )}
-        <button type="button" className="btn btn-primary btn-block" disabled={s.busy || !ok} onClick={() => void s.send({ action: "add", wallet: wallet.trim().toLowerCase(), name: name.trim(), role })}>
+        <button type="button" className="btn btn-primary btn-block" disabled={s.busy || !ok} onClick={() => (setSentWallet(here), void s.send({ action: "add", wallet: here, name: name.trim(), role }))}>
           <Icon name="sign" />
           {s.busy ? "Confirm in your wallet…" : "Sign and add"}
         </button>

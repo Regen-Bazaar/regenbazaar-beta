@@ -83,7 +83,7 @@ export interface Cabinet {
   members: Member[];
   signed: { name: string; at: string; wallet: string; termsVersion: number; text: string } | null; // the accepted terms
   safeSince: string | null; // the payout wallet is the Safe named at acceptance
-  profile: { description: string | null; website: string | null; countries: string[]; checksText: string | null; pending: { description: string; website: string | null; countries: string[]; checksText: string | null; sentBy: string; sentAt: string; refused: { by: string | null; at: string; reason: string } | null } | null };
+  profile: { publishedAt: string | null; description: string | null; website: string | null; countries: string[]; checksText: string | null; pending: { description: string; website: string | null; countries: string[]; checksText: string | null; sentBy: string; sentAt: string; refused: { by: string | null; at: string; reason: string } | null } | null };
   payout: WalletView; // the payout wallet, a change that waits, the wallets it replaced
 }
 
@@ -198,7 +198,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     if (l.partnerId !== partnerId) [status, why] = ["removed", "By Regen Bazaar"];
     else if (l.withdrawnAt) [status, why] = ["withdrawn", l.withdrawnReason];
     else if (sold !== null && sold >= l.maxEditions) status = "sold";
-    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? (openAsks.get(l.id)?.toLowerCase() === l.beneficiary.toLowerCase() ? "The creator asked to withdraw it" : "A validator asked for a review") : "Paused by Regen Bazaar"];
+    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? (openAsks.get(l.id)?.toLowerCase() === l.beneficiary.toLowerCase() ? "The creator asked to withdraw it" : "A validator asked for a review") : state === "suspended" ? `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}` : "Paused by Regen Bazaar"];
     else if (!net || l.contractGeneration !== contractGenerationOf(net)) [status, why] = ["paused", "Listed on the previous contracts"];
     else if (state === "suspended") [status, why] = ["paused", `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}`];
     const level = /^P([1-4])$/.exec(r.proofLevel ?? "");
@@ -252,7 +252,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
     members: await membersOf(db, partnerId),
     signed: p.accepted ? { name: p.accepted.name, at: p.accepted.at, wallet: p.accepted.wallet, termsVersion: p.accepted.termsVersion, text: termsText(p.feeBps) } : null,
-    profile: { description: p.description, website: p.website, countries: p.countries ?? [], checksText: p.checksText, pending: p.pendingProfile ? { ...p.pendingProfile, sentBy: p.pendingProfile.sentByName } : null },
+    profile: { publishedAt: (await db.select({ at: actionLog.createdAt }).from(actionLog).where(and(eq(actionLog.objectId, partnerId.toLowerCase()), eq(actionLog.action, "partner_profile_approve"))).orderBy(desc(actionLog.createdAt)).limit(1))[0]?.at.toISOString() ?? null, description: p.description, website: p.website, countries: p.countries ?? [], checksText: p.checksText, pending: p.pendingProfile ? { ...p.pendingProfile, sentBy: p.pendingProfile.sentByName } : null },
     payout: (await walletView(db, partnerId))!,
     safeSince: p.accepted?.walletKind === "safe" && lower(p.accepted.payoutWallet) === lower(p.payoutAddress) ? p.accepted.at : null,
   };
