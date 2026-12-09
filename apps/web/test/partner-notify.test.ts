@@ -181,13 +181,19 @@ test("a partner that is not public mails only addresses on the test list; a publ
   await sendDue(db, LATER());
   assert.deepEqual(sent.map((s) => s.to), ["o2@example.com"]);
   const state = Object.fromEntries((await rows()).map((x) => [x.recipientWallet, x.state]));
-  assert.deepEqual(state, { [o1]: "held", [o2]: "sent" });
+  assert.deepEqual(state, { [o1]: "waiting", [o2]: "sent" });
+  assert.equal((await rows()).find((x) => x.recipientWallet === o1)!.lastError, "partner not public, address not on the test list");
+  // the list is filled in later: the waiting row goes out once its pause is over
+  process.env.MAIL_TEST_ALLOWLIST = "o2@example.com,o1@example.com";
+  await sendDue(db, new Date(Date.now() + 10 * 60_000));
+  assert.equal(sent.filter((s) => s.to === "o1@example.com").length, 1);
   // public
   await db.update(schema.partners).set({ public: true, slug: "partner-a" });
+  process.env.MAIL_TEST_ALLOWLIST = "";
   await log("partner_resume", p.id);
   await deriveNotices(db, LATER());
-  await sendDue(db, LATER());
-  assert.equal(sent.filter((s) => s.to === "o1@example.com").length, 1);
+  await sendDue(db, new Date(Date.now() + 20 * 60_000));
+  assert.equal(sent.filter((s) => s.to === "o1@example.com").length, 2);
 });
 
 test("with the mail server unset nothing is sent and the rows stay waiting", async () => {

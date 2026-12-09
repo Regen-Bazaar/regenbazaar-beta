@@ -210,7 +210,12 @@ export async function sendDue(db: DB, now = new Date(), limits: SendLimits = lim
     if (!address) { await hold("no address"); continue; }
     // A partner that is not public (or a person none of whose partners is public) is mailed only on the test allow-list.
     const publicOk = partner ? partner.isPublic : await anyPublic(db, row.recipientWallet);
-    if (!publicOk && !mayAllowlisted(address)) { await hold("partner not public, address not on the test list"); continue; }
+    // Not held for good: the list may be filled in later; the row waits out its 24 hours.
+    if (!publicOk && !mayAllowlisted(address)) {
+      await db.update(notificationOutbox).set({ lastError: "partner not public, address not on the test list" }).where(eq(notificationOutbox.id, row.id));
+      out.retry++;
+      continue;
+    }
 
     const [ev] = row.eventId ? await db.select({ at: actionLog.createdAt }).from(actionLog).where(eq(actionLog.id, row.eventId)).limit(1) : [];
     const msg = buildNotice({ kind, partnerId: row.partnerId, partnerName: partner?.name ?? "your partner", at: ev?.at ?? row.createdAt, token });
