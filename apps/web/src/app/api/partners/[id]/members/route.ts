@@ -76,9 +76,9 @@ export async function DELETE(req: Request, ctx: Ctx) {
   const wallet = typeof body.wallet === "string" ? body.wallet.trim().toLowerCase() : "";
   const member = (await membersOf(db, partner.id)).find((m) => m.wallet === wallet);
   if (!member) return NextResponse.json({ error: "this wallet is not in the team" }, { status: 404 });
-  if (member.role === "owner" && (await membersOf(db, partner.id)).filter((m) => m.role === "owner").length <= 1) return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
   const signed = await signedBy(actor, body.signed, { action: "partner_member_remove", partnerId: partner.id, wallet });
   if (!signed.ok) return signed.response;
+  if (member.role === "owner" && (await membersOf(db, partner.id)).filter((m) => m.role === "owner").length <= 1) return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
   const [removed] = await db
     .update(partnerMembers)
     .set({ removedAt: new Date() })
