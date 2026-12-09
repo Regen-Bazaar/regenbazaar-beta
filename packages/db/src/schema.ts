@@ -252,7 +252,20 @@ export const partners = pgTable("partners", {
   termsVersion: integer("terms_version"),
   accepted: jsonb("accepted").$type<PartnerAcceptance>(),
   activatedBy: varchar("activated_by", { length: 42 }),
+  // An edit of the public page that an admin has not read yet, or one that was refused (kept so the owner can change it).
+  pendingProfile: jsonb("pending_profile").$type<PartnerPendingProfile>(),
 });
+
+export interface PartnerPendingProfile {
+  description: string;
+  website: string | null;
+  countries: string[];
+  checksText: string | null;
+  sentBy: string; // wallet
+  sentByName: string;
+  sentAt: string;
+  refused: { by: string | null; at: string; reason: string } | null; // set when an admin refused it
+}
 
 export interface PartnerAcceptance {
   wallet: string; // the person's sign-in wallet, lowercase

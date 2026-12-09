@@ -519,6 +519,7 @@ CREATE TABLE IF NOT EXISTS "partner_wallets" (
   "replaced_at" timestamp with time zone,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL
 );
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "pending_profile" jsonb;
 CREATE INDEX IF NOT EXISTS "partner_wallets_partner_idx" ON "partner_wallets" ("partner_id");
 CREATE UNIQUE INDEX IF NOT EXISTS "partner_wallets_open_idx" ON "partner_wallets" ("partner_id", "network") WHERE "status" in ('pending', 'confirmed');
 `;

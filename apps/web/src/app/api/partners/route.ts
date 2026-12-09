@@ -66,6 +66,7 @@ export async function GET(req: Request) {
       invite: links?.get(p.id) ?? null,
       endAsk: asks.get(p.id) ?? null,
       stopAsk: stopAsks.get(p.id) ?? null,
+      profileWaiting: a.actor.role === "admin" && p.pendingProfile && !p.pendingProfile.refused ? { description: p.pendingProfile.description, website: p.pendingProfile.website, countries: p.pendingProfile.countries, checksText: p.pendingProfile.checksText, was: { description: p.description, website: p.website, countries: p.countries ?? [], checksText: p.checksText }, sentBy: p.pendingProfile.sentByName, sentAt: p.pendingProfile.sentAt } : null,
       walletChanges: walletViews.get(p.id) ? { current: walletViews.get(p.id)!.current, keeping: walletViews.get(p.id)!.keeping, pending: walletViews.get(p.id)!.pending.map((w) => ({ ...w, mine: !!a.actor.wallet && a.actor.wallet.toLowerCase() === w.askedByWallet.toLowerCase() })) } : null,
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,

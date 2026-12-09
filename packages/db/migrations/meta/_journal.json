@@ -190,6 +190,13 @@
       "when": 1796818801779,
       "tag": "0026_partner_wallets",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796820275029,
+      "tag": "0027_partner_pending_profile",
+      "breakpoints": true
     }
   ]
 }
