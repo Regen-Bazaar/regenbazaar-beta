@@ -20,6 +20,7 @@ import { PartnerLogo } from "./PartnerBits";
 import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
 import { EndAskNote, OwnerMoves } from "./OwnerMoves";
 import { WalletPanel } from "./WalletPanel";
+import { EmailPanel } from "./EmailPanel";
 import { ProfilePanel } from "./ProfilePanel";
 import { RemoveButton, TeamEdit } from "./TeamEdit";
 import type { CabinetClaim } from "../../lib/partner-claims-list";
@@ -941,6 +942,7 @@ function Team({ data, onDone }: { data: Data; onDone: () => void }) {
         </TeamEdit>
         {data.role === "owner" && <Write name={data.partner.name} className="textlink self-start" />}
       </section>
+      <EmailPanel />
       <div className="pc-col">
         <section className="sec">
           <h2>Payout wallet</h2>

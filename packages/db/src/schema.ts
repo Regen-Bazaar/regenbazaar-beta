@@ -321,6 +321,47 @@ export const partnerMembers = pgTable(
   ],
 );
 
+// One email address per person (a wallet), given in the partner cabinet and confirmed by the person (partner-notifications
+// 2 and 3). `address` is the confirmed one and the only one mail goes to; `pendingAddress` waits for its link (only the
+// link's fingerprint is kept, one use, 24 hours). Personal data: read by its owner and by the sender, never by an admin
+// route (admins get "confirmed yes or no"). Removing the address deletes the row. Migration 0028 only adds this table.
+export const memberEmails = pgTable("member_emails", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  wallet: varchar("wallet", { length: 42 }).notNull().unique(), // lowercase
+  address: varchar("address", { length: 254 }), // confirmed
+  confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+  pendingAddress: varchar("pending_address", { length: 254 }),
+  pendingHash: varchar("pending_hash", { length: 64 }), // sha256 of the link's token
+  pendingExpiresAt: timestamp("pending_expires_at", { withTimezone: true }),
+  pendingSentAt: timestamp("pending_sent_at", { withTimezone: true }),
+  notifyClaims: boolean("notify_claims").notNull().default(true), // a creator named the partner
+  notifyProfile: boolean("notify_profile").notNull().default(true), // the public page was read
+  notifyImpacts: boolean("notify_impacts").notNull().default(true), // a claimed impact was verified, rejected or withdrawn
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// Messages waiting to be sent by email (partner-notifications 3). No address and no text are stored: both are built by the
+// sender when it sends. The only payload is the one-use token of an address confirmation, cleared once the row is sent or
+// has ended. Written in the same transaction as the event it reports. Migration 0028 only adds this table.
+export const notificationOutbox = pgTable(
+  "notification_outbox",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    kind: varchar("kind", { length: 40 }).notNull(),
+    partnerId: uuid("partner_id"),
+    recipientWallet: varchar("recipient_wallet", { length: 42 }).notNull(), // lowercase
+    payload: jsonb("payload"),
+    state: varchar("state", { length: 10 }).notNull().default("waiting"), // waiting | sent | failed | held
+    tries: integer("tries").notNull().default(0),
+    lastError: text("last_error"),
+    nextTryAt: timestamp("next_try_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+  },
+  (t) => [index("notification_outbox_due_idx").on(t.state, t.nextTryAt), index("notification_outbox_wallet_idx").on(t.recipientWallet)],
+);
+
 // The partner's side of an attachment: a member's signed answer, or the record the server read at approval. The latest
 // row for the report as it stands now counts (report_signature changes when the creator sends the impact again).
 export const partnerConfirmations = pgTable(
