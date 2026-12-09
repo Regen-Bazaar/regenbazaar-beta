@@ -20,17 +20,20 @@ import { PartnerLogo } from "./PartnerBits";
 import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
 import { EndAskNote, OwnerMoves } from "./OwnerMoves";
 import { WalletPanel } from "./WalletPanel";
+import { ProfilePanel } from "./ProfilePanel";
+import { TeamEdit } from "./TeamEdit";
 import type { CabinetClaim } from "../../lib/partner-claims-list";
 import "./partners.css";
 import "./cabinet.css";
 
 type Data = Cabinet & { wallet: string; role: MemberRole };
-type Tab = "overview" | "impacts" | "sales" | "team";
+type Tab = "overview" | "impacts" | "sales" | "profile" | "team";
 
 const TABS: [Tab, string, IconName][] = [
   ["overview", "Overview", "grid"],
   ["impacts", "Impacts", "layers"],
   ["sales", "Sales", "wallet"],
+  ["profile", "Profile", "eye"],
   ["team", "Team and wallet", "users"],
 ];
 
@@ -210,6 +213,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
       {loaded && !waiting && current === "overview" && <Overview data={loaded} impactsHref={href("impacts")} onDone={retry} />}
       {loaded && !waiting && current === "impacts" && <Impacts data={loaded} onAnswer={setAnswering} />}
       {loaded && !waiting && current === "sales" && <Sales data={loaded} impactsHref={href("impacts")} retry={retry} />}
+      {loaded && !waiting && current === "profile" && <ProfilePanel key={loaded.profile.pending?.sentAt ?? "none"} data={loaded} onDone={retry} />}
       {loaded && !waiting && current === "team" && <Team data={loaded} signOut={() => void session.signOut()} onDone={retry} />}
 
       {loaded && <AnswerSheet claim={answering} partner={loaded.partner} wallet={loaded.wallet} onClose={() => setAnswering(null)} onDone={retry} />}
@@ -893,10 +897,7 @@ function Team({ data, signOut, onDone }: { data: Data; signOut: () => void; onDo
             />
           ))}
         </div>
-        <p className="hint">
-          <Icon name="users" />
-          <span>Regen Bazaar adds and removes people. Ask it when someone joins or leaves.</span>
-        </p>
+        <TeamEdit data={data} onDone={onDone} />
         {data.role === "owner" && <Write name={data.partner.name} className="textlink self-start" />}
       </section>
       <div className="pc-col">

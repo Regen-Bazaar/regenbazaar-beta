@@ -47,6 +47,7 @@ type Partner = {
   status: string;
   invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
   signedBy?: { name: string; at: string } | null; // admins only
+  profileWaiting?: { description: string; website: string | null; countries: string[]; checksText: string | null; was: { description: string | null; website: string | null; countries: string[]; checksText: string | null }; sentBy: string; sentAt: string } | null;
   stopAsk?: { by: string; at: string } | null; // admins only: the owner's ask to stop the sales of impacts paying a lost wallet
   walletChanges?: { current: string; keeping: number; pending: { id: string; address: string; kind: string; askedBy: string; mine: boolean; askedAt: string; confirmedAt: string | null; startsAt: string }[] } | null;
   endAsk?: { by: string; at: string; reason: string | null } | null; // admins only: the owner's open ask to end it
@@ -252,6 +253,27 @@ export default function Partners() {
       setBusy("");
       setMoveError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
       return false;
+    }
+  }
+
+  async function answerProfile(p: Partner, decision: "approve" | "refuse"): Promise<void> {
+    setError("");
+    setBusy(p.id);
+    try {
+      let reason = "";
+      if (decision === "refuse") {
+        reason = (window.prompt("Why? The owners read it.") ?? "").replace(/\s+/g, " ").trim();
+        if (reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
+      }
+      const signed = me.mode === "personal" ? await signAction({ action: decision === "approve" ? "partner_profile_approve" : "partner_profile_refuse", partnerId: p.id, reason }) : undefined;
+      const res = await fetch(`/api/partners/${p.id}/profile`, { method: "POST", headers: { "content-type": "application/json", "x-admin-token": token }, body: JSON.stringify({ decision, reason, signed }) });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "The answer was not saved. Try again.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+    } finally {
+      setBusy("");
     }
   }
 
@@ -561,6 +583,41 @@ export default function Partners() {
                   </button>
                 )}
               </div>
+              {p.profileWaiting && (
+                <div className="note">
+                  <Icon name="eye" />
+                  <div>
+                    <b>{p.name} changed its public page</b>
+                    Sent by {p.profileWaiting.sentBy}, {day(p.profileWaiting.sentAt)}. Read it before it goes public.
+                    {(
+                      [
+                        ["What it does", p.profileWaiting.was.description, p.profileWaiting.description],
+                        ["What it checks", p.profileWaiting.was.checksText, p.profileWaiting.checksText],
+                        ["Website", p.profileWaiting.was.website, p.profileWaiting.website],
+                        ["Countries", p.profileWaiting.was.countries.join(", "), p.profileWaiting.countries.join(", ")],
+                      ] as [string, string | null, string | null][]
+                    ).map(([label, was, now]) =>
+                      (was ?? "") === (now ?? "") ? null : (
+                        <span key={label} className="block mt-2">
+                          <span className="label">{label}</span>
+                          <br />
+                          {was ? <s className="text-muted">{was}</s> : <span className="text-muted">(empty)</span>}
+                          <br />
+                          {now || "(empty)"}
+                        </span>
+                      ),
+                    )}
+                    <div className="mt-3 flex gap-2">
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerProfile(p, "refuse")}>
+                        Refuse
+                      </button>
+                      <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void answerProfile(p, "approve")}>
+                        Sign and publish
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
               {p.walletChanges?.pending.map((w) => {
                 const mine = w.mine;
                 const sh = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
