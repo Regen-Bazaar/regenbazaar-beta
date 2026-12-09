@@ -754,6 +754,47 @@ function Impacts({ data, onAnswer }: { data: Data; onAnswer: (c: CabinetClaim) =
   );
 }
 
+/** Fetch the file first: an expired session is refreshed, a failure is shown, and the browser saves it only on success. */
+function SalesDownload({ partnerId }: { partnerId: string }) {
+  const { refresh } = useCreatorSession();
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  async function download() {
+    setState("busy");
+    try {
+      const r = await fetch(`/api/partner/${partnerId}/purchases`, { credentials: "same-origin", cache: "no-store" });
+      if (r.status === 401) {
+        setState("idle");
+        return void (await refresh());
+      }
+      if (!r.ok) return setState("failed");
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "regen-bazaar-purchases.csv";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      setState("idle");
+    } catch {
+      setState("failed");
+    }
+  }
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <button type="button" className="textlink" disabled={state === "busy"} onClick={() => void download()}>
+        <Icon name="download" />
+        Download as a table
+      </button>
+      {state === "failed" && (
+        <span role="alert" className="text-[0.9375rem] text-subtle">
+          The file could not be made just now. Try again.
+        </span>
+      )}
+    </span>
+  );
+}
+
 function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; retry: () => void }) {
   const { sales, partner: p } = data;
   if (!sales) {
@@ -839,10 +880,7 @@ function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; 
           <h2>
             {sales.purchases.length} {sales.purchases.length === 1 ? "purchase" : "purchases"}
           </h2>
-          <a className="textlink" download href={`/api/partner/${data.partner.id}/purchases`}>
-            <Icon name="download" />
-            Download as a table
-          </a>
+          <SalesDownload partnerId={data.partner.id} />
         </div>
         <ul className="card">
           {sales.purchases.map((x, i) => (
