@@ -10,7 +10,7 @@ export interface PartnerLine {
 }
 
 export interface PartnerFacts {
-  partner: { name: string; logoPath: string | null; feeBps: number; status: string; active: boolean; endedAt: Date | null };
+  partner: { name: string; logoPath: string | null; feeBps: number; status: string; active: boolean; endedAt: Date | null; stateReason?: string | null };
   listed: { withPartner: boolean } | null; // null: not listed
   rejected: boolean;
   answer: { answer: string; at: Date; reason: string | null } | null;
@@ -24,7 +24,10 @@ export function partnerLine({ partner: p, listed, rejected, answer }: PartnerFac
   const stopped = !p.active || p.status === "suspended";
   if (listed?.withPartner) {
     if (p.status === "ended") return line("", `Your partner left${p.endedAt ? ` on ${day(p.endedAt)}` : ""}`, "Your impact goes on selling, and the split stays the same");
-    if (stopped) return line("no", "Your partner's sales are stopped", "Regen Bazaar is checking the partner. Sales open again when the check is closed");
+    if (stopped) {
+      const why = p.stateReason ? `“${p.stateReason.replace(/[.\s]+$/, "")}.” ` : "";
+      return line("no", "Your partner's sales are stopped", `${why}Regen Bazaar is checking the partner. Sales open again when the check is closed`);
+    }
     return line("ok", "Your partner confirmed this impact", `${p.name}${answer ? `, ${day(answer.at)}` : ""}. It gets ${bpsToPercent(p.feeBps)} of each sale`);
   }
   if (answer?.answer === "not_ours") {

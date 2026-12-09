@@ -13,13 +13,13 @@ import { stripAddresses } from "./feedback";
 import { isUuid } from "./uuid";
 
 export type PartnerResult = { status: number; body: Record<string, unknown> };
-const NOT_FOUND: PartnerResult = { status: 404, body: { error: "not found" } };
-const refuse = (status: number, error: string): PartnerResult => ({ status, body: { error } });
-const fields = (raw: unknown) => (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
+export const NOT_FOUND: PartnerResult = { status: 404, body: { error: "not found" } };
+export const refuse = (status: number, error: string): PartnerResult => ({ status, body: { error } });
+export const fields = (raw: unknown) => (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Record<string, unknown>;
 const oneLine = (v: unknown) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim() : "");
 
 /** The partner and this wallet's own row in its team, or null: one answer for "no such partner" and "not yours". */
-async function memberOf(db: DB, partnerId: string, wallet: string) {
+export async function memberOf(db: DB, partnerId: string, wallet: string) {
   if (!isUuid(partnerId)) return null;
   const me = (await membersOf(db, partnerId)).find((m) => m.wallet === wallet.toLowerCase());
   if (!me) return null;

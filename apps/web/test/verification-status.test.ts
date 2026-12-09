@@ -126,7 +126,7 @@ test("a malformed id in the URL answers 404 on every id route, never 500", async
       ["voucher", voucherRoute.GET(req(`/api/listings/${enc}/voucher?amount=1`), params(id))],
       ["listing partner", listingPartnerRoute.DELETE(req(`/api/listings/${enc}/partner`, "DELETE"), params(id))],
       ["edition limit", editionLimitRoute.POST(req(`/api/listings/${enc}/edition-limit`, "POST", {}), params(id))],
-      ["partner", partnerRoute.PATCH(req(`/api/partners/${enc}`, "PATCH", { active: false }), params(id))],
+      ["partner", partnerRoute.PATCH(req(`/api/partners/${enc}`, "PATCH", { move: "close" }), params(id))],
       ["withdrawal", withdrawalRoute.POST(req(`/api/withdrawals/${enc}`, "POST", { decision: "reject" }), params(id))],
       ["validator", validatorRoute.PATCH(req(`/api/validators/${enc}`, "PATCH", { remove: true }), params(id))],
       ["metadata", metadataRoute.GET(req(`/api/submissions/${enc}/metadata`), params(id))],
@@ -141,6 +141,6 @@ test("a malformed id in the URL answers 404 on every id route, never 500", async
 
 test("a well-formed unknown id is still 404", async () => {
   const id = "00000000-0000-4000-8000-000000000000";
-  assert.equal((await partnerRoute.PATCH(req(`/api/partners/${id}`, "PATCH", { active: false }), params(id))).status, 404);
+  assert.equal((await partnerRoute.PATCH(req(`/api/partners/${id}`, "PATCH", { move: "close" }), params(id))).status, 404);
   assert.equal((await listingPartnerRoute.DELETE(req(`/api/listings/${id}/partner`, "DELETE"), params(id))).status, 404);
 });

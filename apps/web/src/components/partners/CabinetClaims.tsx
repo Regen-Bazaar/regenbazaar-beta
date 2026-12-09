@@ -20,6 +20,7 @@ const STATE: Record<ClaimState, [string, string, IconName]> = {
   no: ["You said it is not yours", "mark-q", "x"],
   rejected: ["Not verified", "mark-bad", "x"],
   without: ["Without a partner", "mark-q", "minus"],
+  hold: ["On hold", "mark-warn", "pause"],
 };
 
 // The server's refusal (lib/partner-answer.ts) when the partnership stopped or ended after the page was read.

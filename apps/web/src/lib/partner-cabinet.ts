@@ -5,7 +5,7 @@
 // contract paid one of this partner's wallets in it.
 import { and, desc, eq, inArray, or } from "drizzle-orm";
 import { formatUnits } from "viem";
-import { actionLog, editionEvents, impactSubmissions, listings, organizations, partnerConfirmations, partners } from "@rb/db/schema";
+import { actionLog, editionEvents, impactSubmissions, listings, organizations, partnerConfirmations, partnerRequests, partners, withdrawalRequests } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { networkByChainId } from "./networks";
 import { contractGenerationOf } from "./revision4";
@@ -67,7 +67,9 @@ export interface Cabinet {
     payoutAddress: string;
     publicPath: string | null;
     endedAt: string | null;
-    stoppedAt: string | null; // when an admin stopped the sales, from the action log
+    stoppedAt: string | null; // when an admin stopped the sales
+    changed: { by: string | null; at: string | null; reason: string | null; byPartner: boolean } | null; // who put it in its present state (closed, suspended, ended), when and why
+    endAsk: { by: string; at: string; reason: string | null } | null; // the owner's open ask to end the partnership
     walletUrl: string | null;
     walletExplorer: string | null;
   };
@@ -113,15 +115,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
   if (!p) return null;
   const state: PartnerState | "waiting" = partnerState(p) ?? "waiting";
 
-  const [stop] =
-    state === "suspended"
-      ? await db
-          .select({ at: actionLog.createdAt })
-          .from(actionLog)
-          .where(and(eq(actionLog.action, "partner_pause"), eq(actionLog.objectId, partnerId), eq(actionLog.result, "done")))
-          .orderBy(desc(actionLog.createdAt))
-          .limit(1)
-      : [];
+  const [ask] = await db.select().from(partnerRequests).where(and(eq(partnerRequests.partnerId, partnerId), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open"))).limit(1);
 
   // The partner's own records that were read at approval (none is kept for a record that was not found).
   const records = new Map(
@@ -137,6 +131,13 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
     .where(detached.length ? or(eq(listings.partnerId, partnerId), inArray(listings.id, detached)) : eq(listings.partnerId, partnerId))
     .orderBy(desc(listings.createdAt));
+
+  // An open withdrawal request holds a sale. Who filed it decides what the partner is told.
+  const openAsks = new Map(
+    rows.length
+      ? (await db.select({ listingId: withdrawalRequests.listingId, wallet: withdrawalRequests.requestedWallet }).from(withdrawalRequests).where(and(inArray(withdrawalRequests.listingId, rows.map((r) => r.l.id)), inArray(withdrawalRequests.status, ["open", "approving"])))).map((r) => [r.listingId, r.wallet] as const)
+      : [],
+  );
 
   const wallets = new Set([lower(p.payoutAddress), ...rows.flatMap((r) => (r.l.partnerId === partnerId && r.l.partnerPayout ? [lower(r.l.partnerPayout)] : []))]);
 
@@ -193,9 +194,9 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     if (l.partnerId !== partnerId) [status, why] = ["removed", "By Regen Bazaar"];
     else if (l.withdrawnAt) [status, why] = ["withdrawn", l.withdrawnReason];
     else if (sold !== null && sold >= l.maxEditions) status = "sold";
-    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? "A withdrawal request is open" : "Paused by Regen Bazaar"];
+    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? (openAsks.get(l.id)?.toLowerCase() === l.beneficiary.toLowerCase() ? "The creator asked to withdraw it" : "A validator asked for a review") : "Paused by Regen Bazaar"];
     else if (!net || l.contractGeneration !== contractGenerationOf(net)) [status, why] = ["paused", "Listed on the previous contracts"];
-    else if (state === "suspended") [status, why] = ["paused", `Regen Bazaar stopped your sales${stop ? ` on ${shortDay(stop.at)}` : ""}`];
+    else if (state === "suspended") [status, why] = ["paused", `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}`];
     const level = /^P([1-4])$/.exec(r.proofLevel ?? "");
     impacts.push({
       submissionId: l.submissionId,
@@ -233,7 +234,9 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
       payoutAddress: p.payoutAddress,
       publicPath: p.public && p.slug && partnerState(p) ? `/partners/${p.slug}` : null,
       endedAt: p.endedAt?.toISOString() ?? null,
-      stoppedAt: stop?.at.toISOString() ?? null,
+      stoppedAt: state === "suspended" ? (p.stateAt?.toISOString() ?? null) : null,
+      changed: state === "closed" || state === "suspended" || state === "ended" ? { by: p.stateByName, at: p.stateAt?.toISOString() ?? null, reason: p.stateReason, byPartner: p.stateSource === "partner" } : null,
+      endAsk: ask && (state === "active" || state === "closed") ? { by: ask.askedByName, at: ask.createdAt.toISOString(), reason: ask.reason } : null,
       walletUrl: explorer ? `${explorer.url}/address/${p.payoutAddress}` : null,
       walletExplorer: explorer?.name ?? null,
     },

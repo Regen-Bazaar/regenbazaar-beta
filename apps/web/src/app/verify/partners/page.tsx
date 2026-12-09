@@ -13,6 +13,8 @@ import { SplitBar } from "../../../components/impact/parts";
 import { ActivateView, InviteForm, LinkView, day, shortChecksum, signAndSend, type FromApplication, type MadeLink } from "../../../components/partners/AdminInvite";
 import { AdminApplications, isOpenStatus, useApplications } from "../../../components/partners/AdminApplications";
 import { PartnerLogo } from "../../../components/partners/PartnerBits";
+import { PartnerMoveSheet } from "../../../components/partners/PartnerMoveSheet";
+import type { Move } from "../../../lib/partner-state";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon, type IconName } from "../../../components/ui/Icon";
 import { Sheet } from "../../../components/ui/Sheet";
@@ -45,6 +47,11 @@ type Partner = {
   status: string;
   invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
   signedBy?: { name: string; at: string } | null; // admins only
+  endAsk?: { by: string; at: string; reason: string | null } | null; // admins only: the owner's open ask to end it
+  stateByName?: string | null;
+  stateAt?: string | null;
+  stateReason?: string | null;
+  stateSource?: string | null;
 };
 
 const explorer = getNetwork(DEFAULT_NETWORK_KEY).chain.blockExplorers?.default.url ?? "";
@@ -175,6 +182,8 @@ export default function Partners() {
   const [view, setView] = useState<"partners" | "applications">("partners");
   const [link, setLink] = useState<MadeLink | null>(null);
   const [activating, setActivating] = useState<string | null>(null);
+  const [moving, setMoving] = useState<{ id: string; move: Move } | null>(null);
+  const [moveError, setMoveError] = useState("");
 
   // Admin only on the server: create, stop and resume sales, detach. A validator sees the list and no actions.
   const isAdmin = me.ready && (me.mode === "shared" || me.user?.role === "admin");
@@ -223,20 +232,25 @@ export default function Partners() {
     return true;
   }
 
-  async function setActive(p: Partner) {
-    let signed: Awaited<ReturnType<typeof signAction>> | undefined;
-    if (me.mode === "personal") {
-      try {
-        setBusy(p.id);
-        setError("");
-        signed = await signAction({ action: p.active ? "partner_pause" : "partner_resume", partnerId: p.id });
-      } catch (err) {
-        setBusy("");
-        setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
-        return;
-      }
+  /** One change of state (3.1), signed with the admin's wallet; the reason is part of what is signed. */
+  async function runMove(p: Partner, move: Move, reason: string): Promise<boolean> {
+    setMoveError("");
+    setBusy(p.id);
+    try {
+      const withReason = move === "close" || move === "suspend" || move === "end";
+      const action = withReason ? { action: `partner_${move}` as const, partnerId: p.id, reason } : { action: move === "reopen" ? ("partner_reopen" as const) : ("partner_resume" as const), partnerId: p.id };
+      const signed = me.mode === "personal" ? await signAction(action) : undefined;
+      const res = await fetch(`/api/partners/${p.id}`, { method: "PATCH", headers: { "content-type": "application/json", "x-admin-token": token }, body: JSON.stringify({ move, reason, signed }) });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "The change was not saved. Try again.");
+      setBusy("");
+      await load();
+      return true;
+    } catch (err) {
+      setBusy("");
+      setMoveError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+      return false;
     }
-    await call(p.id, `/api/partners/${p.id}`, { method: "PATCH", body: JSON.stringify({ active: !p.active, signed }) });
   }
 
   /** A change of a partner's team is always signed with the admin's wallet. */
@@ -279,8 +293,8 @@ export default function Partners() {
   const team = rows.find((p) => p.id === teamOf) ?? null;
   const hasOwner = (p: Partner) => !!p.members?.some((m) => m.role === "owner");
   const needsOwner = (p: Partner) => isAdmin && me.mode === "personal" && p.status === "active" && !hasOwner(p);
-  // The route behind these is the emergency stop (status "suspended"), not a pause of new impacts.
-  const stopNote = (p: Partner) => `For emergencies. Stops sales of its impacts until resumed${p.listings.some((l) => !l.partnerFixed) ? " or detached" : ""}. A purchase already started can still finish within an hour.`;
+  const live = (p: Partner) => p.status === "active" || p.status === "closed";
+  const openMove = (p: Partner, move: Move) => (setError(""), setMoveError(""), setMoreOf(null), setMoving({ id: p.id, move }));
 
   // One action stands on a card; the rest are under "More".
   const moreItems = (p: Partner) => {
@@ -289,10 +303,12 @@ export default function Partners() {
       items.push({ icon: "users", title: hasOwner(p) ? "Team" : "Add the first owner", sub: hasOwner(p) ? "Add a person, remove an owner or a member" : "Add a wallet that opens its cabinet", run: () => (setError(""), setTeamOf(p.id)) });
     }
     if (needsOwner(p) && !p.active) items.push({ icon: "link", title: "Invite an owner", sub: "A one-time link to its cabinet", run: () => void makeLink(p) });
-    if (needsOwner(p) && p.active) items.push({ icon: "lock", title: "Stop sales", sub: stopNote(p), run: () => void setActive(p) });
     if (isAdmin && p.listings.length > 0) {
       items.push({ icon: "minus", title: "Detach an impact", sub: "Only on old contracts", run: () => (p.listings.length === 1 ? setDetach({ p, l: p.listings[0] }) : setPick(p)) });
     }
+    if (isAdmin && p.status === "active" && p.active) items.push({ icon: "pause", title: "Pause new impacts", sub: "Impacts on sale go on selling", run: () => openMove(p, "close") });
+    if (isAdmin && live(p) && p.active) items.push({ icon: "lock", title: "Stop its sales", sub: "For suspected fraud or a stolen wallet", run: () => openMove(p, "suspend") });
+    if (isAdmin && live(p) && p.active) items.push({ icon: "x", title: "End the partnership", sub: "Impacts on sale go on selling and paying it", run: () => openMove(p, "end") });
     return items;
   };
   const more = rows.find((p) => p.id === moreOf) ?? null;
@@ -461,15 +477,25 @@ export default function Partners() {
                     <Icon name={p.status === "invited" ? "link" : "sign"} />
                     {p.status === "invited" ? "invited" : "signed, waits for you"}
                   </span>
-                ) : p.active ? (
-                  <span className="mark">
-                    <Icon name="check" />
-                    active
+                ) : p.status === "ended" ? (
+                  <span className="mark mark-q">
+                    <Icon name="calendar" />
+                    ended
                   </span>
-                ) : (
+                ) : !p.active ? (
                   <span className="mark mark-bad">
                     <Icon name="lock" />
                     sales stopped
+                  </span>
+                ) : p.status === "closed" ? (
+                  <span className="mark mark-warn">
+                    <Icon name="pause" />
+                    new impacts paused
+                  </span>
+                ) : (
+                  <span className="mark">
+                    <Icon name="check" />
+                    active
                   </span>
                 )}
                 {isAdmin && me.mode === "personal" && p.status === "accepted" && (
@@ -483,26 +509,50 @@ export default function Partners() {
                     {busy === `link:${p.id}` ? "Confirm in your wallet…" : "Make a new link"}
                   </button>
                 )}
-                {!pending &&
-                  isAdmin &&
-                  (needsOwner(p) && p.active ? (
-                    <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void makeLink(p)}>
-                      <Icon name="link" />
-                      {busy === `link:${p.id}` ? "Confirm in your wallet…" : "Invite an owner"}
-                    </button>
-                  ) : (
-                    <button className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void setActive(p)}>
-                      {busy === p.id ? "Saving…" : p.active ? "Stop sales" : "Resume sales"}
-                    </button>
-                  ))}
+                {!pending && isAdmin && p.status !== "ended" && p.endAsk && live(p) && p.active && (
+                  <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => openMove(p, "end")}>
+                    End the partnership
+                  </button>
+                )}
+                {!pending && isAdmin && p.status === "closed" && p.active && (
+                  <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => openMove(p, "reopen")}>
+                    Open new impacts
+                  </button>
+                )}
+                {!pending && isAdmin && !p.active && p.status !== "ended" && (
+                  <button className="btn btn-secondary btn-sm" disabled={!!busy} onClick={() => openMove(p, "resume")}>
+                    Resume sales
+                  </button>
+                )}
+                {!pending && isAdmin && needsOwner(p) && p.active && p.status === "active" && (
+                  <button className="btn btn-primary btn-sm" disabled={!!busy} onClick={() => void makeLink(p)}>
+                    <Icon name="link" />
+                    {busy === `link:${p.id}` ? "Confirm in your wallet…" : "Invite an owner"}
+                  </button>
+                )}
                 {hasMore && (
                   <button className="btn btn-secondary btn-sm" disabled={!!busy} aria-haspopup="dialog" onClick={() => (setError(""), setMoreOf(p.id))}>
-                    {needsOwner(p) && busy === p.id ? "Saving…" : "More"}
+                    More
                     <Icon name="down" />
                   </button>
                 )}
               </div>
-              {isAdmin && p.active && !pending && !needsOwner(p) && <p className="hint !mt-0">{stopNote(p)}</p>}
+              {p.endAsk && live(p) && (
+                <p className="hint !mt-0">
+                  <Icon name="calendar" />
+                  <span>
+                    {p.endAsk.by} asked to end it on {day(p.endAsk.at)}.{p.endAsk.reason ? ` “${p.endAsk.reason}”` : ""}
+                  </span>
+                </p>
+              )}
+              {p.stateAt && (p.status === "closed" || !p.active || p.status === "ended") && (
+                <p className="hint !mt-0">
+                  <Icon name={p.status === "ended" ? "calendar" : !p.active ? "lock" : "pause"} />
+                  <span>
+                    {p.status === "ended" ? "Ended" : !p.active ? "Stopped" : "Paused"} by {p.stateByName ?? (p.stateSource === "partner" ? "an owner" : "an admin")}, {day(p.stateAt)}.{p.stateReason ? ` “${p.stateReason}”` : ""}
+                  </span>
+                </p>
+              )}
             </div>
             );
           })}
@@ -561,6 +611,20 @@ export default function Partners() {
         </form>
       )}
 
+      {(() => {
+        const target = rows.find((r) => r.id === moving?.id) ?? null;
+        return (
+          <PartnerMoveSheet
+            move={target && moving ? moving.move : null}
+            name={target?.name ?? ""}
+            selling={target?.listings.filter((l) => l.active).length ?? 0}
+            busy={!!target && busy === target.id}
+            error={moveError}
+            run={(move, reason) => (target ? runMove(target, move, reason) : Promise.resolve(false))}
+            onClose={() => setMoving(null)}
+          />
+        );
+      })()}
       <Sheet open={inviting} onClose={() => setInviting(false)} title={from ? `Invite ${from.name}` : "Invite a partner"}>
         {inviting && <InviteForm sign={signAction} adminToken={token} taken={rows} from={from} made={(l) => (setInviting(false), setLink(l), void load(), void queue.load())} />}
       </Sheet>

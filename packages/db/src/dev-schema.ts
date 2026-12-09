@@ -474,4 +474,25 @@ CREATE TABLE IF NOT EXISTS "partner_applications" (
 );
 CREATE INDEX IF NOT EXISTS "partner_applications_wallet_idx" ON "partner_applications" ("wallet");
 CREATE UNIQUE INDEX IF NOT EXISTS "partner_applications_open_idx" ON "partner_applications" ("wallet") WHERE "status" in ('new', 'in_review');
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "state_by" varchar(42);
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "state_by_name" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "state_at" timestamp with time zone;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "state_reason" text;
+ALTER TABLE "partners" ADD COLUMN IF NOT EXISTS "state_source" varchar(10);
+CREATE TABLE IF NOT EXISTS "partner_requests" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "partner_id" uuid NOT NULL REFERENCES "partners"("id"),
+  "kind" varchar(10) NOT NULL,
+  "asked_by" varchar(42) NOT NULL,
+  "asked_by_name" text NOT NULL,
+  "reason" text,
+  "signed_text" text NOT NULL,
+  "signature" text NOT NULL,
+  "status" varchar(10) DEFAULT 'open' NOT NULL,
+  "decided_by" varchar(42),
+  "decided_at" timestamp with time zone,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "partner_requests_partner_idx" ON "partner_requests" ("partner_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "partner_requests_open_idx" ON "partner_requests" ("partner_id", "kind") WHERE "status" = 'open';
 `;

@@ -241,6 +241,13 @@ export const partners = pgTable("partners", {
   emptyNote: text("empty_note"), // said while nothing of this partner is on sale
   workNoun: varchar("work_noun", { length: 40 }), // what one piece of its work is called, e.g. "cleanup"
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  // Who put the partner in its present state (closed, suspended, ended), when, and the reason the partner and its
+  // creators read. Null for active partners and for rows written before step 8 (their reason was never stored).
+  stateBy: varchar("state_by", { length: 42 }),
+  stateByName: text("state_by_name"),
+  stateAt: timestamp("state_at", { withTimezone: true }),
+  stateReason: text("state_reason"),
+  stateSource: varchar("state_source", { length: 10 }), // partner | admin
   // Set by the join page: what the partner's own wallet signed. Null for records made before invitations.
   termsVersion: integer("terms_version"),
   accepted: jsonb("accepted").$type<PartnerAcceptance>(),
@@ -325,6 +332,34 @@ export const partnerConfirmations = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("partner_confirmations_submission_idx").on(t.submissionId)],
+);
+
+// A partner owner's ask that an admin must answer (step 8: to end the partnership). The owner's signed text is kept
+// as it was signed; at most one request is open per partner and kind.
+export const partnerRequests = pgTable(
+  "partner_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id),
+    kind: varchar("kind", { length: 10 }).notNull(), // end
+    askedBy: varchar("asked_by", { length: 42 }).notNull(), // the owner's wallet, lower case
+    askedByName: text("asked_by_name").notNull(),
+    reason: text("reason"),
+    signedText: text("signed_text").notNull(),
+    signature: text("signature").notNull(),
+    status: varchar("status", { length: 10 }).notNull().default("open"), // open | done | cancelled
+    decidedBy: varchar("decided_by", { length: 42 }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("partner_requests_partner_idx").on(t.partnerId),
+    uniqueIndex("partner_requests_open_idx")
+      .on(t.partnerId, t.kind)
+      .where(sql`${t.status} = 'open'`),
+  ],
 );
 
 // A request to become a partner (partner programme step 7). It creates no partner record: an admin does, by inviting.

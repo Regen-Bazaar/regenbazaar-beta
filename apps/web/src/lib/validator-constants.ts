@@ -46,7 +46,8 @@ export type TeamAction =
   | { action: "role_change"; userId: string; wallet: string; role: string }
   | { action: "validator_remove"; userId: string; wallet: string }
   | { action: "withdraw_approve" | "withdraw_reject"; requestId: string }
-  | { action: "partner_pause" | "partner_resume"; partnerId: string }
+  | { action: "partner_pause" | "partner_resume" | "partner_reopen"; partnerId: string }
+  | { action: "partner_close" | "partner_suspend" | "partner_end"; partnerId: string; reason: string }
   | { action: "partner_member_add"; partnerId: string; wallet: string; name: string; role: string }
   | { action: "partner_member_remove"; partnerId: string; wallet: string }
   | { action: "partner_invite"; name: string; kind: string; feeBps: number; slug: string; public: boolean }
@@ -68,7 +69,12 @@ export function teamActionText(a: TeamAction): string {
       return JSON.stringify({ v: 1, action: a.action, requestId: a.requestId });
     case "partner_pause":
     case "partner_resume":
+    case "partner_reopen":
       return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId });
+    case "partner_close":
+    case "partner_suspend":
+    case "partner_end":
+      return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId.toLowerCase(), reason: a.reason });
     case "partner_member_add":
       return JSON.stringify({ v: 1, action: a.action, partnerId: a.partnerId.toLowerCase(), wallet: a.wallet.toLowerCase(), name: a.name, role: a.role });
     case "partner_member_remove":

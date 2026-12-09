@@ -247,7 +247,7 @@ test("an invited or accepted partner cannot be attached, paused into life, or sh
   const inv = await invite(adm, { public: true });
   const resume = async () => {
     const signed = await signTeamAction(adm.account, { action: "partner_resume", partnerId: inv.id });
-    return (await pauseRoute.PATCH(req(`/api/partners/${inv.id}`, { method: "PATCH", cookie: adm.cookie, body: { active: true, signed } }), params(inv.id))).status;
+    return (await pauseRoute.PATCH(req(`/api/partners/${inv.id}`, { method: "PATCH", cookie: adm.cookie, body: { move: "resume", signed } }), params(inv.id))).status;
   };
   const val = await staff("validator");
   const [org] = await db.insert(schema.organizations).values({ walletAddress: lc(fresh().address), name: "Org", slug: "org-attach" }).returning();
