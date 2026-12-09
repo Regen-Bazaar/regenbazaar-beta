@@ -183,6 +183,13 @@
       "when": 1796816137617,
       "tag": "0025_partner_states",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1796818801779,
+      "tag": "0026_partner_wallets",
+      "breakpoints": true
     }
   ]
 }

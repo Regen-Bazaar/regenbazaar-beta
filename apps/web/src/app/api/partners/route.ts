@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { impactSubmissions, listings, partnerMembers, partnerRequests, partners } from "@rb/db/schema";
-import { and, asc, desc, eq, isNotNull, isNull } from "drizzle-orm";
+import { impactSubmissions, listings, partnerMembers, partnerRequests, partnerWallets, partners } from "@rb/db/schema";
+import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
@@ -8,6 +8,7 @@ import { checkTeamAction } from "../../../lib/action-signature";
 import { partnerShareError } from "../../../lib/partner-share";
 import { soldEditions, soldOf } from "../../../lib/editions-sold";
 import { latestInvites } from "../../../lib/partner-invites";
+import { settleWallets, walletView } from "../../../lib/partner-wallet";
 
 export const runtime = "nodejs";
 
@@ -16,6 +17,8 @@ export async function GET(req: Request) {
   const a = await requireActor(req);
   if ("response" in a) return a.response;
   const db = await getDb();
+  const ids = (await db.select({ id: partnerWallets.partnerId }).from(partnerWallets).where(eq(partnerWallets.status, "confirmed"))).map((r) => r.id);
+  for (const id of new Set(ids)) await settleWallets(db, id); // a confirmed change whose 48 hours have passed starts now
   const rows = await db.select().from(partners).orderBy(desc(partners.createdAt));
   const attached = await db
     .select({
@@ -43,6 +46,15 @@ export async function GET(req: Request) {
       : null;
   const links = a.actor.role === "admin" ? await latestInvites(db) : null;
   // The owner's open ask to end a partnership.
+  // Payout wallet changes that wait for an admin (or for their 48 hours), and the owners' asks to stop sales.
+  const open = a.actor.role === "admin" ? await db.select().from(partnerWallets).where(inArray(partnerWallets.status, ["pending", "confirmed"])) : [];
+  const walletViews = new Map<string, Awaited<ReturnType<typeof walletView>>>();
+  for (const id of new Set(open.map((r) => r.partnerId))) walletViews.set(id, await walletView(db, id));
+  const stopAsks = new Map(
+    a.actor.role === "admin"
+      ? (await db.select().from(partnerRequests).where(and(eq(partnerRequests.kind, "stop"), eq(partnerRequests.status, "open")))).map((r) => [r.partnerId, { by: r.askedByName, at: r.createdAt.toISOString() }] as const)
+      : [],
+  );
   const asks = new Map(
     a.actor.role === "admin"
       ? (await db.select().from(partnerRequests).where(and(eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")))).map((r) => [r.partnerId, { by: r.askedByName, at: r.createdAt.toISOString(), reason: r.reason }] as const)
@@ -53,6 +65,8 @@ export async function GET(req: Request) {
       ...p,
       invite: links?.get(p.id) ?? null,
       endAsk: asks.get(p.id) ?? null,
+      stopAsk: stopAsks.get(p.id) ?? null,
+      walletChanges: walletViews.get(p.id) ? { current: walletViews.get(p.id)!.current, keeping: walletViews.get(p.id)!.keeping, pending: walletViews.get(p.id)!.pending.map((w) => ({ ...w, mine: !!a.actor.wallet && a.actor.wallet.toLowerCase() === w.askedByWallet.toLowerCase() })) } : null,
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
       members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
       listings: attached

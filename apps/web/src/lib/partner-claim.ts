@@ -4,6 +4,7 @@
 import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { partnerConfirmations, partnerMembers, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
+import { partnerWalletSet } from "./partner-wallet-set";
 import { isDeCleanupPartner, SALE_CHAIN_IDS } from "./decleanup/single-sale";
 import type { PartnerAnswer } from "./partner-claim-text";
 
@@ -53,7 +54,7 @@ export async function claimRefusal(db: DB, partnerId: string, chainId: number): 
 /** The creator is never the partner: not its payout wallet and not on its team. */
 export async function creatorIsPartner(db: DB, p: { id: string; payoutAddress: string }, creator: string): Promise<"payout" | "member" | null> {
   const w = creator.toLowerCase();
-  if (p.payoutAddress.toLowerCase() === w) return "payout";
+  if (p.payoutAddress.toLowerCase() === w || (await partnerWalletSet(db, p.id)).has(w)) return "payout";
   const [m] = await db
     .select({ id: partnerMembers.id })
     .from(partnerMembers)

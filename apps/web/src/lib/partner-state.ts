@@ -87,6 +87,9 @@ export async function applyMove(db: DB, partnerId: string, move: Move, by: Mover
     const now = new Date();
     // The row is locked above, so the state checked is the state changed.
     const [done] = await tx.update(partners).set(moveValues(move, by, reason, now)).where(eq(partners.id, partnerId)).returning({ status: partners.status });
+    if (move === "suspend") {
+      await tx.update(partnerRequests).set({ status: "done", decidedBy: by.wallet, decidedAt: now }).where(and(eq(partnerRequests.partnerId, partnerId), eq(partnerRequests.kind, "stop"), eq(partnerRequests.status, "open")));
+    }
     if (move === "end") {
       await tx.update(partnerRequests).set({ status: "done", decidedBy: by.wallet, decidedAt: now }).where(and(eq(partnerRequests.partnerId, partnerId), eq(partnerRequests.kind, "end"), eq(partnerRequests.status, "open")));
     }

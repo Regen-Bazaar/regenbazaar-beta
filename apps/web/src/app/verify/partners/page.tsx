@@ -47,6 +47,8 @@ type Partner = {
   status: string;
   invite?: { createdAt: string; expiresAt: string; used: boolean } | null; // admins only
   signedBy?: { name: string; at: string } | null; // admins only
+  stopAsk?: { by: string; at: string } | null; // admins only: the owner's ask to stop the sales of impacts paying a lost wallet
+  walletChanges?: { current: string; keeping: number; pending: { id: string; address: string; kind: string; askedBy: string; mine: boolean; askedAt: string; confirmedAt: string | null; startsAt: string }[] } | null;
   endAsk?: { by: string; at: string; reason: string | null } | null; // admins only: the owner's open ask to end it
   stateByName?: string | null;
   stateAt?: string | null;
@@ -250,6 +252,28 @@ export default function Partners() {
       setBusy("");
       setMoveError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
       return false;
+    }
+  }
+
+  async function answerWallet(p: Partner, w: { id: string; address: string }, decision: "confirm" | "decline", fixed = ""): Promise<void> {
+    setError("");
+    setBusy(p.id);
+    try {
+      let reason = fixed;
+      if (decision === "decline" && !fixed) {
+        reason = (window.prompt("Why? The owner reads it.") ?? "").replace(/\s+/g, " ").trim();
+        if (reason.length < 5) throw new Error("Write a reason, at least 5 characters. Nothing was changed.");
+      }
+      const action = decision === "confirm" ? ({ action: "partner_wallet_confirm" as const, partnerId: p.id, requestId: w.id, payoutAddress: w.address, network: "all" }) : ({ action: "partner_wallet_decline" as const, partnerId: p.id, requestId: w.id, reason });
+      const signed = me.mode === "personal" ? await signAction(action) : undefined;
+      const res = await fetch(`/api/partners/${p.id}/wallet`, { method: "POST", headers: { "content-type": "application/json", "x-admin-token": token }, body: JSON.stringify({ requestId: w.id, decision, reason, signed }) });
+      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(body.error ?? "The answer was not saved. Try again.");
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Not signed. Nothing was changed.");
+    } finally {
+      setBusy("");
     }
   }
 
@@ -537,6 +561,48 @@ export default function Partners() {
                   </button>
                 )}
               </div>
+              {p.walletChanges?.pending.map((w) => {
+                const mine = w.mine;
+                const sh = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
+                return (
+                  <div key={w.id} className="note">
+                    <Icon name="wallet" />
+                    <div>
+                      <b>{p.name} asks to change its payout wallet</b>
+                      Signed by {w.askedBy}, {day(w.askedAt)}. Now <span className="mono">{sh(p.walletChanges!.current)}</span>, new <span className="mono">{sh(w.address)}</span>
+                      {w.kind === "other" ? ". The new wallet signed that it is theirs" : w.kind === "safe" ? ". A Safe the owner belongs to" : ""}.{" "}
+                      {p.walletChanges!.keeping > 0 ? `${p.walletChanges!.keeping} ${p.walletChanges!.keeping === 1 ? "impact goes" : "impacts go"} on paying the old wallet. ` : ""}
+                      {w.confirmedAt ? `Confirmed ${day(w.confirmedAt)}. It starts ${day(w.startsAt)}.` : `It starts ${day(w.startsAt)}, if confirmed. Write to the owner by the contact you know before you confirm.`}
+                      {mine && !w.confirmedAt ? " You asked for this change, so another admin confirms it." : ""}
+                      <div className="mt-3 flex gap-2">
+                        {!w.confirmedAt && !mine && (
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline")}>
+                            Decline
+                          </button>
+                        )}
+                        {(w.confirmedAt || mine) && (
+                          <button type="button" className="btn btn-secondary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "decline", "Cancelled by an admin.")}>
+                            Cancel the change
+                          </button>
+                        )}
+                        {!w.confirmedAt && !mine && (
+                          <button type="button" className="btn btn-primary btn-sm" disabled={busy === p.id} onClick={() => void answerWallet(p, w, "confirm")}>
+                            Sign and confirm
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              {p.stopAsk && live(p) && (
+                <p className="hint !mt-0">
+                  <Icon name="alert" />
+                  <span>
+                    {p.stopAsk.by} asked on {day(p.stopAsk.at)} to stop the sales of the impacts that pay its lost wallet. Use “Stop its sales” if you agree.
+                  </span>
+                </p>
+              )}
               {p.endAsk && live(p) && (
                 <p className="hint !mt-0">
                   <Icon name="calendar" />

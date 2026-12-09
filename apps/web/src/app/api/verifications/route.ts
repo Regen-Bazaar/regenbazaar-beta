@@ -24,6 +24,7 @@ import { pinFile, pinJson } from "../../../lib/ipfs";
 import { onchainEnabled, attestImpact, hasCode, ivToWei, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { partnerShareError } from "../../../lib/partner-share";
 import { attachCheck } from "../../../lib/partner-claim";
+import { payoutFor } from "../../../lib/partner-wallet";
 import { DEFAULT_NETWORK_KEY, NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, networkByChainId, usdPerUnit, type Network } from "../../../lib/networks";
 import type { DB } from "@rb/db";
 import { consumeNonce, requireActor, type Actor } from "../../../lib/validator-auth";
@@ -108,7 +109,8 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   if (partnerId) {
     const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
     if (!p) throw new Error("partner not found");
-    partnerWallet = p.payoutAddress as Hex;
+    // The wallet in force on this network now (a confirmed change whose 48 hours have passed counts).
+    partnerWallet = ((await payoutFor(db, p.id, net.chain.id)) ?? p.payoutAddress) as Hex;
   }
   // Revision 4 (primarySaleVersion 3) writes the v2 attestation: proof level, methodology, validator, partner.
   let claimV2: ImpactClaimV2Extra | undefined;
