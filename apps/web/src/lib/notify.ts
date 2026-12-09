@@ -4,15 +4,17 @@
 //                   after 24 hours, counts hard failures, keeps the outbox clean.
 // A notice never changes any state and is never a condition of an action. Security notices ignore the switches.
 import { and, asc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
-import { actionLog, listings, memberEmails, notificationCursor, notificationSeen, notificationOutbox, partnerMembers, partners } from "@rb/db/schema";
+import { actionLog, impactSubmissions, listings, memberEmails, notificationCursor, notificationSeen, notificationOutbox, partnerMembers, partners } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { createHash } from "node:crypto";
 import { mailOn, mayAllowlisted, sendMail } from "./mail-policy";
 import { SWITCH_OF, buildNotice, type NoticeKind } from "./notify-templates";
 
 const CURSOR = "action_log";
+const CLAIM_CURSOR = "claims";
 const NIL = "00000000-0000-0000-0000-000000000000";
 const LAG_MS = 5_000; // let log rows still being written land before they are read
+const SEEN_KEEP_MS = 30 * 86_400_000;
 const LOOKBACK_MS = 15 * 60_000; // an action that commits late (its time is its start) is still found within this
 const BACKOFF_MIN = [1, 5, 15, 60, 180, 360, 720];
 const GIVE_UP_MS = 24 * 3600_000;
@@ -142,9 +144,54 @@ export async function deriveNotices(db: DB, now = new Date()): Promise<DeriveRes
     if (ev.createdAt > cur.lastAt) cur.lastAt = ev.createdAt;
   }
   if (events.length) await db.update(notificationCursor).set({ lastAt: cur.lastAt, lastId: events[events.length - 1]!.id }).where(eq(notificationCursor.id, CURSOR));
-  // A handled event is kept while it is still inside the look-back window of the cursor (also through a long idle spell).
-  await db.execute(sql`delete from notification_seen s where not exists (select 1 from action_log a where a.id = s.event_id and a.created_at > ${new Date(cur.lastAt.getTime() - LOOKBACK_MS - 60_000).toISOString()}::timestamptz)`);
+  // Handled events are kept far longer than the look-back, so an idle spell never lets one be read again.
+  await db.delete(notificationSeen).where(lt(notificationSeen.seenAt, new Date(now.getTime() - SEEN_KEEP_MS)));
   return { read: events.length, queued };
+}
+
+// A deterministic id for an event that has no log row (a creator's claim, a claim's end), so the unique index of the outbox and
+// the seen table treat it like any other event.
+const eventUuid = (key: string) => {
+  const h = createHash("sha256").update(key).digest("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
+};
+
+/**
+ * The two optional notices that have no log row: a creator named the partner for an impact that now waits (status pending),
+ * and a claimed impact was verified or rejected. Read from the submissions themselves by their change time with a cursor of
+ * its own (look-back and seen table as for the log). Told: the whole team, those with the claims switch on.
+ */
+export async function deriveClaims(db: DB, now = new Date()): Promise<DeriveResult> {
+  const [cur] = await db.select().from(notificationCursor).where(eq(notificationCursor.id, CLAIM_CURSOR)).limit(1);
+  if (!cur) {
+    await db.insert(notificationCursor).values({ id: CLAIM_CURSOR, lastAt: new Date(now.getTime() - LAG_MS), lastId: NIL }).onConflictDoNothing();
+    return { read: 0, queued: 0 };
+  }
+  const horizon = new Date(now.getTime() - LAG_MS);
+  const rows = await db
+    .select({ id: impactSubmissions.id, partnerId: impactSubmissions.claimedPartnerId, status: impactSubmissions.status, at: impactSubmissions.updatedAt })
+    .from(impactSubmissions)
+    .where(and(sql`${impactSubmissions.claimedPartnerId} is not null`, gt(impactSubmissions.updatedAt, new Date(cur.lastAt.getTime() - LOOKBACK_MS)), lt(impactSubmissions.updatedAt, horizon)))
+    .orderBy(asc(impactSubmissions.updatedAt), asc(impactSubmissions.id))
+    .limit(200);
+  let queued = 0;
+  for (const r of rows) {
+    const kind: NoticeKind | null = r.status === "pending_verification" ? "claim_named" : r.status === "verified" || r.status === "tokenized" ? "claim_verified" : r.status === "rejected" ? "claim_rejected" : null;
+    if (kind && r.partnerId) {
+      // Once per impact for the naming, once for its end (verified or rejected, whichever is seen first).
+      const eventId = eventUuid(kind === "claim_named" ? `claim_named:${r.id}` : `claim_end:${r.id}`);
+      const [done] = await db.select({ id: notificationSeen.eventId }).from(notificationSeen).where(eq(notificationSeen.eventId, eventId)).limit(1);
+      if (!done) {
+        const told = (await team(db, r.partnerId)).map((p) => p.wallet);
+        const ok = new Set(await reachable(db, told, kind));
+        queued += await enqueue(db, told.filter((w) => ok.has(lower(w))).map((w) => ({ kind, partnerId: r.partnerId, wallet: lower(w), eventId })));
+        await db.insert(notificationSeen).values({ eventId }).onConflictDoNothing();
+      }
+    }
+    if (r.at > cur.lastAt) cur.lastAt = r.at;
+  }
+  if (rows.length) await db.update(notificationCursor).set({ lastAt: cur.lastAt }).where(eq(notificationCursor.id, CLAIM_CURSOR));
+  return { read: rows.length, queued };
 }
 
 async function partnerOf(db: DB, ev: typeof actionLog.$inferSelect): Promise<string | null> {
@@ -291,6 +338,7 @@ async function anyPublic(db: DB, wallet: string): Promise<boolean> {
 /** One pass of the job: derive, then send. Never throws; the loop logs what it returns. */
 export async function notifyOnce(db: DB, now = new Date()) {
   const derived = await deriveNotices(db, now);
+  const claims = await deriveClaims(db, now);
   const sent = await sendDue(db, now);
-  return { derived, sent };
+  return { derived, claims, sent };
 }

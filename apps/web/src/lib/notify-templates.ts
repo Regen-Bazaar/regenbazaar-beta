@@ -26,10 +26,16 @@ export type NoticeKind =
   | "partner_end"
   | "partner_profile_approve"
   | "partner_profile_refuse"
-  | "withdraw_approve";
+  | "withdraw_approve"
+  | "claim_named"
+  | "claim_verified"
+  | "claim_rejected";
 
 /** Which switch controls a kind; null = a security notice, always sent. */
 export const SWITCH_OF: Partial<Record<NoticeKind, "claims" | "profile" | "impacts">> = {
+  claim_named: "claims",
+  claim_verified: "claims",
+  claim_rejected: "claims",
   partner_profile_approve: "profile",
   partner_profile_refuse: "profile",
   withdraw_approve: "impacts",
@@ -57,6 +63,9 @@ const T: Record<Exclude<NoticeKind, "email_confirm">, { subject: string; tab: Ta
   partner_end: { subject: "The partnership ended", tab: "overview", line: (p) => `The partnership of ${p} with Regen Bazaar ended.` },
   partner_profile_approve: { subject: "Your public page was published", tab: "profile", line: (p) => `Regen Bazaar read the changes to the public page of ${p} and published them.` },
   partner_profile_refuse: { subject: "Your public page changes were refused", tab: "profile", line: (p) => `Regen Bazaar read the changes to the public page of ${p} and refused them. The reason is in the cabinet.` },
+  claim_named: { subject: "A creator named your partnership for an impact", tab: "impacts", line: (p) => `A creator named ${p} for an impact. It waits for the answer of a member of the team.` },
+  claim_verified: { subject: "An impact that came through your partnership was verified", tab: "impacts", line: (p) => `An impact that came through ${p} was verified by Regen Bazaar.` },
+  claim_rejected: { subject: "An impact that came through your partnership was rejected", tab: "impacts", line: (p) => `An impact that came through ${p} was rejected by Regen Bazaar. The reason is in the cabinet.` },
   withdraw_approve: { subject: "A claimed impact was withdrawn", tab: "impacts", line: (p) => `An impact that came through ${p} was withdrawn from sale.` },
 };
 

@@ -9,7 +9,8 @@
     "start": "next start",
     "lint": "next lint",
     "record": "node --import tsx scripts/purchase-record.ts",
-    "test": "node --import tsx --test test/*.test.ts"
+    "test": "node --import tsx --test test/*.test.ts",
+    "test:pg": "node --import tsx --test test-pg/*.test.ts"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.2.0",
