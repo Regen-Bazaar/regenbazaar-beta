@@ -1,3 +1,4 @@
+import { dropAddressIfNoTeam } from "../../../../../lib/member-email";
 import { NextResponse } from "next/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { isAddress, zeroAddress } from "viem";
@@ -94,6 +95,7 @@ export async function DELETE(req: Request, ctx: Ctx) {
   });
   if (outcome === "last") return NextResponse.json({ error: "this is the last owner: add another owner first" }, { status: 409 });
   const removed = outcome === "removed";
+  if (removed) await dropAddressIfNoTeam(db, wallet);
   if (removed) await logAction(db, actor, { action: "partner_member_remove", objectType: "partner", objectId: partner.id, before: { wallet, name: member.name, role: member.role }, signed: signed.signed });
   return NextResponse.json({ members: await membersOf(db, partner.id) });
 }

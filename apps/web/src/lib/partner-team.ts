@@ -1,5 +1,6 @@
 // The owner manages the team (partner programme 3.3, step 10): adds members and owners, removes members. Every change
 // is signed with the owner's wallet. Only an admin removes an owner, so a stolen wallet cannot shut the others out.
+import { dropAddressIfNoTeam } from "./member-email";
 import { and, eq, isNull } from "drizzle-orm";
 import { isAddress, recoverMessageAddress, zeroAddress } from "viem";
 import { actionLog, partnerMembers } from "@rb/db/schema";
@@ -61,6 +62,7 @@ export async function ownerTeam(db: DB, partnerId: string, wallet: string, raw: 
       .where(and(eq(partnerMembers.partnerId, partner.id), eq(partnerMembers.wallet, change.wallet), eq(partnerMembers.role, "member"), isNull(partnerMembers.removedAt)))
       .returning({ id: partnerMembers.id });
     if (!removed) return refuse(409, "this person is no longer a member");
+    await dropAddressIfNoTeam(db, change.wallet);
   }
   try {
     await db.insert(actionLog).values({

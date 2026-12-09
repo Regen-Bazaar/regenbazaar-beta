@@ -1,3 +1,4 @@
+import { confirmedWallets } from "../../../lib/member-email";
 import { NextResponse } from "next/server";
 import { impactSubmissions, listings, partnerMembers, partnerRequests, partnerWallets, partners } from "@rb/db/schema";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
@@ -48,6 +49,8 @@ export async function GET(req: Request) {
       ? await db.select({ partnerId: partnerMembers.partnerId, wallet: partnerMembers.wallet, name: partnerMembers.name, role: partnerMembers.role }).from(partnerMembers).where(isNull(partnerMembers.removedAt)).orderBy(asc(partnerMembers.addedAt))
       : null;
   const links = a.actor.role === "admin" ? await latestInvites(db) : null;
+  // Admins learn only whether a person has a confirmed address, never the address.
+  const withEmail = team ? await confirmedWallets(db, team.map((m) => m.wallet)) : new Set<string>();
   // The owner's open ask to end a partnership.
   // Payout wallet changes that wait for an admin (or for their 48 hours), and the owners' asks to stop sales.
   const open = a.actor.role === "admin" ? await db.select().from(partnerWallets).where(inArray(partnerWallets.status, ["pending", "confirmed"])) : [];
@@ -72,7 +75,7 @@ export async function GET(req: Request) {
       profileWaiting: a.actor.role === "admin" && p.pendingProfile && !p.pendingProfile.refused ? { description: p.pendingProfile.description, website: p.pendingProfile.website, countries: p.pendingProfile.countries, checksText: p.pendingProfile.checksText, was: { description: p.description, website: p.website, countries: p.countries ?? [], checksText: p.checksText }, sentBy: p.pendingProfile.sentByName, sentByRole: team?.find((m) => m.partnerId === p.id && m.wallet.toLowerCase() === String(p.pendingProfile!.sentBy).toLowerCase())?.role ?? null, sentAt: p.pendingProfile.sentAt } : null,
       walletChanges: walletViews.get(p.id) ? { current: walletViews.get(p.id)!.current, keeping: walletViews.get(p.id)!.keeping, pending: walletViews.get(p.id)!.pending.map((w) => ({ ...w, askedByRole: team?.find((m) => m.partnerId === p.id && m.wallet.toLowerCase() === w.askedByWallet.toLowerCase())?.role ?? null, mine: !!a.actor.wallet && a.actor.wallet.toLowerCase() === w.askedByWallet.toLowerCase() })) } : null,
       signedBy: links && accepted ? { name: accepted.name, at: accepted.at } : null,
-      members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => m) : undefined,
+      members: team ? team.filter((m) => m.partnerId === p.id).map(({ partnerId: _id, ...m }) => ({ ...m, emailConfirmed: withEmail.has(m.wallet.toLowerCase()) })) : undefined,
       creators: new Set(attached.filter((l) => l.partnerId === p.id && l.active).map((l) => l.orgId)).size, // distinct creators with an impact on sale
       // A false claim that was withdrawn counts against the partner (architecture 3.5, point 6): derived from the listings, never stored.
       withdrawn: attached
