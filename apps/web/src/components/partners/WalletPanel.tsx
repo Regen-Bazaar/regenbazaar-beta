@@ -12,7 +12,8 @@ import type { MemberRole } from "../../lib/partner-members";
 import { walletStatement } from "../../lib/partner-terms";
 import { stopAskText, walletChangeStatement, NETWORK_ALL } from "../../lib/partner-wallet-text";
 import { NONCE_TTL_MS } from "../../lib/validator-constants";
-import { Icon } from "../ui/Icon";
+import { FeedbackButton } from "../feedback/FeedbackButton";
+import { Icon, type IconName } from "../ui/Icon";
 import { Sheet } from "../ui/Sheet";
 import { useSignAt } from "./useSignAt";
 
@@ -22,8 +23,28 @@ const short = (w: string) => {
   const a = isAddress(w, { strict: false }) ? getAddress(w) : w;
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
 };
-const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
+// Local time, as in the mock-ups: "7 Dec 2026, 14:20".
+const stamp = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
+const dayOnly = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 const impactsWord = (n: number) => `${n} ${n === 1 ? "impact" : "impacts"}`;
+const pctText = (bps: number) => `${bps / 100}%`;
+const WEEK = 7 * 24 * 3_600_000;
+
+function Pair({ from, to }: { from: string; to: string | null }) {
+  return (
+    <div className="pair">
+      <div>
+        <span className="label">Now</span>
+        <b className="mono">{short(from)}</b>
+      </div>
+      <Icon name="chev" />
+      <div>
+        <span className="label">New</span>
+        <b className="mono">{to ? short(to) : "…"}</b>
+      </div>
+    </div>
+  );
+}
 
 async function post(id: string, body: Record<string, unknown>) {
   const res = await fetch(`/api/partner/${id}/wallet`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -45,21 +66,63 @@ function useSiwe() {
   };
 }
 
+const CHOICES: [Kind, IconName, string, (me: string) => string][] = [
+  ["same", "user", "This wallet", (me) => `${short(me)}, the one you signed in with`],
+  ["other", "wallet", "Another wallet", () => "it signs once, to show it is yours"],
+  ["safe", "users", "A shared wallet (Safe)", () => "several people approve each payment"],
+];
+
+function Steps3({ signed, confirmed }: { signed: { name: string; at: string } | null; confirmed: string | null }) {
+  return (
+    <ol className="tl">
+      <li>
+        <span className={`tl-dot ${signed ? "tl-done" : "tl-now"}`}>
+          <Icon name={signed ? "check" : "sign"} />
+        </span>
+        <span>
+          <b>{signed ? `${signed.name} signed` : "You sign now"}</b>
+          {signed && <span className="label">{stamp(signed.at)}</span>}
+        </span>
+      </li>
+      <li>
+        <span className={`tl-dot ${confirmed ? "tl-done" : signed ? "tl-now" : ""}`}>
+          <Icon name={confirmed ? "check" : "users"} />
+        </span>
+        <span>
+          <b>{confirmed ? "Regen Bazaar confirmed" : "Regen Bazaar confirms"}</b>
+          {signed && <span className="label">{confirmed ? stamp(confirmed) : "not yet"}</span>}
+        </span>
+      </li>
+      <li>
+        <span className="tl-dot">
+          <Icon name="clock" />
+        </span>
+        <span>
+          <b>The change starts 48 hours after you sign</b>
+          {!signed && <span className="label">Until then you can cancel it</span>}
+        </span>
+      </li>
+    </ol>
+  );
+}
+
 function ChangeSheet({ open, data, onClose, onDone }: { open: boolean; data: Data; onClose: () => void; onDone: () => void }) {
   const siwe = useSiwe();
-  const [kind, setKind] = useState<Kind>("same");
+  const [kind, setKind] = useState<Kind | null>(null);
   const [address, setAddress] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const me = data.wallet.toLowerCase();
   const typed = address.trim().toLowerCase();
-  const target = kind === "same" ? me : typed;
+  const target = kind === "same" ? me : kind ? typed : "";
   const valid = isAddress(target, { strict: false });
-  const paying = data.payout.keeping;
   const from = data.payout.current;
+  const same = valid && target === from.toLowerCase();
+  const paying = data.payout.keeping;
+  const reason = !kind ? "Choose where your share goes." : !valid ? "Enter a full wallet address." : same ? "This is the wallet in use now. Choose another." : "";
 
   async function send() {
-    if (busy || !valid) return;
+    if (busy || !kind || !valid || same) return;
     setBusy(true);
     setError("");
     try {
@@ -75,56 +138,48 @@ function ChangeSheet({ open, data, onClose, onDone }: { open: boolean; data: Dat
     }
   }
 
-  const choices: [Kind, string, string][] = [
-    ["same", "This wallet", `${short(me)}, the one you signed in with`],
-    ["other", "Another wallet", "it signs once, to show it is yours"],
-    ["safe", "A shared wallet (Safe)", "several people approve each payment"],
-  ];
   return (
     <Sheet open={open} onClose={onClose} title="Change the payout wallet">
       <div className="flex flex-col gap-3.5">
-        <div className="card pc-pad">
-          <span className="label">Now</span> <b className="mono">{short(from)}</b>
-          {valid && (
-            <>
-              <br />
-              <span className="label">New</span> <b className="mono">{short(target)}</b>
-            </>
-          )}
+        <Pair from={from} to={valid ? target : null} />
+        <div className="popt" role="radiogroup" aria-label="New payout wallet">
+          {CHOICES.map(([k, icon, title, sub]) => (
+            <div key={k}>
+              <button type="button" role="radio" aria-checked={kind === k} className={`opt ${kind === k ? "opt-on" : ""}`} onClick={() => (setKind(k), setError(""))}>
+                <span className="icbox">
+                  <Icon name={icon} />
+                </span>
+                <span>
+                  <b>{title}</b>
+                  <span className="label">{sub(me)}</span>
+                </span>
+                {kind === k ? <Icon name="check" /> : <span />}
+              </button>
+              {kind === k && k !== "same" && (
+                <label className="block py-2">
+                  <span className="field-label">{k === "safe" ? "Safe address" : "Its address"}</span>
+                  <input className="field mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
+                  {k === "other" && <span className="hint"><Icon name="check" /><span>It signs once, to show it is yours, when you press the button.</span></span>}
+                </label>
+              )}
+            </div>
+          ))}
         </div>
-        {choices.map(([k, title, hint]) => (
-          <label key={k} className="card pc-pad flex items-start gap-3">
-            <input type="radio" name="walletkind" checked={kind === k} onChange={() => setKind(k)} />
-            <span>
-              <b>{title}</b>
-              <br />
-              <span className="label">{hint}</span>
-            </span>
-          </label>
-        ))}
-        {kind !== "same" && (
-          <label>
-            <span className="field-label">{kind === "safe" ? "Safe address" : "Its address"}</span>
-            <input className="field mono" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
-          </label>
-        )}
-        <ul className="card pc-facts">
-          <li>
-            <Icon name="alert" />
-            {paying > 0 ? `${impactsWord(paying)} go on paying ${short(from)}. ` : ""}The old wallet is written into them for good. The new one gets your share of impacts verified after the change.
-          </li>
-          <li>
-            <Icon name="calendar" />
-            The change starts 48 hours after you sign, and only after Regen Bazaar confirms. Until then you can cancel it.
-          </li>
-        </ul>
-        {error && (
-          <p className="errtxt" role="alert">
-            <Icon name="alert" />
-            <span>{error}</span>
+        <div className="note">
+          <Icon name="alert" />
+          <div>
+            <b>{paying > 0 ? `${impactsWord(paying)} go on paying ${short(from)}` : "Impacts verified after the change pay the new wallet"}</b>
+            The old wallet is written into them for good. The new one gets your share of impacts verified after the change.
+          </div>
+        </div>
+        <Steps3 signed={null} confirmed={null} />
+        {(error || reason) && (
+          <p className={error ? "errtxt" : "hint"} role={error ? "alert" : undefined}>
+            <Icon name={error ? "alert" : "lock"} />
+            <span>{error || reason}</span>
           </p>
         )}
-        <button type="button" className="btn btn-primary btn-block" disabled={busy || !valid} onClick={() => void send()}>
+        <button type="button" className="btn btn-primary btn-block" disabled={busy || !!reason} onClick={() => void send()}>
           <Icon name="sign" />
           {busy ? "Confirm in your wallet…" : "Sign the change"}
         </button>
@@ -133,22 +188,39 @@ function ChangeSheet({ open, data, onClose, onDone }: { open: boolean; data: Dat
   );
 }
 
-function StopSheet({ open, data, onClose, onDone }: { open: boolean; data: Data; onClose: () => void; onDone: () => void }) {
+/** The old wallet is lost: first the choice (leaving the impacts on sale is the default), then the signature. */
+function LostSheet({ open, data, lost, onClose, onDone }: { open: boolean; data: Data; lost: { address: string; impacts: number } | null; onClose: () => void; onDone: () => void }) {
   const signAt = useSignAt();
+  const [stop, setStop] = useState(false);
+  const [step, setStep] = useState<1 | 2>(1);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const impacts = data.payout.keeping;
+  const [nonce, setNonce] = useState("");
+  const impacts = lost?.impacts ?? 0;
+  const close = () => {
+    setStop(false);
+    setStep(1);
+    setError("");
+    setNonce("");
+    onClose();
+  };
+  async function toSign() {
+    setError("");
+    const n = await fetch("/api/creator/nonce", { method: "POST" });
+    if (!n.ok) return void setError("Signing could not start. Nothing was saved.");
+    setNonce(((await n.json()) as { nonce: string }).nonce);
+    setStep(2);
+  }
+  const text = lost && nonce ? stopAskText({ partner: data.partner.name, partnerId: data.partner.id, wallet: lost.address, impacts, nonce }) : "";
   async function send() {
+    if (!lost || !text) return;
     setBusy(true);
     setError("");
     try {
       const signer = await signAt(data.wallet, (got) => `Your wallet is ${got}. Switch it to the wallet you signed in with.`);
-      const n = await fetch("/api/creator/nonce", { method: "POST" });
-      if (!n.ok) throw new Error("Signing could not start. Nothing was saved.");
-      const { nonce } = (await n.json()) as { nonce: string };
-      const signature = await signer.sign(stopAskText({ partner: data.partner.name, partnerId: data.partner.id, wallet: data.payout.current, impacts, nonce }));
-      await post(data.partner.id, { action: "stop_ask", nonce, signature });
-      onClose();
+      const signature = await signer.sign(text);
+      await post(data.partner.id, { action: "stop_ask", lostWallet: lost.address, nonce, signature });
+      close();
       onDone();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Nothing was saved.");
@@ -157,25 +229,80 @@ function StopSheet({ open, data, onClose, onDone }: { open: boolean; data: Data;
     }
   }
   return (
-    <Sheet open={open} onClose={onClose} title="The old wallet is lost">
-      <div className="flex flex-col gap-3.5">
-        <p>
-          {data.partner.name} asks Regen Bazaar to stop the sales of {impactsWord(impacts)} that pay {short(data.payout.current)}. Their creators stop earning until it is solved. They stay on sale until Regen Bazaar decides.
-        </p>
-        {error && (
-          <p className="errtxt" role="alert">
-            <Icon name="alert" />
-            <span>{error}</span>
-          </p>
-        )}
-        <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={() => void send()}>
-          <Icon name="sign" />
-          {busy ? "Confirm in your wallet…" : "Sign and ask"}
-        </button>
-        <button type="button" className="textlink self-center" onClick={onClose}>
-          Leave them on sale
-        </button>
-      </div>
+    <Sheet open={open && !!lost} onClose={close} title={step === 1 ? "The old wallet is lost: your choice" : "The old wallet is lost: asking to stop sales"}>
+      {lost && (
+        <div className="flex flex-col gap-3.5">
+          {step === 1 ? (
+            <>
+              <div className="popt" role="radiogroup" aria-label="What happens to the impacts">
+                <button type="button" role="radio" aria-checked={!stop} className={`opt ${!stop ? "opt-on" : ""}`} onClick={() => setStop(false)}>
+                  <span className="icbox">
+                    <Icon name="store" />
+                  </span>
+                  <span>
+                    <b>Leave the {impactsWord(impacts)} on sale</b>
+                    <span className="label">creators go on earning; your {pctText(data.partner.feeBps)} goes to the lost wallet</span>
+                  </span>
+                  {!stop ? <Icon name="check" /> : <span />}
+                </button>
+                <button type="button" role="radio" aria-checked={stop} className={`opt ${stop ? "opt-on" : ""}`} onClick={() => setStop(true)}>
+                  <span className="icbox">
+                    <Icon name="alert" />
+                  </span>
+                  <span>
+                    <b>Ask to stop their sales</b>
+                    <span className="label">their creators stop earning until it is solved</span>
+                  </span>
+                  {stop ? <Icon name="check" /> : <span />}
+                </button>
+              </div>
+              {error && (
+                <p className="errtxt" role="alert">
+                  <Icon name="alert" />
+                  <span>{error}</span>
+                </p>
+              )}
+              {stop ? (
+                <button type="button" className="btn btn-danger btn-block" onClick={() => void toSign()}>
+                  <Icon name="alert" />
+                  Ask to stop their sales
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary btn-block" onClick={close}>
+                  Leave them on sale
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <div className="steps2">
+                <span>
+                  1. Your choice <span className="label">stop their sales</span>
+                </span>
+                <span className="on">
+                  2. Sign <span className="label">no fee</span>
+                </span>
+              </div>
+              <span className="label">The message you sign</span>
+              <p className="pc-quote not-italic">{text.split("\n")[0]}</p>
+              {error && (
+                <p className="errtxt" role="alert">
+                  <Icon name="alert" />
+                  <span>{error}</span>
+                </p>
+              )}
+              <button type="button" className="btn btn-danger btn-block" disabled={busy} onClick={() => void send()}>
+                <Icon name="sign" />
+                {busy ? "Confirm in your wallet…" : "Sign and ask"}
+              </button>
+              <p className="hint !mt-0">
+                <Icon name="clock" />
+                <span>They stay on sale until Regen Bazaar decides.</span>
+              </p>
+            </>
+          )}
+        </div>
+      )}
     </Sheet>
   );
 }
@@ -183,13 +310,16 @@ function StopSheet({ open, data, onClose, onDone }: { open: boolean; data: Data;
 /** Under the payout wallet: a change that waits, the last answer, the wallets it replaced, and the owner's moves. */
 export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }) {
   const [change, setChange] = useState(false);
-  const [stop, setStop] = useState(false);
+  const [lost, setLost] = useState<{ address: string; impacts: number } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const w = data.payout;
   const owner = data.role === "owner";
   const open = w.pending[0];
   const mayAsk = (data.partner.state === "active" || data.partner.state === "closed") && !open;
+  const changed = w.history.length > 0;
+  const lostable = w.history.find((h) => h.impacts > 0);
+  const recent = (iso: string) => Date.now() - Date.parse(iso) < WEEK;
 
   async function cancel(id: string) {
     setBusy(true);
@@ -203,73 +333,94 @@ export function WalletPanel({ data, onDone }: { data: Data; onDone: () => void }
       setBusy(false);
     }
   }
+  const swap = (label: string) => (
+    <button type="button" className="btn btn-secondary btn-block" aria-haspopup="dialog" onClick={() => setChange(true)}>
+      <Icon name="refresh" />
+      {label}
+    </button>
+  );
 
   return (
-    <>
+    <div className="flex flex-col gap-3 pt-3">
       {open && (
-        <div className="note mt-3">
-          <Icon name="calendar" />
-          <div>
-            <b>{open.confirmedAt ? "Regen Bazaar confirmed the change" : "Waiting for Regen Bazaar"}</b>
-            {short(w.current)} → {short(open.address)}. {open.askedBy} signed {stamp(open.askedAt)}.{" "}
-            {open.confirmedAt ? `Confirmed ${stamp(open.confirmedAt)}. ` : "Regen Bazaar confirms: not yet. "}The change starts {stamp(open.startsAt)}.
-            {error && <span className="errtxt block">{error}</span>}
-            {owner && (
-              <div className="mt-3">
-                <button type="button" className="btn btn-secondary btn-sm" disabled={busy} onClick={() => void cancel(open.id)}>
-                  Cancel the change
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
+        <>
+          <Pair from={w.current} to={open.address} />
+          <Steps3 signed={{ name: open.askedBy, at: open.askedAt }} confirmed={open.confirmedAt} />
+          <p className="hint !mt-0">
+            <Icon name="clock" />
+            <span>The change starts {stamp(open.startsAt)}.</span>
+          </p>
+          {error && <p className="errtxt">{error}</p>}
+          {owner && (
+            <button type="button" className="btn btn-secondary btn-block" disabled={busy} onClick={() => void cancel(open.id)}>
+              <Icon name="x" />
+              Cancel the change
+            </button>
+          )}
+          <FeedbackButton label="It was not you? Write to Regen Bazaar" className="textlink self-start" about={data.partner.name} />
+        </>
       )}
-      {!open && w.closed && (
-        <p className="hint">
-          <Icon name="alert" />
-          <span>
-            {w.closed.status === "declined" ? "Regen Bazaar declined the change" : `${w.closed.by ?? "An owner"} cancelled the change`}, {stamp(w.closed.at)}.
-            {w.closed.reason ? ` “${w.closed.reason}”` : ""} Your share goes on to {short(w.current)}.
-          </span>
-        </p>
+      {!open && w.closed?.status === "declined" && (
+        <>
+          <div className="note note-bad">
+            <Icon name="x" />
+            <div>
+              <b>The wallet was not changed</b>
+              {w.closed.reason && <span className="pc-quote block">“{w.closed.reason}”</span>}
+              Your share goes on to {short(w.current)}.
+            </div>
+          </div>
+          {owner && mayAsk && swap("Ask again")}
+        </>
+      )}
+      {!open && w.closed?.status === "cancelled" && recent(w.closed.at) && (
+        <>
+          <div className="note">
+            <Icon name="undo" />
+            <div>
+              <b>{w.closed.by ?? "An owner"} cancelled the change</b>
+              {stamp(w.closed.at)}. Your share goes on to {short(w.current)}.
+            </div>
+          </div>
+          {owner && mayAsk && swap("Change the wallet")}
+        </>
       )}
       {w.stopAsk && (
         <p className="hint">
           <Icon name="alert" />
           <span>
-            {w.stopAsk.by} asked Regen Bazaar on {stamp(w.stopAsk.at)} to stop the sales of the impacts that pay the old wallet. They stay on sale until it decides.
+            {w.stopAsk.by} asked Regen Bazaar on {dayOnly(w.stopAsk.at)} to stop the sales of the impacts that pay the old wallet. They stay on sale until it decides.
           </span>
         </p>
       )}
-      {w.history.length > 0 && (
-        <ul className="pc-facts mt-3">
+      {changed && (
+        <ul className="grid gap-3">
           {w.history.map((h, i) => (
-            <li key={i}>
-              <Icon name="wallet" />
-              <span>
-                <b className="mono">{short(h.address)}</b> until {stamp(h.to)}. {impactsWord(h.impacts)} go on paying it
+            <li key={i} className="walletbox">
+              <span className="icbox">
+                <Icon name="clock" />
               </span>
+              <div>
+                <b className="mono nowrap">{short(h.address)}</b>
+                <span className="label">
+                  Until {dayOnly(h.to)}. {impactsWord(h.impacts)} go on paying it
+                </span>
+              </div>
             </li>
           ))}
         </ul>
       )}
-      {owner && mayAsk && (
-        <div className="pc-links">
-          <button type="button" className="textlink pc-start" aria-haspopup="dialog" onClick={() => setChange(true)}>
-            <Icon name="wallet" />
-            {w.history.length > 0 ? "You cannot use the old wallet? Change the wallet" : "Change the wallet"}
-          </button>
-          {w.keeping > 0 && !w.stopAsk && (
-            <button type="button" className="textlink pc-start" aria-haspopup="dialog" onClick={() => setStop(true)}>
-              <Icon name="alert" />
-              The wallet is lost: ask to stop their sales
-            </button>
-          )}
-        </div>
+      {changed && owner && lostable && !w.stopAsk && mayAsk && (
+        <button type="button" className="textlink self-start" aria-haspopup="dialog" onClick={() => setLost({ address: lostable.address, impacts: lostable.impacts })}>
+          <Icon name="alert" />
+          You cannot use the old wallet?
+        </button>
       )}
+      {owner && mayAsk && !w.closed && swap("Change the wallet")}
+      {owner && mayAsk && w.closed && w.closed.status === "cancelled" && !recent(w.closed.at) && swap("Change the wallet")}
       {!owner && <p className="hint">Changing the payout wallet is for owners.</p>}
       <ChangeSheet open={change} data={data} onClose={() => setChange(false)} onDone={onDone} />
-      <StopSheet open={stop} data={data} onClose={() => setStop(false)} onDone={onDone} />
-    </>
+      <LostSheet open={!!lost} data={data} lost={lost} onClose={() => setLost(null)} onDone={onDone} />
+    </div>
   );
 }

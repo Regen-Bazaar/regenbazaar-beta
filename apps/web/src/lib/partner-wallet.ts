@@ -15,7 +15,8 @@ import { walletStatement } from "./partner-terms";
 import { NETWORK_ALL, WALLET_CHANGE_HOURS, stopAskText, walletChangeStatement } from "./partner-wallet-text";
 import { fields, memberOf, NOT_FOUND, refuse, type PartnerResult } from "./partner-answer";
 import { partnerState } from "./partner-public";
-export { partnerWalletSet } from "./partner-wallet-set";
+import { partnerWalletSet } from "./partner-wallet-set";
+export { partnerWalletSet };
 
 const HOUR = 3_600_000;
 type Row = typeof partnerWallets.$inferSelect;
@@ -157,8 +158,12 @@ export async function askStop(db: DB, partnerId: string, wallet: string, raw: un
   if (state !== "active" && state !== "closed") return refuse(409, state === "suspended" ? "its sales are already stopped" : "this cannot be asked now");
   await settleWallets(db, partner.id);
   const [fresh] = await db.select().from(partners).where(eq(partners.id, partner.id)).limit(1);
-  const impacts = await impactsPaying(db, partner.id, fresh.payoutAddress);
-  const text = stopAskText({ partner: partner.name, partnerId: partner.id, wallet: fresh.payoutAddress, impacts, nonce: b.nonce });
+  // The lost wallet: the one in force or one the partner has replaced; the impacts that pay it are the ones to stop.
+  const lost = typeof b.lostWallet === "string" ? b.lostWallet.trim().toLowerCase() : fresh.payoutAddress.toLowerCase();
+  if (!(await partnerWalletSet(db, partner.id)).has(lost)) return refuse(422, "this is not one of your wallets");
+  const impacts = await impactsPaying(db, partner.id, lost);
+  if (impacts === 0) return refuse(409, "no impact pays this wallet");
+  const text = stopAskText({ partner: partner.name, partnerId: partner.id, wallet: lost, impacts, nonce: b.nonce });
   let signer = "";
   try {
     signer = await recoverMessageAddress({ message: text, signature: b.signature as `0x${string}` });
@@ -167,9 +172,9 @@ export async function askStop(db: DB, partnerId: string, wallet: string, raw: un
   }
   if (!signer || normalizeWallet(signer) !== normalizeWallet(wallet)) return refuse(401, "the signature does not match this request and your wallet; sign it again");
   if (!(await consumeNonce(b.nonce))) return refuse(401, "this signature was already used or has expired; sign it again");
-  const [made] = await db.insert(partnerRequests).values({ partnerId: partner.id, kind: "stop", askedBy: me.wallet, askedByName: me.name, reason: `The wallet ${fresh.payoutAddress} is lost.`, signedText: text, signature: b.signature as string }).onConflictDoNothing().returning({ id: partnerRequests.id });
+  const [made] = await db.insert(partnerRequests).values({ partnerId: partner.id, kind: "stop", askedBy: me.wallet, askedByName: me.name, reason: `The wallet ${lost} is lost.`, signedText: text, signature: b.signature as string }).onConflictDoNothing().returning({ id: partnerRequests.id });
   if (!made) return refuse(409, "this is already asked for");
-  await logQuiet(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_stop_ask", objectType: "partner", objectId: partner.id, after: { impacts, payoutAddress: fresh.payoutAddress }, signed: { wallet: me.wallet, text, message: text, signature: b.signature as string } });
+  await logQuiet(db, { actorWallet: me.wallet, actorName: me.name, action: "partner_stop_ask", objectType: "partner", objectId: partner.id, after: { impacts, payoutAddress: lost }, signed: { wallet: me.wallet, text, message: text, signature: b.signature as string } });
   return { status: 200, body: { ok: true } };
 }
 

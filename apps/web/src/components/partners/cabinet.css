@@ -151,3 +151,34 @@
 @media (min-width: 1000px) {
   .pc-sticky { position: sticky; top: 88px; }
 }
+
+/* Payout wallet change (step 9) and the audit fixes of steps 8-10. */
+.nowrap { white-space: nowrap; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) 20px minmax(0, 1fr); gap: 8px; align-items: center; }
+.pair > div { padding: 12px 14px; border: 1px solid var(--rb-line); border-radius: var(--rb-r-card); }
+.pair .label { display: block; font-size: 0.875rem; color: var(--rb-muted); }
+.pair b { display: block; font-size: 1rem; font-weight: 600; white-space: nowrap; }
+.pair > .ic { width: 20px; height: 20px; color: var(--rb-muted); }
+.tl { display: grid; gap: 0; }
+.tl li { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: 12px; align-items: center; min-height: 44px; padding-bottom: 12px; }
+.tl li:last-child { padding-bottom: 0; }
+.tl li::before { content: ""; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--rb-line); }
+.tl li:last-child::before { display: none; }
+.tl .tl-dot { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 2px solid var(--rb-line-strong); color: var(--rb-muted); background: var(--rb-bg); }
+.tl .tl-done { background: var(--rb-ok); border-color: var(--rb-ok); color: #fff; }
+.tl .tl-now { border-color: var(--rb-accent); color: var(--rb-accent); }
+.tl b { display: block; font-weight: 600; line-height: 1.25; }
+.tl .label { display: block; font-size: 0.875rem; color: var(--rb-muted); }
+.pc-quote { margin: 8px 0; padding: 2px 0 2px 12px; border-left: 3px solid var(--rb-line-strong); color: var(--rb-fg); font-style: italic; overflow-wrap: anywhere; }
+.pc-sub { display: block; font-size: 0.875rem; color: var(--rb-muted); }
+.pc-val { margin: 0 0 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.pc-wide { grid-column: 1 / -1; }
+.pc-two-fields { display: grid; gap: 12px; }
+@media (min-width: 900px) {
+  .pc-two-fields { grid-template-columns: 1fr 1fr; }
+}
+.btn-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.steps2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.steps2 > span { display: block; padding-top: 8px; border-top: 3px solid var(--rb-line); font-weight: 600; }
+.steps2 > .on { border-top-color: var(--rb-fg); }
+.steps2 .label { display: block; font-weight: 400; font-size: 0.875rem; color: var(--rb-muted); }

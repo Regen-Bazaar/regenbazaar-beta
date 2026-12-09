@@ -21,7 +21,7 @@ import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
 import { EndAskNote, OwnerMoves } from "./OwnerMoves";
 import { WalletPanel } from "./WalletPanel";
 import { ProfilePanel } from "./ProfilePanel";
-import { TeamEdit } from "./TeamEdit";
+import { RemoveButton, TeamEdit } from "./TeamEdit";
 import type { CabinetClaim } from "../../lib/partner-claims-list";
 import "./partners.css";
 import "./cabinet.css";
@@ -33,7 +33,7 @@ const TABS: [Tab, string, IconName][] = [
   ["overview", "Overview", "grid"],
   ["impacts", "Impacts", "layers"],
   ["sales", "Sales", "wallet"],
-  ["profile", "Profile", "eye"],
+  ["profile", "Profile", "list"],
   ["team", "Team and wallet", "users"],
 ];
 
@@ -214,7 +214,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
       {loaded && !waiting && current === "impacts" && <Impacts data={loaded} onAnswer={setAnswering} />}
       {loaded && !waiting && current === "sales" && <Sales data={loaded} impactsHref={href("impacts")} retry={retry} />}
       {loaded && !waiting && current === "profile" && <ProfilePanel key={loaded.profile.pending?.sentAt ?? "none"} data={loaded} onDone={retry} />}
-      {loaded && !waiting && current === "team" && <Team data={loaded} signOut={() => void session.signOut()} onDone={retry} />}
+      {loaded && !waiting && current === "team" && <Team data={loaded} onDone={retry} />}
 
       {loaded && <AnswerSheet claim={answering} partner={loaded.partner} wallet={loaded.wallet} onClose={() => setAnswering(null)} onDone={retry} />}
 
@@ -559,7 +559,7 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
         <Icon name="alert" />
         <div>
           <b>Regen Bazaar stopped your sales{p.stoppedAt ? ` on ${day(p.stoppedAt)}` : ""}</b>
-          {reason && <q className="mt-2 block">{reason}</q>}
+          {reason && <span className="pc-quote block">“{reason}”</span>}
           Nobody can buy your impacts until this is closed. Editions already bought stay with their buyers.
           <div className="mt-3">
             <Write name={p.name} className="btn btn-primary btn-sm" />
@@ -572,7 +572,7 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
         <div>
           <b>New impacts are paused</b>
           {whoWhen(data)} What is on sale goes on selling and paying you. Regen Bazaar opens new impacts again when you ask.
-          {reason && <q className="mt-2 block">{reason}</q>}
+          {reason && <span className="pc-quote block">“{reason}”</span>}
           <div className="mt-3">
             <Write name={p.name} className="btn btn-secondary btn-sm" />
           </div>
@@ -583,7 +583,7 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
         <Icon name="calendar" />
         <div>
           <b>{p.endedAt ? `This partnership ended on ${day(p.endedAt)}` : "This partnership has ended"}</b>
-          {reason && <q className="mt-2 block">{reason}</q>}
+          {reason && <span className="pc-quote block">“{reason}”</span>}
           Your impacts stay on sale and still pay your wallet. No new impact can name you.
         </div>
       </div>
@@ -599,11 +599,11 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
         <div className="pc-cols">
           <div className="pc-col">
             <NothingYet data={data} link={data.inviteLink} />
+            {foot}
           </div>
           <div className="pc-col">
             <Share data={data} />
             <PublicLink path={p.publicPath} />
-            {foot}
           </div>
         </div>
       </>
@@ -638,10 +638,10 @@ function Overview({ data, impactsHref, onDone }: { data: Data; impactsHref: stri
             ))}
           </div>
           <PublicLink path={p.publicPath} />
+          {foot}
         </div>
         <div className="pc-col">
           <Share data={data} />
-          {foot}
         </div>
       </div>
     </>
@@ -874,15 +874,17 @@ function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; 
   );
 }
 
-function Team({ data, signOut, onDone }: { data: Data; signOut: () => void; onDone: () => void }) {
+function Team({ data, onDone }: { data: Data; onDone: () => void }) {
   return (
     <div className="pc-cols even">
       <section className="sec">
         <h2>Team</h2>
+        <TeamEdit data={data} onDone={onDone}>
         <div className="card pc-rows">
           {data.members.map((m) => (
             <Row
               key={m.id}
+              right={<RemoveButton member={m} />}
               left={
                 <span className="avatar" aria-hidden="true">
                   {m.name.slice(0, 1).toUpperCase()}
@@ -897,7 +899,7 @@ function Team({ data, signOut, onDone }: { data: Data; signOut: () => void; onDo
             />
           ))}
         </div>
-        <TeamEdit data={data} onDone={onDone} />
+        </TeamEdit>
         {data.role === "owner" && <Write name={data.partner.name} className="textlink self-start" />}
       </section>
       <div className="pc-col">
@@ -909,9 +911,6 @@ function Team({ data, signOut, onDone }: { data: Data; signOut: () => void; onDo
           </div>
         </section>
         <SignedTerms data={data} />
-        <button type="button" className="textlink pc-start" onClick={signOut}>
-          Sign out
-        </button>
       </div>
     </div>
   );
