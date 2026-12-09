@@ -256,6 +256,13 @@ test("a lost wallet: the owner may ask to stop the sales of the impacts that pay
   assert.equal((await stop(lan)).status, 409);
   const noImpact = walletRoute.POST(req(`/api/partner/${p.id}/wallet`, { method: "POST", cookie: lan.cookie, body: { action: "stop_ask", lostWallet: lc(fresh().address), nonce: "abcdefgh12", signature: `0x${"1".repeat(130)}` } }), params(p.id));
   assert.equal((await noImpact).status, 422); // not one of the partner's wallets
+  // a partner whose wallet no impact pays: nothing to stop
+  const p2 = await partner();
+  const own2 = await person(p2.id, "owner", "Mai Tran");
+  const n2 = await issueNonce();
+  const sig2 = await own2.account.signMessage({ message: stopAskText({ partner: p2.name, partnerId: p2.id, wallet: p2.payoutAddress, impacts: 0, nonce: n2 }) });
+  const none = await walletRoute.POST(req(`/api/partner/${p2.id}/wallet`, { method: "POST", cookie: own2.cookie, body: { action: "stop_ask", nonce: n2, signature: sig2 } }), params(p2.id));
+  assert.equal(none.status, 409); // no impact pays this wallet
   assert.equal((await loadCabinet(db, p.id))?.payout.stopAsk?.by, "Lan Pham");
   const sus = await stateRoute.PATCH(req(`/api/partners/${p.id}`, { method: "PATCH", admin: true, body: { move: "suspend", reason: "The payout wallet is lost." } }), params(p.id));
   assert.equal(sus.status, 200);
