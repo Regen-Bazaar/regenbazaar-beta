@@ -1,0 +1,361 @@
+// Partner notices by email (steps c and d): who is told of what, that a mail failure never reaches an action, retries do
+// not send twice, a partner that is not public mails only the test list, the limits hold, and no message carries a link that
+// acts, an amount or a full wallet address. Real code on PGlite; the mail transport records what it is given.
+import { test, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import nodemailer from "nodemailer";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { eq, sql } from "drizzle-orm";
+
+process.env.PGLITE_DIR = "memory://";
+process.env.PUBLIC_SITE_URL = "https://app.regenbazaar.com";
+
+const { getDb } = await import("../src/lib/db");
+const schema = await import("@rb/db/schema");
+const { deriveNotices, sendDue, notifyOnce, noticeEmailChange } = await import("../src/lib/notify");
+const { buildNotice } = await import("../src/lib/notify-templates");
+const { useTransportForTests } = await import("../src/lib/mail");
+const { ownEmail, giveAddress, confirmAddress } = await import("../src/lib/member-email");
+
+const db = await getDb();
+const wallet = () => privateKeyToAccount(generatePrivateKey()).address.toLowerCase();
+type Sent = { to: string; from: string; subject: string; text: string; envelope?: { from: string; to: string } };
+const sent: Sent[] = [];
+let failWith: (() => Error) | null = null;
+const T0 = () => new Date();
+const LATER = () => new Date(Date.now() + 60_000); // events "now" are older than the 5 second lag at this time
+
+beforeEach(async () => {
+  for (const t of ["action_log", "notification_outbox", "notification_cursor", "member_emails", "partner_members", "listings", "impact_submissions", "organizations", "partners"]) await db.execute(sql.raw(`delete from ${t}`));
+  sent.length = 0;
+  failWith = null;
+  delete process.env.MAIL_TEST_ALLOWLIST;
+  process.env.MAIL_SMTP_HOST = "172.20.0.1";
+  useTransportForTests({ sendMail: (async (o: never) => { if (failWith) throw failWith(); sent.push(o); return {}; }) as never });
+});
+afterEach(() => (useTransportForTests(null), delete process.env.MAIL_SMTP_HOST));
+
+async function setup(isPublic = true) {
+  const [p] = await db.insert(schema.partners).values({ name: "Partner A", payoutAddress: "0x" + "a".repeat(40), feeBps: 250, public: isPublic, slug: isPublic ? "partner-a" : null }).returning();
+  const [o1, o2, o3, m1, m2] = [wallet(), wallet(), wallet(), wallet(), wallet()];
+  await db.insert(schema.partnerMembers).values([
+    { partnerId: p!.id, wallet: o1, role: "owner", name: "Owner one" },
+    { partnerId: p!.id, wallet: o2, role: "owner", name: "Owner two" },
+    { partnerId: p!.id, wallet: o3, role: "owner", name: "Owner three" },
+    { partnerId: p!.id, wallet: m1, role: "member", name: "Member one" },
+    { partnerId: p!.id, wallet: m2, role: "member", name: "Member two" },
+  ]);
+  const confirm = (w: string, address: string) => db.insert(schema.memberEmails).values({ wallet: w, address, confirmedAt: new Date() });
+  await confirm(o1, "o1@example.com");
+  await confirm(o2, "o2@example.com");
+  // o3 gave an address and has not confirmed it; m2 gave none
+  await db.insert(schema.memberEmails).values({ wallet: o3, pendingAddress: "o3@example.com", pendingHash: "x".repeat(64), pendingExpiresAt: new Date(Date.now() + 3600_000) });
+  await confirm(m1, "m1@example.com");
+  return { p: p!, o1, o2, o3, m1, m2 };
+}
+const log = (action: string, partnerId: string, extra: Partial<typeof schema.actionLog.$inferInsert> = {}) =>
+  db.insert(schema.actionLog).values({ action, objectType: "partner", objectId: partnerId, actorName: "x", createdAt: new Date(Date.now() + 1000), ...extra }).returning().then((r) => r[0]!);
+const rows = () => db.select().from(schema.notificationOutbox);
+
+test("history is never mailed: the first run only sets the cursor", async () => {
+  const { p } = await setup();
+  await log("partner_wallet_request", p.id, { createdAt: new Date(Date.now() - 3600_000) });
+  const r = await deriveNotices(db, T0());
+  assert.deepEqual(r, { read: 0, queued: 0 });
+  assert.equal((await rows()).length, 0);
+  assert.equal((await db.select().from(schema.notificationCursor)).length, 1);
+});
+
+test("a wallet change asked: one row per owner with a confirmed address, none for members, unconfirmed or address-less people", async () => {
+  const { p, o1, o2 } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_wallet_request", p.id);
+  const r = await deriveNotices(db, LATER());
+  assert.equal(r.queued, 2);
+  assert.deepEqual((await rows()).map((x) => x.recipientWallet).sort(), [o1, o2].sort());
+  assert.ok((await rows()).every((x) => x.kind === "partner_wallet_request" && x.state === "waiting" && x.partnerId === p.id && x.eventId));
+  // the same event is never read twice
+  assert.equal((await deriveNotices(db, LATER())).queued, 0);
+  assert.equal((await rows()).length, 2);
+});
+
+test("security notices ignore the switches; optional ones obey them; impacts go to members too", async () => {
+  const { p, o1, o2, m1 } = await setup();
+  await db.update(schema.memberEmails).set({ notifyClaims: false, notifyProfile: false, notifyImpacts: false }).where(eq(schema.memberEmails.wallet, o1));
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  await log("partner_profile_approve", p.id);
+  const [l] = await listing(p.id);
+  await log("withdraw_approve", l!.id, { objectType: "listing", before: { active: true } });
+  await deriveNotices(db, LATER());
+  const by = (k: string) => rows().then((r) => r.filter((x) => x.kind === k).map((x) => x.recipientWallet).sort());
+  assert.deepEqual(await by("partner_suspend"), [o1, o2].sort(), "the switches do not apply");
+  assert.deepEqual(await by("partner_profile_approve"), [o2], "o1 switched profile off");
+  assert.deepEqual(await by("withdraw_approve"), [o2, m1].sort(), "owners and members, o1 switched impacts off");
+});
+
+async function listing(partnerId: string) {
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: wallet(), name: "org", slug: `org-${Math.random()}` }).returning();
+  const [s] = await db.insert(schema.impactSubmissions).values({ orgId: org!.id, title: "t", description: "d", status: "tokenized", chainId: 421614 }).returning();
+  return db.insert(schema.listings).values({ submissionId: s!.id, chainId: 421614, tokenId: String(Math.floor(Math.random() * 1e6)), totalIvWei: "1", maxEditions: 10, pricePerEdition: "1", currency: "0x" + "b".repeat(40), beneficiary: "0x" + "c".repeat(40), easUid: "0x" + "9".repeat(64), metadataUri: "ipfs://x", partnerId, partnerPayout: "0x" + "a".repeat(40) }).returning();
+}
+
+test("a failed log row (result failed or an error) tells nobody; a partner object is needed", async () => {
+  const { p } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id, { result: "failed", error: "boom" });
+  await log("partner_resume", p.id, { error: "boom" });
+  await log("partner_suspend", "00000000-0000-0000-0000-000000000000");
+  await log("sign_in", p.id);
+  await deriveNotices(db, LATER());
+  assert.equal((await rows()).length, 0);
+});
+
+test("the person added is told too, when they have a confirmed address; a removed person is not mailed", async () => {
+  const { p, o1, o2, m1 } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_member_add", p.id, { after: { wallet: m1, name: "Member one", role: "member" } });
+  await deriveNotices(db, LATER());
+  const kinds = (await rows()).map((x) => `${x.kind}:${x.recipientWallet}`).sort();
+  assert.deepEqual(kinds, [`partner_member_add:${o1}`, `partner_member_add:${o2}`, `member_added_you:${m1}`].sort());
+  // m1 is removed after the notice was queued: held, nothing sent
+  await db.update(schema.partnerMembers).set({ removedAt: new Date() }).where(eq(schema.partnerMembers.wallet, m1));
+  await sendDue(db, LATER());
+  assert.ok(!sent.some((s) => s.to === "m1@example.com"));
+  assert.equal((await rows()).find((x) => x.recipientWallet === m1)!.state, "held");
+});
+
+test("mail goes out: one message per row, from the signed domain's address, the envelope matches, rows end as sent without a payload", async () => {
+  const { p, o1, o2 } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_wallet_request", p.id);
+  await deriveNotices(db, LATER());
+  const r = await sendDue(db, LATER());
+  assert.equal(r.sent, 2);
+  assert.deepEqual(sent.map((s) => s.to).sort(), ["o1@example.com", "o2@example.com"]);
+  assert.ok(sent.every((s) => /<notify@mail\.regenbazaar\.com>$/.test(s.from) && s.envelope?.from === "notify@mail.regenbazaar.com" && s.envelope.to === s.to));
+  assert.ok((await rows()).every((x) => x.state === "sent" && x.sentAt && x.payload === null && x.tries === 1));
+  assert.equal((await sendDue(db, LATER())).sent, 0, "a sent row is never sent again");
+  assert.equal(sent.length, 2);
+  void o1; void o2;
+});
+
+test("a mail server that refuses does not touch the action: the row waits, retries later, and sends once", async () => {
+  const { p } = await setup();
+  await deriveNotices(db, T0());
+  const ev = await log("partner_wallet_request", p.id); // the action itself is already done and logged
+  await deriveNotices(db, LATER());
+  failWith = () => Object.assign(new Error("421 try again"), { responseCode: 421 });
+  const first = await sendDue(db, LATER());
+  assert.equal(first.retry, 2);
+  assert.equal(sent.length, 0);
+  assert.ok((await rows()).every((x) => x.state === "waiting" && x.tries === 1 && x.lastError));
+  assert.equal((await sendDue(db, LATER())).sent, 0, "not before its pause is over");
+  failWith = null;
+  const later = new Date(Date.now() + 10 * 60_000);
+  assert.equal((await sendDue(db, later)).sent, 2);
+  assert.equal(sent.length, 2, "twice in all, one per owner");
+  assert.equal((await db.select().from(schema.actionLog).where(eq(schema.actionLog.id, ev.id))).length, 1);
+});
+
+test("a row older than 24 hours gives up; rows older than 90 days are deleted; payloads of ended rows are cleared", async () => {
+  const { p, o1 } = await setup();
+  const old = new Date(Date.now() - 25 * 3600_000);
+  await db.insert(schema.notificationOutbox).values({ kind: "partner_suspend", partnerId: p.id, recipientWallet: o1, createdAt: old });
+  await db.insert(schema.notificationOutbox).values({ kind: "partner_suspend", partnerId: p.id, recipientWallet: o1, createdAt: new Date(Date.now() - 91 * 86_400_000), state: "sent" });
+  await db.insert(schema.notificationOutbox).values({ kind: "email_confirm", recipientWallet: o1, state: "failed", payload: { token: "t".repeat(43) } });
+  await sendDue(db, new Date());
+  const r = await rows();
+  assert.equal(r.length, 2);
+  assert.equal(r.find((x) => x.createdAt.getTime() === old.getTime())!.state, "failed");
+  assert.ok(r.every((x) => x.payload === null));
+  assert.equal(sent.length, 0);
+});
+
+test("a partner that is not public mails only addresses on the test list; a public one mails everyone", async () => {
+  const { p, o1, o2 } = await setup(false);
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  await deriveNotices(db, LATER());
+  process.env.MAIL_TEST_ALLOWLIST = "o2@example.com";
+  await sendDue(db, LATER());
+  assert.deepEqual(sent.map((s) => s.to), ["o2@example.com"]);
+  const state = Object.fromEntries((await rows()).map((x) => [x.recipientWallet, x.state]));
+  assert.deepEqual(state, { [o1]: "held", [o2]: "sent" });
+  // public
+  await db.update(schema.partners).set({ public: true, slug: "partner-a" });
+  await log("partner_resume", p.id);
+  await deriveNotices(db, LATER());
+  await sendDue(db, LATER());
+  assert.equal(sent.filter((s) => s.to === "o1@example.com").length, 1);
+});
+
+test("with the mail server unset nothing is sent and the rows stay waiting", async () => {
+  delete process.env.MAIL_SMTP_HOST;
+  useTransportForTests(null);
+  const { p } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  const r = await notifyOnce(db, LATER());
+  assert.equal(r.sent.idle, true);
+  assert.equal(r.derived.queued, 2);
+  assert.ok((await rows()).every((x) => x.state === "waiting" && x.tries === 0));
+});
+
+test("the limits hold: per minute and per day", async () => {
+  const { p } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_suspend", p.id);
+  await log("partner_resume", p.id);
+  await deriveNotices(db, LATER());
+  assert.equal((await rows()).length, 4);
+  const now = LATER();
+  assert.equal((await sendDue(db, now, { perMinute: 2, perDay: 300 })).sent, 2);
+  assert.equal((await sendDue(db, now, { perMinute: 2, perDay: 300 })).sent, 0, "the minute is full");
+  const next = new Date(now.getTime() + 5 * 60_000);
+  assert.equal((await sendDue(db, next, { perMinute: 30, perDay: 3 })).sent, 1, "the day allows one more");
+  assert.equal((await sendDue(db, next, { perMinute: 30, perDay: 3 })).sent, 0);
+});
+
+test("three hard refusals mark an address as not working: the cabinet says so, no more notices are queued or sent to it", async () => {
+  const { p, o1, o2 } = await setup();
+  await deriveNotices(db, T0());
+  failWith = () => Object.assign(new Error("550 no such user"), { responseCode: 550 });
+  for (const a of ["partner_suspend", "partner_resume", "partner_close"]) {
+    await log(a, p.id);
+    await deriveNotices(db, LATER());
+    await sendDue(db, LATER());
+  }
+  const [m] = await db.select().from(schema.memberEmails).where(eq(schema.memberEmails.wallet, o1));
+  assert.equal(m!.hardBounces, 3);
+  assert.ok(m!.failingAt);
+  assert.equal((await ownEmail(db, o1)).failing, true);
+  assert.equal((await ownEmail(db, o2)).failing, true);
+  failWith = null;
+  await log("partner_end", p.id);
+  assert.equal((await deriveNotices(db, LATER())).queued, 0, "nobody reachable now");
+  // a new confirmed address clears it
+  await db.insert(schema.notificationOutbox).values({ kind: "partner_end", recipientWallet: o1 }); // unrelated waiting row
+  await giveAddress(db, o1, "fresh@example.com");
+  const token = ((await rows()).find((x) => x.kind === "email_confirm")!.payload as { token: string }).token;
+  await confirmAddress(db, o1, token);
+  assert.equal((await ownEmail(db, o1)).failing, false);
+});
+
+test("the confirmation link is mailed from the outbox, once, only while valid; the payload is cleared after", async () => {
+  const { o1 } = await setup();
+  await db.delete(schema.memberEmails).where(eq(schema.memberEmails.wallet, o1));
+  await giveAddress(db, o1, "new@example.com");
+  const r = await sendDue(db, LATER());
+  assert.equal(r.sent, 1);
+  assert.equal(sent[0]!.to, "new@example.com");
+  assert.match(sent[0]!.text, /https:\/\/app\.regenbazaar\.com\/partner\/email\/confirm#t=[A-Za-z0-9_-]{40,}/);
+  assert.ok((await rows()).every((x) => x.payload === null));
+  // an expired link is not mailed
+  await giveAddress(db, o1, "other@example.com").catch(() => null);
+  await db.update(schema.memberEmails).set({ pendingExpiresAt: new Date(Date.now() - 1000), pendingSentAt: null }).where(eq(schema.memberEmails.wallet, o1));
+  await giveAddress(db, o1, "third@example.com");
+  await db.update(schema.memberEmails).set({ pendingExpiresAt: new Date(Date.now() - 1000) }).where(eq(schema.memberEmails.wallet, o1));
+  await sendDue(db, new Date(Date.now() + 120_000));
+  assert.equal(sent.length, 1);
+  assert.equal((await rows()).find((x) => x.state === "held")?.lastError, "the link is no longer valid");
+});
+
+test("a change of an address that works tells the person at the old address and the other owners; a first address tells nobody", async () => {
+  const { o1, o2 } = await setup();
+  await db.delete(schema.memberEmails).where(eq(schema.memberEmails.wallet, o2));
+  await noticeEmailChange(db, o1);
+  assert.deepEqual((await rows()).map((x) => x.recipientWallet), [o1], "o2 has no confirmed address; o3 none; only o1 is reachable");
+  await db.delete(schema.notificationOutbox);
+  // through the page: first address
+  const fresh = wallet();
+  await db.insert(schema.partnerMembers).values({ partnerId: (await db.select().from(schema.partners))[0]!.id, wallet: fresh, role: "member", name: "New" });
+  await giveAddress(db, fresh, "first@example.com");
+  assert.equal((await rows()).filter((x) => x.kind === "email_change_asked").length, 0);
+  // through the page: a change
+  await giveAddress(db, o1, "changed@example.com");
+  const kinds = (await rows()).filter((x) => x.kind === "email_change_asked").map((x) => x.recipientWallet);
+  assert.deepEqual(kinds, [o1]);
+});
+
+test("a message never has an acting link, an amount or a full wallet address; a hostile partner name stays in the body", async () => {
+  const kinds = ["email_change_asked", "partner_wallet_request", "partner_wallet_confirm", "partner_wallet_decline", "partner_wallet_cancel", "partner_stop_ask", "partner_suspend", "partner_resume", "partner_member_add", "partner_member_remove", "member_added_you", "partner_close", "partner_pause", "partner_reopen", "partner_end_ask", "partner_end_cancel", "partner_end", "partner_profile_approve", "partner_profile_refuse", "withdraw_approve"] as const;
+  const name = 'Evil "Co"\nBcc: x@y.com — ünï';
+  const id = "11111111-1111-1111-1111-111111111111";
+  const json = nodemailer.createTransport({ jsonTransport: true });
+  for (const kind of kinds) {
+    const n = buildNotice({ kind, partnerId: id, partnerName: name, at: new Date("2026-12-09T10:00:00Z") });
+    const links = n.text.match(/https?:\/\/\S+/g) ?? [];
+    assert.equal(links.length, 1, kind);
+    assert.ok(/^https:\/\/app\.regenbazaar\.com\/partner\?tab=(overview|impacts|profile|team)&p=1111/.test(links[0]!), kind);
+    assert.ok(!/[?&](confirm|approve|cancel|sign|token|action|decide)=/i.test(links[0]!), kind);
+    assert.ok(!/0x[0-9a-fA-F]{40}/.test(n.text), kind);
+    assert.ok(!/\b\d+(\.\d+)?\s?(USDC|USDT|ETH|CELO|USD)\b|[$€£]\s?\d/i.test(n.text), kind);
+    assert.ok(n.text.includes("Regen Bazaar never asks for a signature or a wallet address by mail."), kind);
+    assert.ok(!n.subject.includes("Evil") && !/[\r\n]/.test(n.subject), kind);
+    const out = (await json.sendMail({ from: "Regen Bazaar <notify@mail.regenbazaar.com>", to: "a@example.com", subject: n.subject, text: n.text })) as { message: string };
+    const m = JSON.parse(out.message) as { subject: string; bcc?: unknown };
+    assert.equal(m.subject, n.subject);
+    assert.equal(m.bcc, undefined, "a name with a line break cannot add a header");
+  }
+  const c = buildNotice({ kind: "email_confirm", partnerId: null, partnerName: "", at: new Date(), token: "t".repeat(43) });
+  assert.equal((c.text.match(/https?:\/\/\S+/g) ?? []).length, 1);
+});
+
+test("a switch turned off after a notice was queued holds it at send time", async () => {
+  const { p, o1 } = await setup();
+  await deriveNotices(db, T0());
+  await log("partner_profile_approve", p.id);
+  await deriveNotices(db, LATER());
+  await db.update(schema.memberEmails).set({ notifyProfile: false }).where(eq(schema.memberEmails.wallet, o1));
+  await sendDue(db, LATER());
+  assert.ok(!sent.some((s) => s.to === "o1@example.com"));
+  assert.equal((await rows()).find((x) => x.recipientWallet === o1)!.state, "held");
+});
+
+test("the real transport speaks plain SMTP to the host and port from the env: no TLS, no login, the signed envelope sender; a 550 on the recipient is a hard failure", async () => {
+  const { createServer } = await import("node:net");
+  const { sendMail } = await import("../src/lib/mail");
+  const seen: string[] = [];
+  let refuse = false;
+  const server = createServer((sock) => {
+    let data = false;
+    let buf = "";
+    sock.write("220 test ESMTP\r\n");
+    sock.on("data", (d) => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf("\r\n")) >= 0) {
+        const line = buf.slice(0, i);
+        buf = buf.slice(i + 2);
+        if (data) {
+          if (line === ".") (data = false, sock.write("250 queued\r\n"));
+          continue;
+        }
+        seen.push(line.split(" ").slice(0, 2).join(" "));
+        if (/^EHLO/i.test(line)) sock.write("250-test\r\n250 8BITMIME\r\n");
+        else if (/^MAIL FROM/i.test(line)) (seen.push(line), sock.write("250 ok\r\n"));
+        else if (/^RCPT TO/i.test(line)) sock.write(refuse ? "550 no such user\r\n" : "250 ok\r\n");
+        else if (/^DATA/i.test(line)) (data = true, sock.write("354 go\r\n"));
+        else if (/^QUIT/i.test(line)) (sock.write("221 bye\r\n"), sock.end());
+        else sock.write("250 ok\r\n");
+      }
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+  const port = (server.address() as { port: number }).port;
+  try {
+    useTransportForTests(null);
+    process.env.MAIL_SMTP_HOST = "127.0.0.1";
+    process.env.MAIL_SMTP_PORT = String(port);
+    assert.deepEqual(await sendMail({ to: "a@example.com", subject: "Hi", text: "body" }), { ok: true });
+    assert.ok(seen.some((l) => /^MAIL FROM:<notify@mail\.regenbazaar\.com>/i.test(l)), seen.join(" | "));
+    assert.ok(!seen.some((l) => /^(STARTTLS|AUTH)/i.test(l)), "no TLS and no login");
+    refuse = true;
+    const r = await sendMail({ to: "gone@example.com", subject: "Hi", text: "body" });
+    assert.equal(r.ok, false);
+    assert.equal(!r.ok && r.hard, true);
+  } finally {
+    server.close();
+  }
+});

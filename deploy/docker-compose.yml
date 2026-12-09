@@ -160,6 +160,15 @@ services:
       RPC_URL_46630: ${RH_RPC_URL:-}
       RPC_URL_11142220: ${CELO_SEPOLIA_RPC_URL:-}
       RECORD_INTERVAL_SECONDS: ${RECORD_INTERVAL_SECONDS:-60}
+      # Partner notices by email: this container is the only one that talks SMTP. Empty host = nothing is sent.
+      PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}
+      MAIL_SMTP_HOST: ${MAIL_SMTP_HOST:-}
+      MAIL_SMTP_PORT: ${MAIL_SMTP_PORT:-}
+      MAIL_FROM: ${MAIL_FROM:-}
+      MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      MAIL_TEST_ALLOWLIST: ${MAIL_TEST_ALLOWLIST:-}
+      MAIL_RATE_PER_MINUTE: ${MAIL_RATE_PER_MINUTE:-}
+      MAIL_RATE_PER_DAY: ${MAIL_RATE_PER_DAY:-}
     depends_on:
       postgres:
         condition: service_healthy
