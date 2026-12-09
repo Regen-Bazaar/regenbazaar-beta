@@ -16,6 +16,7 @@ import { sdgNumbers } from "./sdg";
 import { termsText } from "./partner-terms";
 import { claimsOf, type CabinetClaim } from "./partner-claims-list";
 import { confirmationKind } from "./partner-claim";
+import { settleWallets, walletView, type WalletView } from "./partner-wallet";
 
 export type ImpactStatus = "sale" | "sold" | "paused" | "withdrawn" | "removed";
 
@@ -82,6 +83,7 @@ export interface Cabinet {
   members: Member[];
   signed: { name: string; at: string; wallet: string; termsVersion: number; text: string } | null; // the accepted terms
   safeSince: string | null; // the payout wallet is the Safe named at acceptance
+  payout: WalletView; // the payout wallet, a change that waits, the wallets it replaced
 }
 
 const lower = (s: string) => s.toLowerCase();
@@ -111,6 +113,7 @@ async function detachedListingIds(db: DB, partnerId: string): Promise<string[]> 
 }
 
 export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | null> {
+  await settleWallets(db, partnerId); // a confirmed change whose 48 hours have passed starts now
   const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
   if (!p) return null;
   const state: PartnerState | "waiting" = partnerState(p) ?? "waiting";
@@ -248,6 +251,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     sales: complete ? { purchases, totals: amounts(totals), months, editions } : null,
     members: await membersOf(db, partnerId),
     signed: p.accepted ? { name: p.accepted.name, at: p.accepted.at, wallet: p.accepted.wallet, termsVersion: p.accepted.termsVersion, text: termsText(p.feeBps) } : null,
+    payout: (await walletView(db, partnerId))!,
     safeSince: p.accepted?.walletKind === "safe" && lower(p.accepted.payoutWallet) === lower(p.payoutAddress) ? p.accepted.at : null,
   };
 }

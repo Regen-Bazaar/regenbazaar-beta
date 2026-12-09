@@ -19,6 +19,7 @@ import { Sheet } from "../ui/Sheet";
 import { PartnerLogo } from "./PartnerBits";
 import { AnswerSheet, ClaimRow, FalseRecord } from "./CabinetClaims";
 import { EndAskNote, OwnerMoves } from "./OwnerMoves";
+import { WalletPanel } from "./WalletPanel";
 import type { CabinetClaim } from "../../lib/partner-claims-list";
 import "./partners.css";
 import "./cabinet.css";
@@ -209,7 +210,7 @@ export function PartnerCabinet({ tab, chosen }: { tab?: string; chosen?: string 
       {loaded && !waiting && current === "overview" && <Overview data={loaded} impactsHref={href("impacts")} onDone={retry} />}
       {loaded && !waiting && current === "impacts" && <Impacts data={loaded} onAnswer={setAnswering} />}
       {loaded && !waiting && current === "sales" && <Sales data={loaded} impactsHref={href("impacts")} retry={retry} />}
-      {loaded && !waiting && current === "team" && <Team data={loaded} signOut={() => void session.signOut()} />}
+      {loaded && !waiting && current === "team" && <Team data={loaded} signOut={() => void session.signOut()} onDone={retry} />}
 
       {loaded && <AnswerSheet claim={answering} partner={loaded.partner} wallet={loaded.wallet} onClose={() => setAnswering(null)} onDone={retry} />}
 
@@ -869,7 +870,7 @@ function Sales({ data, impactsHref, retry }: { data: Data; impactsHref: string; 
   );
 }
 
-function Team({ data, signOut }: { data: Data; signOut: () => void }) {
+function Team({ data, signOut, onDone }: { data: Data; signOut: () => void; onDone: () => void }) {
   return (
     <div className="pc-cols even">
       <section className="sec">
@@ -903,6 +904,7 @@ function Team({ data, signOut }: { data: Data; signOut: () => void }) {
           <h2>Payout wallet</h2>
           <div className="card pc-pad">
             <Wallet address={data.partner.payoutAddress} text={data.safeSince ? `A shared wallet (Safe), since ${day(data.safeSince)}` : "gets your share inside each purchase"} />
+            <WalletPanel data={data} onDone={onDone} />
           </div>
         </section>
         <SignedTerms data={data} />

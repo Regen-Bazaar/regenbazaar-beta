@@ -362,6 +362,46 @@ export const partnerRequests = pgTable(
   ],
 );
 
+// Payout wallets after the first (step 9). The partner's owner asks, signed; the new wallet proves control as at
+// acceptance; an admin confirms; the change starts 48 hours after the ask. Starting it writes partners.payout_address
+// ("all": every network without its own row) or stands as the row for one network. Impacts already approved keep the
+// wallet written into them (listings.partner_payout); only impacts approved after it use the new one.
+export const partnerWallets = pgTable(
+  "partner_wallets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    partnerId: uuid("partner_id")
+      .notNull()
+      .references(() => partners.id),
+    network: varchar("network", { length: 30 }).notNull().default("all"), // "all" or a network key
+    address: varchar("address", { length: 42 }).notNull(), // lower case
+    previousAddress: varchar("previous_address", { length: 42 }), // what it replaced when it started
+    kind: varchar("kind", { length: 10 }).notNull(), // same | other | safe
+    status: varchar("status", { length: 10 }).notNull().default("pending"), // pending | confirmed | applied | replaced | declined | cancelled
+    askedBy: varchar("asked_by", { length: 42 }).notNull(),
+    askedByName: text("asked_by_name").notNull(),
+    signed: jsonb("signed").notNull(), // { statement, message, signature } of the owner's wallet
+    walletProof: jsonb("wallet_proof"), // { message, signature } of another ordinary payout wallet
+    confirmedBy: varchar("confirmed_by", { length: 42 }),
+    confirmedByName: text("confirmed_by_name"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    validFrom: timestamp("valid_from", { withTimezone: true }), // set at confirmation: never before 48 hours after the ask
+    closedBy: varchar("closed_by", { length: 42 }), // who declined or cancelled
+    closedByName: text("closed_by_name"),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+    closedReason: text("closed_reason"),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    replacedAt: timestamp("replaced_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("partner_wallets_partner_idx").on(t.partnerId),
+    uniqueIndex("partner_wallets_open_idx")
+      .on(t.partnerId, t.network)
+      .where(sql`${t.status} in ('pending', 'confirmed')`),
+  ],
+);
+
 // A request to become a partner (partner programme step 7). It creates no partner record: an admin does, by inviting.
 // The contact is read by admins only.
 export const partnerApplications = pgTable(

@@ -495,4 +495,30 @@ CREATE TABLE IF NOT EXISTS "partner_requests" (
 );
 CREATE INDEX IF NOT EXISTS "partner_requests_partner_idx" ON "partner_requests" ("partner_id");
 CREATE UNIQUE INDEX IF NOT EXISTS "partner_requests_open_idx" ON "partner_requests" ("partner_id", "kind") WHERE "status" = 'open';
+CREATE TABLE IF NOT EXISTS "partner_wallets" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "partner_id" uuid NOT NULL REFERENCES "partners"("id"),
+  "network" varchar(30) DEFAULT 'all' NOT NULL,
+  "address" varchar(42) NOT NULL,
+  "previous_address" varchar(42),
+  "kind" varchar(10) NOT NULL,
+  "status" varchar(10) DEFAULT 'pending' NOT NULL,
+  "asked_by" varchar(42) NOT NULL,
+  "asked_by_name" text NOT NULL,
+  "signed" jsonb NOT NULL,
+  "wallet_proof" jsonb,
+  "confirmed_by" varchar(42),
+  "confirmed_by_name" text,
+  "confirmed_at" timestamp with time zone,
+  "valid_from" timestamp with time zone,
+  "closed_by" varchar(42),
+  "closed_by_name" text,
+  "closed_at" timestamp with time zone,
+  "closed_reason" text,
+  "applied_at" timestamp with time zone,
+  "replaced_at" timestamp with time zone,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE INDEX IF NOT EXISTS "partner_wallets_partner_idx" ON "partner_wallets" ("partner_id");
+CREATE UNIQUE INDEX IF NOT EXISTS "partner_wallets_open_idx" ON "partner_wallets" ("partner_id", "network") WHERE "status" in ('pending', 'confirmed');
 `;
