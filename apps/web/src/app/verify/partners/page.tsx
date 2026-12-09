@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { isAddress } from "viem";
+import { getAddress, isAddress } from "viem";
 import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "../../../lib/networks";
 import { MAX_PARTNER_FEE_BPS, bpsToPercent } from "../../../lib/partner-share";
 import { DETACH_FIXED_REASON } from "../../../lib/partner-detach";
@@ -58,7 +58,10 @@ type Partner = {
 };
 
 const stampAt = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
-const shortAddr = (x: string) => `${x.slice(0, 6)}…${x.slice(-4)}`;
+const shortAddr = (x: string) => {
+  const a = isAddress(x, { strict: false }) ? getAddress(x) : x;
+  return `${a.slice(0, 6)}…${a.slice(-4)}`;
+};
 const explorer = getNetwork(DEFAULT_NETWORK_KEY).chain.blockExplorers?.default.url ?? "";
 /** Every partner's share now; a card draws its own split only when it differs. */
 const STANDARD_BPS = 250;
