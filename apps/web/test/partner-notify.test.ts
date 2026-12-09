@@ -12,7 +12,7 @@ process.env.PUBLIC_SITE_URL = "https://app.regenbazaar.com";
 
 const { getDb } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
-const { deriveNotices, sendDue, notifyOnce, noticeEmailChange, dropOrphanAddresses } = await import("../src/lib/notify");
+const { deriveClaims, deriveNotices, sendDue, notifyOnce, noticeEmailChange, dropOrphanAddresses } = await import("../src/lib/notify");
 const { buildNotice } = await import("../src/lib/notify-templates");
 const { useTransportForTests } = await import("../src/lib/mail");
 const { ownEmail, giveAddress, confirmAddress } = await import("../src/lib/member-email");
@@ -511,4 +511,44 @@ test("the rolling limit reads the real time: a slow pass that started long ago d
   const started = new Date(Date.now() - 60_000);
   await db.update(schema.notificationOutbox).set({ nextTryAt: new Date(Date.now() - 120_000) });
   assert.equal((await sendDue(db, started, { perMinute: 1, perDay: 300 })).sent, 1);
+});
+
+test("claims: a creator naming the partner and a claimed impact's end are told once, to the whole team with the claims switch on", async () => {
+  const { p, o1, o2, m1 } = await setup();
+  await db.update(schema.memberEmails).set({ notifyClaims: false }).where(eq(schema.memberEmails.wallet, o2));
+  await deriveClaims(db, T0());
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: wallet(), name: "org", slug: `org-${Math.random()}` }).returning();
+  const [sub] = await db.insert(schema.impactSubmissions).values({ orgId: org!.id, title: "t", description: "d", status: "pending_verification", chainId: 421614, claimedPartnerId: p.id }).returning();
+  await db.update(schema.impactSubmissions).set({ updatedAt: new Date(Date.now() + 1000) }).where(eq(schema.impactSubmissions.id, sub!.id));
+  const later = new Date(Date.now() + 60_000);
+  assert.equal((await deriveClaims(db, later)).queued, 2, "o1 and m1; o2 switched claims off; o3 and m2 have no confirmed address");
+  assert.deepEqual((await rows()).map((x) => `${x.kind}:${x.recipientWallet}`).sort(), [`claim_named:${m1}`, `claim_named:${o1}`].sort());
+  assert.equal((await deriveClaims(db, new Date(later.getTime() + 60_000))).queued, 0, "once");
+  // verified
+  await db.update(schema.impactSubmissions).set({ status: "verified", updatedAt: new Date(Date.now() + 120_000) }).where(eq(schema.impactSubmissions.id, sub!.id));
+  assert.equal((await deriveClaims(db, new Date(Date.now() + 240_000))).queued, 2);
+  assert.equal((await rows()).filter((x) => x.kind === "claim_verified").length, 2);
+  // a later tokenized state does not tell again
+  await db.update(schema.impactSubmissions).set({ status: "tokenized", updatedAt: new Date(Date.now() + 300_000) }).where(eq(schema.impactSubmissions.id, sub!.id));
+  assert.equal((await deriveClaims(db, new Date(Date.now() + 420_000))).queued, 0);
+  // an impact without a claim tells nobody
+  const [free] = await db.insert(schema.impactSubmissions).values({ orgId: org!.id, title: "t2", description: "d", status: "rejected", chainId: 421614 }).returning();
+  await db.update(schema.impactSubmissions).set({ updatedAt: new Date(Date.now() + 500_000) }).where(eq(schema.impactSubmissions.id, free!.id));
+  assert.equal((await deriveClaims(db, new Date(Date.now() + 600_000))).queued, 0);
+});
+
+test("claims: a rejection is its own notice; the mail never carries an amount or a second link", async () => {
+  const { p } = await setup();
+  await deriveClaims(db, T0());
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: wallet(), name: "org", slug: `org-${Math.random()}` }).returning();
+  const [sub] = await db.insert(schema.impactSubmissions).values({ orgId: org!.id, title: "t", description: "d", status: "rejected", chainId: 421614, claimedPartnerId: p.id }).returning();
+  await db.update(schema.impactSubmissions).set({ updatedAt: new Date(Date.now() + 1000) }).where(eq(schema.impactSubmissions.id, sub!.id));
+  await deriveClaims(db, new Date(Date.now() + 60_000));
+  assert.ok((await rows()).every((x) => x.kind === "claim_rejected"));
+  for (const kind of ["claim_named", "claim_verified", "claim_rejected"] as const) {
+    const n = buildNotice({ kind, partnerId: p.id, partnerName: "Partner A", at: new Date() });
+    assert.equal((n.text.match(/https?:\/\/\S+/g) ?? []).length, 1);
+    assert.ok(!/0x[0-9a-f]{40}|\d\s?(USDC|ETH|USD)/i.test(n.text));
+    assert.ok(n.text.includes("Regen Bazaar never asks for a signature or a wallet address by mail."));
+  }
 });

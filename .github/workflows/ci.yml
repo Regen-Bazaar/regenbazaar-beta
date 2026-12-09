@@ -19,6 +19,17 @@ jobs:
   offchain:
     name: Off-chain (engine, db, pipeline, web build)
     runs-on: ubuntu-latest
+    # A real Postgres for the checks that must run through the production driver (postgres-js), which PGlite cannot stand in for.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: rb_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -31,6 +42,12 @@ jobs:
       - run: pnpm --filter @rb/db test
       - run: pnpm --filter @rb/pipeline test
       - run: pnpm --filter web test
+      - name: Notification queries on real Postgres (postgres-js)
+        env:
+          DATABASE_URL: postgres://postgres:ci@localhost:5432/rb_ci
+        run: |
+          pnpm --filter @rb/db migrate
+          pnpm --filter web test:pg
       - run: pnpm --filter web build
 
   contracts:
