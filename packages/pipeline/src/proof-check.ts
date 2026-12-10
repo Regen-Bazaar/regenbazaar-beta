@@ -222,20 +222,27 @@ const META_TAG = /<meta\b[^<>]*>/gi;
 const META_WANTED = /\b(?:name|property)=["'](?:description|og:description|og:title|article:published_time)["']/i;
 const TIME_TAG = /<time\b[^<>]*>/gi;
 const HIDDEN_OPEN = /<(script|style|noscript|svg)\b[^<>]*>/gi;
+const HIDDEN_CLOSE: Record<string, RegExp> = {
+  script: /<\/script\b[^<>]*>/gi,
+  style: /<\/style\b[^<>]*>/gi,
+  noscript: /<\/noscript\b[^<>]*>/gi,
+  svg: /<\/svg\b[^<>]*>/gi,
+};
 
 /** The page without script, style, noscript and svg elements. An element left open runs to the end of the page. */
 function dropHiddenElements(html: string): string {
-  const lower = html.toLowerCase();
   let out = "";
   let from = 0;
   HIDDEN_OPEN.lastIndex = 0;
   for (let m = HIDDEN_OPEN.exec(html); m; m = HIDDEN_OPEN.exec(html)) {
+    if (m[0].endsWith("/>")) continue; // <svg .../>: an empty element, nothing to drop
     out += html.slice(from, m.index) + " ";
-    const close = lower.indexOf(`</${m[1].toLowerCase()}`, HIDDEN_OPEN.lastIndex);
-    if (close < 0) return out;
-    const gt = html.indexOf(">", close);
-    if (gt < 0) return out;
-    from = HIDDEN_OPEN.lastIndex = gt + 1;
+    // Searched in html itself: a lowercased copy can differ in length ("\u0130") and shift every index.
+    const closeTag = HIDDEN_CLOSE[m[1].toLowerCase()];
+    if (!closeTag) return out;
+    closeTag.lastIndex = HIDDEN_OPEN.lastIndex;
+    if (!closeTag.exec(html)) return out;
+    from = HIDDEN_OPEN.lastIndex = closeTag.lastIndex;
   }
   return out + html.slice(from);
 }
@@ -269,8 +276,8 @@ function isoDate(y: number, m: number, d: number): string | null {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
-// Bounded digit runs and the (?<!\d) start keep this linear on long runs of digits (pages choose the text).
-const NUMBER_UNIT = /(?<!\d)(\d{1,3}(?:[,\s]\d{3}){1,6}|\d{1,18}(?:\.\d{1,6})?)\s{0,3}(kg|kilograms?|tonnes?|tons?|t|lbs?|ha|hectares?|m2|m²|rai|acres?|liters?|litres?|l|kwh|mwh|trees?|saplings?|seedlings?|mangroves?|corals?|fragments?|bags?|animals?|dogs?|cats?|students?|children|kids|pupils?|teachers?|books?|meals?|people|persons?|families|households?|patients?|volunteers?|vaccinations?|doses?|kits?|sessions?|workshops?|scholarships?|loans?|jobs?|women|events?)\b/gi;
+// Bounded digit runs and a start that is never inside a number keep this linear on long runs of digits (pages choose the text).
+const NUMBER_UNIT = /(?<![\d.,])(\d{1,3}(?:[,\s]\d{3}){1,6}|\d{1,18}(?:\.\d{1,6})?)\s{0,3}(kg|kilograms?|tonnes?|tons?|t|lbs?|ha|hectares?|m2|m²|rai|acres?|liters?|litres?|l|kwh|mwh|trees?|saplings?|seedlings?|mangroves?|corals?|fragments?|bags?|animals?|dogs?|cats?|students?|children|kids|pupils?|teachers?|books?|meals?|people|persons?|families|households?|patients?|volunteers?|vaccinations?|doses?|kits?|sessions?|workshops?|scholarships?|loans?|jobs?|women|events?)\b/gi;
 
 /** Regex facts: dates and number+unit pairs. Places are matched later against the claimed place names. */
 export function extractFactsRegex(text: string): PageFacts {

@@ -195,6 +195,8 @@ test("htmlToText: meta, time, hidden elements and tags as before", () => {
 <p>Cleanup <time datetime="2026-03-14">14 March</time></p><noscript>5 bags</noscript><b>done</b></body></html>`;
   assert.equal(htmlToText(html), "380 kg collected 2026-03-14 Cleanup 14 March done");
   assert.equal(htmlToText("<p>before</p><script>never closed 9 kg"), "before");
+  assert.equal(htmlToText('<svg viewBox="0 0 1 1"/><p>380 kg</p>'), "380 kg");
+  assert.equal(htmlToText("\u0130stanbul \u0130zmir <SCRIPT>var n = '999 kg';</Script ><p>380 kg</p>"), "\u0130stanbul \u0130zmir 380 kg");
 });
 
 test("ReDoS: hostile pages and texts are processed in linear time", () => {
@@ -219,6 +221,7 @@ test("numbers: grouped, decimal and adjacent units still read", () => {
     { value: 12345, unit: "kg" },
     { value: 20, unit: "bags" },
   ]);
+  assert.deepEqual(extractFactsRegex("1.1234567 kg").numbers, []);
 });
 
 test("isBlockedAddress: IPv4-mapped and embedded IPv4 forms", () => {
