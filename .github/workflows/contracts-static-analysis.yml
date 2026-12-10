@@ -43,7 +43,7 @@ jobs:
         with:
           target: packages/contracts
           slither-version: '0.11.6'
-          sarif: results/slither.sarif
+          sarif: slither.sarif
           fail-on: none
           slither-args: --filter-paths "lib/|test/|script/" --exclude-dependencies
 
