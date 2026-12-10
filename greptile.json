@@ -1,0 +1,12 @@
+{
+  "autoReview": [
+    "open"
+  ],
+  "triggerOnDrafts": false,
+  "excludeAuthors": [
+    "dependabot[bot]",
+    "app/dependabot"
+  ],
+  "ignorePatterns": "**/*.md\n**/*.mdx\ndocs/**\n.claude/**\n.github/assets/**\n**/public/**\napps/web/src/app/fonts/**\n**/*.css\npnpm-lock.yaml\npackages/contracts/abis/**\npackages/contracts/deployments/**\n**/test/**\n**/*.test.ts\n**/*.test.tsx\n**/*.png\n**/*.jpg\n**/*.jpeg\n**/*.gif\n**/*.svg\n**/*.webp\n**/*.ico\n**/*.woff\n**/*.woff2",
+  "statusCommentsEnabled": false
+}
