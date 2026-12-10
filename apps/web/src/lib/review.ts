@@ -1,6 +1,6 @@
 // Validator workspace server logic (release 1): review state, proof fetch on first open, stored page text,
 // place names, creator history. Every caller has already passed requireActor().
-import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, ne, or } from "drizzle-orm";
 import {
   impactSubmissions,
   listings,
@@ -87,8 +87,8 @@ export async function runProofFetch(db: DB, id: string, actor: Actor | null, opt
   // Claim: only one fetch per impact at a time; auto-start only while nothing has been fetched.
   const lease = new Date(Date.now() - LEASE_MS);
   const claimable = opts.manual
-    ? or(ne(reviewState.proofStatus, "running"), sql`${reviewState.proofStartedAt} < ${lease}`)
-    : or(eq(reviewState.proofStatus, "none"), and(eq(reviewState.proofStatus, "running"), sql`${reviewState.proofStartedAt} < ${lease}`));
+    ? or(ne(reviewState.proofStatus, "running"), lt(reviewState.proofStartedAt, lease))
+    : or(eq(reviewState.proofStatus, "none"), and(eq(reviewState.proofStatus, "running"), lt(reviewState.proofStartedAt, lease)));
   const claimed = await db
     .update(reviewState)
     .set({ proofStatus: "running", proofStartedAt: new Date(), updatedAt: new Date() })
