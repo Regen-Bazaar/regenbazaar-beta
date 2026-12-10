@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: contracts-sast-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   slither:
@@ -47,9 +47,10 @@ jobs:
           fail-on: none
           slither-args: --filter-paths "lib/|test/|script/" --exclude-dependencies
 
+      # A fork's PR gets a read-only token and cannot upload; its results stay in the job log.
       - name: Upload SARIF
-        if: always() && steps.slither.outputs.sarif != ''
+        if: always() && hashFiles('slither.sarif') != '' && !github.event.pull_request.head.repo.fork
         uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
-          sarif_file: ${{ steps.slither.outputs.sarif }}
+          sarif_file: slither.sarif
           category: slither
