@@ -1,0 +1,56 @@
+name: Contracts static analysis
+
+# Slither on the Solidity in packages/contracts, results to Code Scanning (Security tab).
+# Report only: findings never fail the build. Aderyn was planned too, but Cyfrin retired it
+# (repo archived, binaries and crates withdrawn), so there is no supported way to install it.
+
+on:
+  pull_request:
+    paths:
+      - 'packages/contracts/**'
+      - '.github/workflows/contracts-static-analysis.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'packages/contracts/**'
+      - '.github/workflows/contracts-static-analysis.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: contracts-sast-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  slither:
+    name: Slither
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Fetch contract dependencies (pinned)
+        run: bash packages/contracts/scripts/install-deps.sh
+
+      - name: Slither
+        id: slither
+        uses: crytic/slither-action@b52cc1cbfee9ca3e8722dd5224299d16c9a6b80f # v0.4.2
+        with:
+          target: packages/contracts
+          slither-version: '0.11.6'
+          sarif: slither.sarif
+          fail-on: none
+          slither-args: --filter-paths "lib/|test/|script/" --exclude-dependencies
+
+      # A fork's PR gets a read-only token and cannot upload; its results stay in the job log.
+      - name: Upload SARIF
+        if: always() && hashFiles('slither.sarif') != '' && !github.event.pull_request.head.repo.fork
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+        with:
+          sarif_file: slither.sarif
+          category: slither
