@@ -126,3 +126,11 @@ test("a cleanup without photos is not registered", async () => {
   await assert.rejects(reserveCleanup(t.db, await t.reservation(CELO, "5", ["", " "])), /without photos/);
   assert.equal((await t.rows()).length, 0);
 });
+
+test("normalizeCid: trailing slashes go, a long run of '/' inside stays and is fast", () => {
+  assert.equal(normalizeCid("ipfs://bafyabcdefghijklmnopqrstuvwxyz234567///"), "bafyabcdefghijklmnopqrstuvwxyz234567");
+  const hostile = "/".repeat(200_000) + "x";
+  const t0 = performance.now();
+  normalizeCid(hostile);
+  assert.ok(performance.now() - t0 < 1000);
+});

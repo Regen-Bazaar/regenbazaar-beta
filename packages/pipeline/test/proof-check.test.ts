@@ -184,3 +184,46 @@ test("guarded lookup answers both Node modes (all addresses, or one) and refuses
   const bad = guardedLookup(async () => [{ address: "10.0.0.1", family: 4 }]);
   await assert.rejects(new Promise((res, rej) => bad("x.org", { all: true }, (e, a) => (e ? rej(e) : res(a)))), /private or internal/);
 });
+
+test("htmlToText: entities are decoded once, '&amp;lt;' stays the text '&lt;'", () => {
+  assert.equal(htmlToText("<p>a &amp;lt;b&amp;gt; &lt;c&gt; &quot;d&quot; &#39;e&apos;&nbsp;f</p>"), `a &lt;b&gt; <c> "d" 'e' f`);
+});
+
+test("htmlToText: meta, time, hidden elements and tags as before", () => {
+  const html = `<html><head><meta name="description" content="380 kg collected"><meta name="viewport" content="x">
+<script>var n = "999 kg";</script><style>p{}</style></head><body><SVG><text>7 trees</text></SVG>
+<p>Cleanup <time datetime="2026-03-14">14 March</time></p><noscript>5 bags</noscript><b>done</b></body></html>`;
+  assert.equal(htmlToText(html), "380 kg collected 2026-03-14 Cleanup 14 March done");
+  assert.equal(htmlToText("<p>before</p><script>never closed 9 kg"), "before");
+});
+
+test("ReDoS: hostile pages and texts are processed in linear time", () => {
+  const n = 200_000;
+  const inputs = ["<meta", "<time", "<svg>", "<script", "<", "<meta name=description content=x"].map((s) => s.repeat(n / s.length));
+  for (const s of inputs) {
+    const t0 = performance.now();
+    htmlToText(s);
+    assert.ok(performance.now() - t0 < 1000, `htmlToText slow on ${s.slice(0, 12)}…`);
+  }
+  for (const s of ["0".repeat(n), "0 ".repeat(n / 2), "000,".repeat(n / 4)]) {
+    const t0 = performance.now();
+    extractFactsRegex(s);
+    assert.ok(performance.now() - t0 < 1000, `extractFactsRegex slow on ${s.slice(0, 8)}…`);
+  }
+});
+
+test("numbers: grouped, decimal and adjacent units still read", () => {
+  assert.deepEqual(extractFactsRegex("1,200 trees, 3.5 tonnes, 12 345 kg and 20bags").numbers, [
+    { value: 1200, unit: "trees" },
+    { value: 3.5, unit: "tonnes" },
+    { value: 12345, unit: "kg" },
+    { value: 20, unit: "bags" },
+  ]);
+});
+
+test("isBlockedAddress: IPv4-mapped and embedded IPv4 forms", () => {
+  assert.equal(isBlockedAddress("::ffff:127.0.0.1"), true);
+  assert.equal(isBlockedAddress("::ffff:10.1.2.3"), true);
+  assert.equal(isBlockedAddress("::ffff:8.8.8.8"), false);
+  assert.equal(isBlockedAddress("64:ff9b::192.168.1.1"), true);
+});

@@ -42,7 +42,7 @@ function v4Blocked(ip: string): boolean {
 
 function expandV6(ip: string): number[] | null {
   let s = ip.toLowerCase().split("%")[0];
-  const v4 = s.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  const v4 = s.match(/(?:^|:)(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/);
   if (v4) {
     const n = v4ToInt(v4[1]);
     s = s.slice(0, -v4[1].length) + `${(n >>> 16).toString(16)}:${(n & 0xffff).toString(16)}`;
@@ -214,21 +214,45 @@ export async function safeFetch(raw: string, opts: SafeFetchOptions = {}): Promi
 
 // ---------- text and facts ----------
 
+const ENTITIES: Record<string, string> = { nbsp: " ", amp: "&", quot: '"', "#39": "'", apos: "'", lt: "<", gt: ">" };
+
+// Every pattern below stops at the next "<" or ">" or uses indexOf, so its work stays linear in the page size:
+// the page is up to PROOF_FETCH_MAX_BYTES of text chosen by whoever wrote it.
+const META_TAG = /<meta\b[^<>]*>/gi;
+const META_WANTED = /\b(?:name|property)=["'](?:description|og:description|og:title|article:published_time)["']/i;
+const TIME_TAG = /<time\b[^<>]*>/gi;
+const HIDDEN_OPEN = /<(script|style|noscript|svg)\b[^<>]*>/gi;
+
+/** The page without script, style, noscript and svg elements. An element left open runs to the end of the page. */
+function dropHiddenElements(html: string): string {
+  const lower = html.toLowerCase();
+  let out = "";
+  let from = 0;
+  HIDDEN_OPEN.lastIndex = 0;
+  for (let m = HIDDEN_OPEN.exec(html); m; m = HIDDEN_OPEN.exec(html)) {
+    out += html.slice(from, m.index) + " ";
+    const close = lower.indexOf(`</${m[1].toLowerCase()}`, HIDDEN_OPEN.lastIndex);
+    if (close < 0) return out;
+    const gt = html.indexOf(">", close);
+    if (gt < 0) return out;
+    from = HIDDEN_OPEN.lastIndex = gt + 1;
+  }
+  return out + html.slice(from);
+}
+
 /** Visible text of an HTML page (scripts, styles and tags removed), plus title and meta descriptions. */
 export function htmlToText(html: string): string {
-  const metas = [...html.matchAll(/<meta[^>]+(?:name|property)=["'](?:description|og:description|og:title|article:published_time)["'][^>]*>/gi)]
-    .map((m) => m[0].match(/content=["']([^"']*)["']/i)?.[1] ?? "")
+  const metas = [...html.matchAll(META_TAG)]
+    .filter((m) => META_WANTED.test(m[0]))
+    .map((m) => m[0].match(/\bcontent=["']([^"']*)["']/i)?.[1] ?? "")
     .filter(Boolean);
-  const times = [...html.matchAll(/<time[^>]+datetime=["']([^"']+)["']/gi)].map((m) => m[1]);
-  const body = html
-    .replace(/<(script|style|noscript|svg)[^>]*>[\s\S]*?<\/\1>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">");
+  const times = [...html.matchAll(TIME_TAG)]
+    .map((m) => m[0].match(/\bdatetime=["']([^"']+)["']/i)?.[1] ?? "")
+    .filter(Boolean);
+  // One pass over the entities: "&amp;lt;" becomes the text "&lt;", not "<".
+  const body = dropHiddenElements(html)
+    .replace(/<[^<>]*>/g, " ")
+    .replace(/&(nbsp|amp|quot|#39|apos|lt|gt);/g, (_, e: string) => ENTITIES[e] ?? "");
   return [...metas, ...times, body].join(" \n ").replace(/\s+/g, " ").trim().slice(0, PROOF_TEXT_MAX_CHARS);
 }
 
@@ -245,7 +269,8 @@ function isoDate(y: number, m: number, d: number): string | null {
   return `${y}-${pad(m)}-${pad(d)}`;
 }
 
-const NUMBER_UNIT = /(\d{1,3}(?:[,\s]\d{3})+|\d+(?:\.\d+)?)\s*(kg|kilograms?|tonnes?|tons?|t|lbs?|ha|hectares?|m2|m²|rai|acres?|liters?|litres?|l|kwh|mwh|trees?|saplings?|seedlings?|mangroves?|corals?|fragments?|bags?|animals?|dogs?|cats?|students?|children|kids|pupils?|teachers?|books?|meals?|people|persons?|families|households?|patients?|volunteers?|vaccinations?|doses?|kits?|sessions?|workshops?|scholarships?|loans?|jobs?|women|events?)\b/gi;
+// Bounded digit runs and the (?<!\d) start keep this linear on long runs of digits (pages choose the text).
+const NUMBER_UNIT = /(?<!\d)(\d{1,3}(?:[,\s]\d{3}){1,6}|\d{1,18}(?:\.\d{1,6})?)\s{0,3}(kg|kilograms?|tonnes?|tons?|t|lbs?|ha|hectares?|m2|m²|rai|acres?|liters?|litres?|l|kwh|mwh|trees?|saplings?|seedlings?|mangroves?|corals?|fragments?|bags?|animals?|dogs?|cats?|students?|children|kids|pupils?|teachers?|books?|meals?|people|persons?|families|households?|patients?|volunteers?|vaccinations?|doses?|kits?|sessions?|workshops?|scholarships?|loans?|jobs?|women|events?)\b/gi;
 
 /** Regex facts: dates and number+unit pairs. Places are matched later against the claimed place names. */
 export function extractFactsRegex(text: string): PageFacts {

@@ -78,7 +78,10 @@ function base58(text: string): Uint8Array {
 export function normalizeCid(raw: string): string {
   let s = raw.trim();
   s = s.replace(/^ipfs:\/\/(ipfs\/)?/i, "").replace(/^https?:\/\/[^/]+\/ipfs\//i, "");
-  s = s.split(/[?#]/)[0].replace(/\/+$/, "");
+  s = s.split(/[?#]/)[0];
+  let end = s.length; // trailing slashes by hand: /\/+$/ is quadratic on a long run of "/" not at the end
+  while (end > 0 && s[end - 1] === "/") end--;
+  s = s.slice(0, end);
   const sub = /^https?:\/\/(b[a-z2-7]{20,})\.ipfs\.[^/]+/i.exec(s);
   if (sub) s = sub[1];
   if (/^Qm[1-9A-HJ-NP-Za-km-z]{44}$/.test(s)) return `b${base32(Uint8Array.from([1, 0x70, ...base58(s)]))}`;
