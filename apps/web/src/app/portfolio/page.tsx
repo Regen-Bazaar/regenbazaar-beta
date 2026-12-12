@@ -4,6 +4,7 @@ import "./my-impact.css";
 export const metadata = {
   title: "My impact",
   description: "Your impact on Regen Bazaar: a level in each area, badges, streak and the tRWI you hold or retired.",
+  alternates: { canonical: "/portfolio" },
 };
 
 export const dynamic = "force-dynamic";

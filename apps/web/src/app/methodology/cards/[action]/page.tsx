@@ -21,7 +21,7 @@ export function generateStaticParams() {
 export async function generateMetadata({ params }: { params: Promise<{ action: string }> }) {
   const { action } = await params;
   const c = Object.hasOwn(CARDS_V02, action) ? CARDS_V02[action] : undefined;
-  return { title: c ? `${c.title}: weight card` : "Weight card" };
+  return { title: c ? `${c.title}: weight card` : "Weight card", alternates: c ? { canonical: `/methodology/cards/${encodeURIComponent(action)}` } : undefined };
 }
 
 // One card per action (methodology v0.2). Numbers come from the engine tables.

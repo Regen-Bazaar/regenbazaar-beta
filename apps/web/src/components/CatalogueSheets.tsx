@@ -165,7 +165,7 @@ export function CatalogueSheets({
               {inner}
             </div>
           ) : (
-            <Link key={s.key} href={href(filter, s.key)} className="opt" aria-current={sort === s.key ? "true" : undefined} onClick={() => setOpen("")}>
+            <Link key={s.key} rel="nofollow" href={href(filter, s.key)} className="opt" aria-current={sort === s.key ? "true" : undefined} onClick={() => setOpen("")}>
               {inner}
             </Link>
           );

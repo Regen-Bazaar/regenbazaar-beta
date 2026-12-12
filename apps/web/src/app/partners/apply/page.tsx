@@ -1,7 +1,7 @@
 import { PartnerApply } from "../../../components/partners/PartnerApply";
 import "../../portfolio/my-impact.css";
 
-export const metadata = { title: "Become a partner" };
+export const metadata = { title: "Become a partner", alternates: { canonical: "/partners/apply" } };
 
 export const dynamic = "force-dynamic";
 

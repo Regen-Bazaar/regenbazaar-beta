@@ -6,6 +6,7 @@ import "../my-impact.css";
 export const metadata = {
   title: "Badges",
   description: "Every badge on Regen Bazaar with its rule, and the ones you have earned.",
+  alternates: { canonical: "/portfolio/badges" },
 };
 
 export const dynamic = "force-dynamic";

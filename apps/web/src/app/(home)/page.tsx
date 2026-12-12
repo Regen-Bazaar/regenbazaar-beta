@@ -17,6 +17,8 @@ import { Icon, type IconName } from "../../components/ui/Icon";
 import "./home.css";
 import { notHidden } from "../../lib/hidden-impacts";
 
+export const metadata = { alternates: { canonical: "/" } };
+
 export const dynamic = "force-dynamic";
 
 const HOW: [IconName, string, string][] = [

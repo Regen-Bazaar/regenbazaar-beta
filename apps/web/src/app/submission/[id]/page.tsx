@@ -35,7 +35,13 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   if (!d || !d.isPublic) return { title: "Impact", robots: { index: false } };
   const text = d.s.description;
   const description = text.length > 180 ? `${text.slice(0, 177)}…` : text;
-  return { title: d.s.title, description, openGraph: { title: d.s.title, description }, twitter: { title: d.s.title, description } };
+  return {
+    title: d.s.title,
+    description,
+    alternates: { canonical: `/submission/${d.s.id}` },
+    openGraph: { title: d.s.title, description },
+    twitter: { title: d.s.title, description },
+  };
 }
 
 const IMAGE_LINK = /\.(jpe?g|png|webp|gif|avif)$/i;
