@@ -47,9 +47,14 @@ const loadCreator = cache(async (slug: string) => {
 });
 
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
-  const org = await loadCreator((await params).slug);
+  const { slug } = await params;
+  const org = await loadCreator(slug);
   if (!org) return { title: "Creator not found", robots: { index: false } };
-  return { title: org.name, description: `Verified impact by ${org.name} on Regen Bazaar: impacts, levels in each area and badges.` };
+  return {
+    title: org.name,
+    description: `Verified impact by ${org.name} on Regen Bazaar: impacts, levels in each area and badges.`,
+    alternates: { canonical: `/creator/${encodeURIComponent(slug)}` },
+  };
 }
 
 // Public profile of a creator: what is verified and listed, levels per area, badges. A creator is public as an

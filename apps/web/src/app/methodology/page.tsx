@@ -29,6 +29,7 @@ export const metadata: Metadata = {
   title: "How impact is scored",
   description:
     "How Regen Bazaar scores impact (methodology v0.2, Community layer): physical units, a score in each area, proof levels, sources for every weight. The AI reads the text; it never scores.",
+  alternates: { canonical: "/methodology" },
 };
 
 const SOURCES: [string, string][] = [

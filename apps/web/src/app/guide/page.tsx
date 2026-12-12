@@ -8,6 +8,7 @@ import "./guide.css";
 export const metadata = {
   title: "Guide",
   description: "How to try Regen Bazaar: look around, buy impact with test tokens, or tokenize your own work.",
+  alternates: { canonical: "/guide" },
 };
 
 // Faucets for the fee token differ per network.

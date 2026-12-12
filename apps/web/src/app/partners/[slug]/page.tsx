@@ -19,7 +19,9 @@ const bySlug = cache(async (slug: string) => (await publicPartners(await getDb()
 
 export async function generateMetadata({ params }: Props) {
   const p = await bySlug((await params).slug);
-  return p ? { title: `${p.name}, partner`, description: p.description ?? undefined } : { title: "Page not found", robots: { index: false } };
+  return p
+    ? { title: `${p.name}, partner`, description: p.description ?? undefined, alternates: { canonical: `/partners/${encodeURIComponent(p.slug)}` } }
+    : { title: "Page not found", robots: { index: false } };
 }
 
 const day = (d: Date) => d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

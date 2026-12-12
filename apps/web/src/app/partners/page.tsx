@@ -11,6 +11,7 @@ import { Icon, type IconName } from "../../components/ui/Icon";
 export const metadata = {
   title: "Partners",
   description: "Apps and organisations whose users, members or volunteers did the work. A partner gets a share of each sale.",
+  alternates: { canonical: "/partners" },
 };
 
 export const dynamic = "force-dynamic";

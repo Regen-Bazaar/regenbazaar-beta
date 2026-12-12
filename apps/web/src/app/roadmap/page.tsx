@@ -4,6 +4,7 @@ import { DONE, EXPLORING, LATER, NEXT, NOW, PART2, ROADMAP_INTRO, type AheadPhas
 export const metadata = {
   title: "Roadmap",
   description: "What Regen Bazaar has built, what is in work and what comes after, in order.",
+  alternates: { canonical: "/roadmap" },
 };
 
 const doneCount = DONE.reduce((n, g) => n + g.items.length, 0);

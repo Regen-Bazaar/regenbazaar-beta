@@ -20,6 +20,8 @@ import { Icon } from "../../components/ui/Icon";
 export const metadata = {
   title: "Marketplace",
   description: "Buy impact that already happened. Each tRWI edition is a share of real work checked by a validator.",
+  // Filters only narrow this one page: every filtered URL points search engines here.
+  alternates: { canonical: "/marketplace" },
 };
 
 export const dynamic = "force-dynamic";
@@ -94,11 +96,11 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
 
   const areaChips = (
     <>
-      <Link href={areaHref("")} className="chip" aria-current={!area ? "true" : undefined}>
+      <Link rel="nofollow" href={areaHref("")} className="chip" aria-current={!area ? "true" : undefined}>
         All
       </Link>
       {areas.map((d) => (
-        <Link key={d} href={areaHref(area === d ? "" : d)} className="chip" aria-current={area === d ? "true" : undefined}>
+        <Link key={d} rel="nofollow" href={areaHref(area === d ? "" : d)} className="chip" aria-current={area === d ? "true" : undefined}>
           <Icon name={AREA_ICON[d]} />
           {AREA_CHIP[d]}
         </Link>
@@ -114,7 +116,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
         {hidden > 0 && (
           <>
             {" "}
-            <Link href={href({ all: true })} className="link">
+            <Link rel="nofollow" href={href({ all: true })} className="link">
               {hidden} more {hidden === 1 ? "is" : "are"} sold out or not on sale
             </Link>
             .
@@ -201,6 +203,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   {[1, 2, 3, 4].map((n) => (
                     <Link
                       key={n}
+                      rel="nofollow"
                       href={href({ proof: filter.proof === n ? "" : `P${n}` })}
                       className="chip"
                       aria-current={filter.proof === n ? "true" : undefined}
@@ -216,7 +219,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   <h2 className="label-mono mb-2">Place</h2>
                   <div className="chips">
                     {countries.map((c) => (
-                      <Link key={c.code} href={href({ country: filter.country === c.code ? "" : c.code })} className="chip" aria-current={filter.country === c.code ? "true" : undefined}>
+                      <Link key={c.code} rel="nofollow" href={href({ country: filter.country === c.code ? "" : c.code })} className="chip" aria-current={filter.country === c.code ? "true" : undefined}>
                         <Icon name="pin" />
                         {c.name}
                       </Link>
@@ -229,12 +232,12 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   <h2 className="label-mono mb-2">Partner</h2>
                   <div className="chips">
                     {partners.length > 1 && (
-                      <Link href={href({ partner: filter.partner === "any" ? "" : "any" })} className="chip" aria-current={filter.partner === "any" ? "true" : undefined}>
+                      <Link rel="nofollow" href={href({ partner: filter.partner === "any" ? "" : "any" })} className="chip" aria-current={filter.partner === "any" ? "true" : undefined}>
                         Any partner
                       </Link>
                     )}
                     {partners.map((p) => (
-                      <Link key={p.slug} href={href({ partner: filter.partner === p.slug ? "" : p.slug })} className="chip pchip" aria-current={filter.partner === p.slug ? "true" : undefined}>
+                      <Link key={p.slug} rel="nofollow" href={href({ partner: filter.partner === p.slug ? "" : p.slug })} className="chip pchip" aria-current={filter.partner === p.slug ? "true" : undefined}>
                         <PartnerLogo partner={p} size="s" />
                         <span>{p.name}</span>
                       </Link>
@@ -247,7 +250,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   <h2 className="label-mono mb-2">UN goals</h2>
                   <div className="chips">
                     {sdgs.map((n) => (
-                      <Link key={n} href={href({ sdg: filter.sdg === n ? "" : `SDG-${n}` })} className="chip" aria-current={filter.sdg === n ? "true" : undefined}>
+                      <Link key={n} rel="nofollow" href={href({ sdg: filter.sdg === n ? "" : `SDG-${n}` })} className="chip" aria-current={filter.sdg === n ? "true" : undefined}>
                         <span className="sdg sdg-sm" style={{ background: SDG_COLORS[n], color: sdgInk(n) }} aria-hidden="true">
                           {n}
                         </span>
@@ -260,10 +263,10 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
               <div>
                 <h2 className="label-mono mb-2">Editions</h2>
                 <div className="chips">
-                  <Link href={href({ all: false })} className="chip" aria-current={!filter.all ? "true" : undefined}>
+                  <Link rel="nofollow" href={href({ all: false })} className="chip" aria-current={!filter.all ? "true" : undefined}>
                     Can be bought
                   </Link>
-                  <Link href={href({ all: true })} className="chip" aria-current={filter.all ? "true" : undefined}>
+                  <Link rel="nofollow" href={href({ all: true })} className="chip" aria-current={filter.all ? "true" : undefined}>
                     Sold out too
                   </Link>
                 </div>
@@ -282,7 +285,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                 <Link href={`/partners/${chosen.slug}`} className="textlink">
                   About this partner
                 </Link>
-                <Link href={href({ partner: "" })} className="chip" aria-label={`Remove the partner filter and show all ${withoutPartner} impacts`}>
+                <Link rel="nofollow" href={href({ partner: "" })} className="chip" aria-label={`Remove the partner filter and show all ${withoutPartner} impacts`}>
                   <Icon name="x" />
                   <span className="max-lg:hidden">Show all {withoutPartner}</span>
                 </Link>
@@ -307,7 +310,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   </p>
                   {chosen && fromChosen > 0 ? (
                     <>
-                      <Link href={catalogueHref({ partner: chosen.slug })} className="btn btn-primary">
+                      <Link rel="nofollow" href={catalogueHref({ partner: chosen.slug })} className="btn btn-primary">
                         Show all from {chosen.name}
                       </Link>
                       <Link href="/marketplace" className="textlink">
@@ -319,12 +322,12 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                       Clear the search and filters
                     </Link>
                   ) : (
-                    <Link href={href({ all: true })} className="btn btn-primary">
+                    <Link rel="nofollow" href={href({ all: true })} className="btn btn-primary">
                       Show sold out too
                     </Link>
                   )}
                   {active && hidden > 0 && (
-                    <Link href={href({ all: true })} className="textlink">
+                    <Link rel="nofollow" href={href({ all: true })} className="textlink">
                       {hidden} more {hidden === 1 ? "is" : "are"} sold out or not on sale
                     </Link>
                   )}
@@ -342,7 +345,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                           {s.short}
                         </span>
                       ) : (
-                        <Link key={s.key} href={href({ sort: s.key === "new" ? "" : s.key })} className="chip" aria-current={sort === s.key ? "true" : undefined}>
+                        <Link key={s.key} rel="nofollow" href={href({ sort: s.key === "new" ? "" : s.key })} className="chip" aria-current={sort === s.key ? "true" : undefined}>
                           {sort === s.key && <Icon name="sort" />}
                           {s.short}
                         </Link>
@@ -368,7 +371,7 @@ export default async function Marketplace({ searchParams }: { searchParams: Prom
                   ))}
                 </div>
                 {chosen && (
-                  <Link href={href({ partner: "" })} className="textlink self-start lg:hidden">
+                  <Link rel="nofollow" href={href({ partner: "" })} className="textlink self-start lg:hidden">
                     <Icon name="store" />
                     See all {withoutPartner} impacts
                   </Link>

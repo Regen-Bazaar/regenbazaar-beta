@@ -47,9 +47,14 @@ const loadBuyer = cache(async (raw: string) => {
 });
 
 export async function generateMetadata({ params }: { params: Promise<{ name: string }> }): Promise<Metadata> {
-  const b = await loadBuyer((await params).name);
+  const { name } = await params;
+  const b = await loadBuyer(name);
   if (!b) return { title: "Profile not found", robots: { index: false } };
-  return { title: b.name, description: `${b.name} owns impact that already happened: levels in each area, badges and a collection on Regen Bazaar.` };
+  return {
+    title: b.name,
+    description: `${b.name} owns impact that already happened: levels in each area, badges and a collection on Regen Bazaar.`,
+    alternates: { canonical: `/buyer/${encodeURIComponent(name)}` },
+  };
 }
 
 // Public profile of a buyer who joined the boards: the name they chose, levels per area, badges, streak, collection.

@@ -13,6 +13,7 @@ import "./ranks.css";
 export const metadata = {
   title: "Ranks",
   description: "Creators and buyers by impact area. Each area has its own board; areas are never added together.",
+  alternates: { canonical: "/leaderboard" },
 };
 
 export const dynamic = "force-dynamic";
