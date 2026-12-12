@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return {
     title: d.s.title,
     description,
-    alternates: { canonical: `/submission/${encodeURIComponent(id)}` },
+    alternates: { canonical: `/submission/${d.s.id}` },
     openGraph: { title: d.s.title, description },
     twitter: { title: d.s.title, description },
   };

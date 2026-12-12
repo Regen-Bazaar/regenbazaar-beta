@@ -4,6 +4,6 @@ import type { MetadataRoute } from "next";
 // crawl budgets; the plain /marketplace stays open and carries the canonical.
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/marketplace?", "/api/"] }],
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/marketplace?"] }],
   };
 }

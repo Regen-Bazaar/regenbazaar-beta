@@ -53,7 +53,7 @@ export async function generateMetadata({ params }: { params: Promise<{ name: str
   return {
     title: b.name,
     description: `${b.name} owns impact that already happened: levels in each area, badges and a collection on Regen Bazaar.`,
-    alternates: { canonical: `/buyer/${encodeURIComponent(name)}` },
+    alternates: { canonical: `/buyer/${encodeURIComponent(b.key)}` },
   };
 }
 
