@@ -130,7 +130,7 @@ export default async function Home() {
         {elsewhere ? ` ${elsewhere.count} ${elsewhere.count === 1 ? "impact is" : "impacts are"} on ${elsewhere.name}.` : ""}
       </p>
       {elsewhere && (
-        <a href={`/marketplace?network=${elsewhere.key}`} className="btn btn-secondary">
+        <a rel="nofollow" href={`/marketplace?network=${elsewhere.key}`} className="btn btn-secondary">
           <Icon name="switch" />
           See {elsewhere.name}
         </a>
@@ -217,7 +217,7 @@ export default async function Home() {
           <ul className="hm-six">
             {(Object.keys(AREA_CHIP) as (keyof typeof AREA_CHIP)[]).map((d) => (
               <li key={d}>
-                <Link href={`/marketplace?domain=${d}`}>
+                <Link rel="nofollow" href={`/marketplace?domain=${d}`}>
                   <span className="medal medal-off">
                     <Icon name={AREA_ICON[d]} />
                   </span>
