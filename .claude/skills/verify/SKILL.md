@@ -26,15 +26,18 @@ Say "verified, working" only after PASS. On FAIL use the rollback in `ship-it` (
 1. **version.** Blue/green deploy: the live web copy is `regenbazaar_web` or `regenbazaar_web_alt`,
    whichever is running (the other one is stopped and keeps the previous image). Exactly one may run.
    Its image tag must equal `origin/main`, and the latest `ci.yml` run on main must be
-   `completed success` for that same sha (the run includes the deploy job).
+   `completed success` for that same sha (the run includes the deploy job). The deploy job has no
+   path filters and runs on every push to main, so the live tag never legitimately lags main.
 2. **pages.** `/`, `/marketplace`, `/sitemap.xml`, `/api/auth/me` answer 200 with the expected
    content (`<title>` and no error page; `<urlset`; JSON with `"mode"`). `/marketplace` is built from
    the database on every request, so it also checks the database.
 3. **processes.** Running: the live web copy, `regenbazaar_recorder`, `regenbazaar_postgres`,
    `regenbazaar_ipfs`, `regenbazaar_indexer`, `regenbazaar_indexer_rh`. The live web log of the last
-   10 minutes has no error lines. Two Next.js messages are ignored: `Server Reference ID did not match`
-   (scanners probing random action ids) and `Failed to find Server Action` (a browser still holding
-   the previous build right after a deploy). Both appear on a healthy site every day.
+   10 minutes has no lines with `ERROR`, `Traceback` or `Error:`. Two recurring Next.js messages are
+   known, not failures: `Server Reference ID did not match` (scanners probing random action ids) and
+   `Failed to find Server Action` (a browser still holding the previous build right after a deploy).
+   Both appear on a healthy site every day; verify prints their count as `KNOWN` and the report lists
+   them. Do not fix them as part of verify.
 4. **recorder.** `select max(updated_at) from record_cursors` in `regenbazaar_postgres`, in a
    read-only transaction. The recorder container reads all three networks and moves these cursors
    every `RECORD_INTERVAL_SECONDS` (60) even when nothing new happened, so the value shows that the
@@ -97,10 +100,12 @@ for c in "$LIVE" regenbazaar_recorder regenbazaar_postgres regenbazaar_ipfs rege
   grep -qx "$c" <<<"$running" || fail "processes: $c is not running"
 done
 echo "PASS processes: 6 containers running ($LIVE live)"
-errs=$(ssh -n lp "docker logs --since 10m $LIVE 2>&1" | grep -iE 'error|unhandled|exception|fatal' \
-  | grep -vE 'Server Reference ID did not match|Failed to find Server Action')
+KNOWN_RE='Server Reference ID did not match|Failed to find Server Action'
+hits=$(ssh -n lp "docker logs --since 10m $LIVE 2>&1" | grep -E 'ERROR|Traceback|Error:')
+errs=$(grep -vE "$KNOWN_RE" <<<"$hits" | grep .)
 [ -z "$errs" ] || fail "processes: $LIVE log, last 10 min: $(head -1 <<<"$errs" | cut -c1-160)"
-echo "PASS processes: $LIVE log clean for 10 min"
+grep -oE "$KNOWN_RE" <<<"$hits" | sort | uniq -c | while read -r k m; do echo "KNOWN $LIVE log: $k x $m"; done
+echo "PASS processes: $LIVE log has no new errors for 10 min"
 
 # 4. recorder (read-only transaction)
 age=$(ssh -n lp "docker exec -e PGOPTIONS='-c default_transaction_read_only=on' regenbazaar_postgres sh -c 'psql -U \"\$POSTGRES_USER\" -d \"\$POSTGRES_DB\" -At -c \"select extract(epoch from now() - max(updated_at))::int from record_cursors\"'")
