@@ -223,6 +223,19 @@ CREATE TABLE IF NOT EXISTS "impact_marks" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "impact_marks_log_idx" ON "impact_marks" USING btree ("chain_id","tx_hash","log_index");
 CREATE INDEX IF NOT EXISTS "impact_marks_uid_idx" ON "impact_marks" USING btree ("chain_id","eas_uid");
+CREATE TABLE IF NOT EXISTS "attestation_claims" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "submission_id" uuid NOT NULL REFERENCES "impact_submissions"("id"),
+  "chain_id" integer NOT NULL,
+  "status" varchar(8) NOT NULL,
+  "tx_hash" varchar(66),
+  "raw_tx" text,
+  "terms" jsonb NOT NULL,
+  "lease_until" timestamp with time zone NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "attestation_claims_open_idx" ON "attestation_claims" USING btree ("submission_id","chain_id") WHERE "status" in ('intent', 'sent');
 CREATE TABLE IF NOT EXISTS "sanctioned_addresses" (
   "address" varchar(42) PRIMARY KEY NOT NULL,
   "created_at" timestamp with time zone DEFAULT now() NOT NULL

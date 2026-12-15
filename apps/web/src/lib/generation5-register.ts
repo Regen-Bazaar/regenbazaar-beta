@@ -2,13 +2,13 @@
 // The attestation is written to impact_attestations the moment it exists and BEFORE its listing, so a retry never makes
 // a second record for the same impact; recording an impact again is allowed only after the old record is marked
 // withdrawn on the chain. The chain calls are passed in so the rules are tested without a network.
-import { and, desc, eq, notExists } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, notExists } from "drizzle-orm";
 import type { DB } from "@rb/db";
-import { impactAttestations, listings } from "@rb/db/schema";
+import { attestationClaims, impactAttestations, listings } from "@rb/db/schema";
 import type { Hex } from "viem";
 import { aboveFloor, minPriceFor, saleTermsError, tokenIdFromUid, type ImpactClaimV3Extra, type SaleTermsV3 } from "./generation5";
 import type { Network } from "./networks";
-import type { SaleTermsOnChain } from "./onchain";
+import type { AttestReceipt, SaleTermsOnChain } from "./onchain";
 
 /** What was attested, kept as text (jsonb has no bigint) so a retry lists the impact exactly as it was recorded. */
 export interface StoredAttestation {
@@ -24,7 +24,12 @@ export interface StoredAttestation {
 }
 
 export interface G5Chain {
-  attest(net: Network, ngo: Hex, ivDecimal: string, metadataURI: string, extra: ImpactClaimV3Extra): Promise<{ uid: Hex; txHash: Hex; attestedAt: number }>;
+  /** Signs the attestation transaction without sending it. */
+  sign(net: Network, ngo: Hex, ivDecimal: string, metadataURI: string, extra: ImpactClaimV3Extra): Promise<{ txHash: Hex; rawTx: Hex }>;
+  /** Sends signed bytes (sending them twice is harmless). */
+  broadcast(net: Network, rawTx: Hex): Promise<void>;
+  /** The outcome of a transaction; with `wait` it waits for it to be mined. */
+  receipt(net: Network, txHash: Hex, wait: boolean): Promise<AttestReceipt>;
   saleTerms(net: Network, uid: Hex): Promise<SaleTermsOnChain>;
 }
 
@@ -83,6 +88,45 @@ export function checkAgainstChain(stored: StoredAttestation, onchain: SaleTermsO
   return null;
 }
 
+/** How long a claim without a signed transaction blocks others: signing takes seconds, so a crash frees it quickly. */
+export const CLAIM_LEASE_MS = 2 * 60_000;
+
+const BUSY = "this impact is being recorded by another approval right now; wait a minute and try again";
+const UNKNOWN = "a record of this impact was sent to the chain but its result is not known yet; it is not recorded again. Wait a few minutes and approve again, or ask the developer to check the transaction";
+
+type Claim = typeof attestationClaims.$inferSelect;
+
+/**
+ * Takes the one claim on this impact (so two approvals at the same moment, on one or two web copies, cannot both
+ * attest). Returns the claim to resume when an earlier try already signed a transaction, or null when a new claim was
+ * made. A claim that only holds an intent and whose lease ran out (the earlier try crashed before signing, so nothing is
+ * on the chain) is replaced.
+ */
+async function takeClaim(db: DB, chainId: number, submissionId: string, stored: StoredAttestation, now: Date): Promise<{ mine: Claim } | { resume: Claim }> {
+  const fresh = () => db.insert(attestationClaims).values({ submissionId, chainId, status: "intent", terms: stored, leaseUntil: new Date(now.getTime() + CLAIM_LEASE_MS) }).onConflictDoNothing().returning();
+  const [made] = await fresh();
+  if (made) return { mine: made };
+  const [open] = await db.select().from(attestationClaims).where(and(eq(attestationClaims.submissionId, submissionId), eq(attestationClaims.chainId, chainId), inArray(attestationClaims.status, ["intent", "sent"]))).limit(1);
+  if (!open) {
+    const [again] = await fresh(); // the other approval finished between the two reads
+    if (again) return { mine: again };
+    throw new Error(BUSY);
+  }
+  if (open.status === "sent") return { resume: open };
+  const [expired] = await db.update(attestationClaims).set({ status: "failed", updatedAt: now }).where(and(eq(attestationClaims.id, open.id), eq(attestationClaims.status, "intent"), lt(attestationClaims.leaseUntil, now))).returning();
+  if (!expired) throw new Error(BUSY);
+  const [taken] = await fresh();
+  if (!taken) throw new Error(BUSY);
+  return { mine: taken };
+}
+
+const closeClaim = (db: DB, id: string, status: "done" | "failed") => db.update(attestationClaims).set({ status, updatedAt: new Date() }).where(eq(attestationClaims.id, id));
+
+/** Saves the attestation row once; a second writer of the same record is ignored. */
+async function saveAttestation(db: DB, submissionId: string, chainId: number, made: { uid: Hex; txHash: Hex; attestedAt: number }, stored: StoredAttestation) {
+  await db.insert(impactAttestations).values({ submissionId, chainId, easUid: made.uid, txHash: made.txHash, attestedAt: new Date(made.attestedAt * 1000), terms: stored }).onConflictDoNothing();
+}
+
 /**
  * Records the impact on the chain, or reuses the record left by an earlier try. `priceUsd6` is the listing price per
  * edition (6 decimals); the minimum price is half of it. A reused record keeps its own minimum, and the listing price
@@ -127,19 +171,64 @@ export async function recordOrReuse(
     transferable: input.claim.transferable,
     terms: { ...input.terms, minPriceUsd: terms.minPriceUsd.toString() },
   };
-  const made = await chain.attest(net, input.creator, input.ivDecimal, input.metadataURI, claimOf(stored));
+  const taken = await takeClaim(db, net.chain.id, submissionId, stored, new Date());
+  if ("resume" in taken) {
+    // An earlier try signed and may have sent a transaction. Look it up: a mined one becomes the record (and the retry
+    // below reuses it); one that failed is closed; one with no result is never replaced by a new attestation.
+    const c = taken.resume;
+    const r = await chain.receipt(net, c.txHash as Hex, false);
+    if (r.state === "unknown" && c.rawTx) {
+      await chain.broadcast(net, c.rawTx as Hex).catch(() => undefined); // the same bytes again: cannot make a second record
+      const waited = await chain.receipt(net, c.txHash as Hex, true);
+      if (waited.state === "unknown") throw new Error(UNKNOWN);
+      return finishResume(db, net, submissionId, c, waited, input, chain);
+    }
+    if (r.state === "unknown") throw new Error(UNKNOWN);
+    return finishResume(db, net, submissionId, c, r, input, chain);
+  }
+  const claim = taken.mine;
+  let made: { uid: Hex; txHash: Hex; attestedAt: number };
+  try {
+    const signed = await chain.sign(net, input.creator, input.ivDecimal, input.metadataURI, claimOf(stored));
+    // The hash and the signed bytes are saved BEFORE anything is sent: from here a crash cannot lose the record. If the
+    // claim was replaced meanwhile (its lease ran out), nothing is sent.
+    const [sent] = await db.update(attestationClaims).set({ status: "sent", txHash: signed.txHash, rawTx: signed.rawTx, updatedAt: new Date() }).where(and(eq(attestationClaims.id, claim.id), eq(attestationClaims.status, "intent"))).returning();
+    if (!sent) throw new Error(BUSY);
+    await chain.broadcast(net, signed.rawTx);
+    const r = await chain.receipt(net, signed.txHash, true);
+    if (r.state === "reverted") {
+      await closeClaim(db, claim.id, "failed");
+      throw new Error("the record transaction failed on the chain; nothing was recorded, approve again to retry");
+    }
+    if (r.state === "unknown") throw new Error(UNKNOWN); // stays "sent": the next try looks it up and never attests again
+    made = { uid: r.uid, txHash: signed.txHash, attestedAt: r.attestedAt };
+  } catch (e) {
+    // Nothing was signed and saved as sent: free the claim at once (a crash does the same through the lease).
+    const [still] = await db.select().from(attestationClaims).where(eq(attestationClaims.id, claim.id));
+    if (still?.status === "intent") await closeClaim(db, claim.id, "failed");
+    throw e;
+  }
   // Written at once, before anything else can fail.
-  await db.insert(impactAttestations).values({
-    submissionId,
-    chainId: net.chain.id,
-    easUid: made.uid,
-    txHash: made.txHash,
-    attestedAt: new Date(made.attestedAt * 1000),
-    terms: stored,
-  });
+  await saveAttestation(db, submissionId, net.chain.id, made, stored);
+  await closeClaim(db, claim.id, "done");
   const mismatch = checkAgainstChain(stored, await chain.saleTerms(net, made.uid));
   if (mismatch) throw new Error(`the new record cannot be sold: ${mismatch}; withdraw it and record the impact again`);
   return { uid: made.uid, txHash: made.txHash, attestedAt: made.attestedAt, stored, reused: false };
+}
+
+/** Ends a resumed claim: a mined transaction is saved and the impact is then handled as a reused record. */
+async function finishResume(db: DB, net: Network, submissionId: string, c: Claim, r: AttestReceipt, input: Parameters<typeof recordOrReuse>[3], chain: G5Chain): Promise<Recorded> {
+  if (r.state === "reverted") {
+    await closeClaim(db, c.id, "failed");
+    throw new Error("the earlier record transaction failed on the chain; nothing was recorded, approve again to retry");
+  }
+  if (r.state !== "mined") throw new Error(UNKNOWN);
+  await saveAttestation(db, submissionId, net.chain.id, { uid: r.uid, txHash: c.txHash as Hex, attestedAt: r.attestedAt }, c.terms as StoredAttestation);
+  await closeClaim(db, c.id, "done");
+  // Another approval that resumed the same claim may already have listed it: then this one has nothing left to do, and
+  // must never fall through to a new attestation.
+  if (!(await unlistedAttestation(db, net.chain.id, submissionId))) throw new Error("this impact was recorded and listed by another approval just now");
+  return recordOrReuse(db, net, submissionId, input, chain);
 }
 
 /** The token number of a recorded impact: its UID as exact decimal text. */

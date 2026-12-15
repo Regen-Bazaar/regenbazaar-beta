@@ -579,6 +579,29 @@ export const impactAttestations = pgTable(
   (t) => [uniqueIndex("impact_attestations_uid_idx").on(t.chainId, t.easUid), index("impact_attestations_submission_idx").on(t.submissionId, t.chainId)],
 );
 
+// Generation 5: one claim on an impact while its attestation is being made. The partial unique index lets exactly one
+// approval hold a claim at a time (two web copies included). `intent` = nothing is on the chain yet (the lease frees it
+// after a crash); `sent` = the signed transaction (hash and raw bytes) is saved before it is broadcast, so a retry looks
+// the hash up and reuses its record instead of making a second one; `done` and `failed` free the impact again.
+export const attestationClaims = pgTable(
+  "attestation_claims",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => impactSubmissions.id),
+    chainId: integer("chain_id").notNull(),
+    status: varchar("status", { length: 8 }).notNull(), // intent | sent | done | failed
+    txHash: varchar("tx_hash", { length: 66 }),
+    rawTx: text("raw_tx"),
+    terms: jsonb("terms").notNull(),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("attestation_claims_open_idx").on(t.submissionId, t.chainId).where(sql`${t.status} in ('intent', 'sent')`)],
+);
+
 // A validator's request to withdraw a false claim; only an admin decides. Rows are never deleted.
 export const withdrawalRequests = pgTable(
   "withdrawal_requests",
