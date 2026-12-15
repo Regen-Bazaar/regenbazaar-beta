@@ -45,6 +45,9 @@ const DEFAULT_RPC: Record<number, string> = {
   11142220: "https://forno.celo-sepolia.celo-testnet.org",
 };
 
+/** The network's public node, or undefined. */
+export const publicRpcFor = (chainId: number): string | undefined => DEFAULT_RPC[chainId];
+
 /** The first connection of a network: its provider (RPC_URL_<chainId>), else its public one. A second provider (RPC_FALLBACK_URL_<chainId>) is used by makeChainReader when the first fails. */
 export function rpcUrlFor(chainId: number): string {
   const url = rpcUrls(chainId, DEFAULT_RPC[chainId])[0];

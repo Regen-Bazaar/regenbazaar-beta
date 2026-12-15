@@ -144,3 +144,13 @@ test("node connections: provider, second provider, public node, no repeats; none
   if (keep.a) process.env.RPC_URL_999 = keep.a;
   if (keep.b) process.env.RPC_FALLBACK_URL_999 = keep.b;
 });
+
+test("a connection that answers as another chain is refused, one that answers as the right chain is used", async () => {
+  const { custom } = await import("viem");
+  const { onChain } = await import("../src/lib/rpc");
+  const node = (id: number) => custom({ request: async ({ method }: { method: string }) => (method === "eth_chainId" ? `0x${id.toString(16)}` : "ok") });
+  const wrong = onChain(42161, node(1))({ chain: undefined, retryCount: 0 } as never);
+  await assert.rejects(() => wrong.request({ method: "eth_getLogs" } as never), /answers as chain 1/);
+  const right = onChain(42161, node(42161))({ chain: undefined, retryCount: 0 } as never);
+  assert.equal(await right.request({ method: "eth_blockNumber" } as never), "ok");
+});

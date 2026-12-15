@@ -12,6 +12,32 @@ export function rpcUrls(chainId: number, publicUrl?: string): string[] {
 export function rpcTransport(chainId: number, publicUrl?: string, opts: { timeout?: number; retryCount?: number } = {}): Transport {
   const urls = rpcUrls(chainId, publicUrl);
   if (!urls.length) throw new Error(`no network connection configured for chain ${chainId}`);
-  const one = (u: string) => http(u, opts);
+  const one = (u: string) => onChain(chainId, http(u, opts));
   return urls.length === 1 ? one(urls[0]) : fallback(urls.map(one), { rank: false, retryCount: 1 });
+}
+
+/**
+ * A connection that proves, before its first answer is used, that it is the chain it should be. A second provider set to
+ * another chain by mistake then fails instead of answering "no events" for the right chain.
+ */
+export function onChain(chainId: number, make: Transport): Transport {
+  return (params) => {
+    const inner = make(params);
+    let proven: Promise<void> | null = null;
+    return {
+      ...inner,
+      request: (async (args: { method: string; params?: unknown }) => {
+        proven ??= inner.request({ method: "eth_chainId" }).then((id) => {
+          if (Number(BigInt(id as string)) !== chainId) throw new Error(`a connection for chain ${chainId} answers as chain ${Number(BigInt(id as string))}`);
+        });
+        try {
+          await proven;
+        } catch (e) {
+          proven = null; // ask again next time (a node that was down is not a wrong node)
+          throw e;
+        }
+        return inner.request(args as never);
+      }) as typeof inner.request,
+    };
+  };
 }
