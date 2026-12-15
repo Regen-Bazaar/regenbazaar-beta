@@ -4,9 +4,10 @@
 // an event is stored once (unique key), holdings are sums over the stored events (order does not matter),
 // and the last block read moves forward only together with the events of that range.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
-import { createPublicClient, http, defineChain } from "viem";
+import { createPublicClient, defineChain } from "viem";
 import { editionEvents, recordCursors, holdings, impactMarks } from "@rb/db/schema";
 import type { DB } from "@rb/db";
+import { rpcTransport, rpcUrls } from "../rpc";
 import { RECORDED_CHAINS, type RecordedChain } from "./contracts";
 import { decodeLogs, decodeMarks, RECORD_EVENTS, type RawLog } from "./events";
 
@@ -44,16 +45,16 @@ const DEFAULT_RPC: Record<number, string> = {
   11142220: "https://forno.celo-sepolia.celo-testnet.org",
 };
 
-/** Optional provider connection per network (RPC_URL_<chainId>), else the network's public one. */
+/** The first connection of a network: its provider (RPC_URL_<chainId>), else its public one. A second provider (RPC_FALLBACK_URL_<chainId>) is used by makeChainReader when the first fails. */
 export function rpcUrlFor(chainId: number): string {
-  const url = process.env[`RPC_URL_${chainId}`] || DEFAULT_RPC[chainId];
+  const url = rpcUrls(chainId, DEFAULT_RPC[chainId])[0];
   if (!url) throw new Error(`no network connection configured for chain ${chainId}`);
   return url;
 }
 
 export function makeChainReader(chainId: number): ChainReader {
   const chain = defineChain({ id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "native", symbol: "N", decimals: 18 }, rpcUrls: { default: { http: [rpcUrlFor(chainId)] } } });
-  const client = createPublicClient({ chain, transport: http(rpcUrlFor(chainId), { timeout: 30_000, retryCount: 2 }) });
+  const client = createPublicClient({ chain, transport: rpcTransport(chainId, DEFAULT_RPC[chainId], { timeout: 30_000, retryCount: 2 }) });
   return {
     chainId: () => client.getChainId(),
     blockNumber: async () => Number(await client.getBlockNumber()),

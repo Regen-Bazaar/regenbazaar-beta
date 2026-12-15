@@ -1,7 +1,8 @@
 // The statement of a retirement straight from the chain, for the minutes before the purchase record job
 // (every 60 s) has written it. Same trust rules as the job: only logs of contracts the record knows, only a
 // successful transaction, decoded by the same function.
-import { createPublicClient, defineChain, http } from "viem";
+import { createPublicClient, defineChain } from "viem";
+import { rpcTransport } from "../rpc";
 import { recordedChain } from "./contracts";
 import { decodeLogs, type DecodedEvent, type RawLog } from "./events";
 import { rpcUrlFor } from "./sync";
@@ -20,7 +21,7 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export function liveReader(chainId: number): LiveReader {
   const url = rpcUrlFor(chainId);
   const chain = defineChain({ id: chainId, name: `chain-${chainId}`, nativeCurrency: { name: "native", symbol: "N", decimals: 18 }, rpcUrls: { default: { http: [url] } } });
-  const client = createPublicClient({ chain, transport: http(url, { timeout: 8_000, retryCount: 1 }) });
+  const client = createPublicClient({ chain, transport: rpcTransport(chainId, undefined, { timeout: 8_000, retryCount: 1 }) });
   return {
     // A node one block behind has not seen the receipt yet: ask a few times before saying "not found".
     async receipt(hash) {

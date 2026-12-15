@@ -229,6 +229,13 @@ CREATE TABLE IF NOT EXISTS "rate_hits" (
   "hits" integer DEFAULT 0 NOT NULL,
   CONSTRAINT "rate_hits_key_window_start_pk" PRIMARY KEY("key","window_start")
 );
+CREATE TABLE IF NOT EXISTS "network_sales" (
+  "chain_id" integer PRIMARY KEY NOT NULL,
+  "state" varchar(8) NOT NULL,
+  "note" text,
+  "updated_by" uuid REFERENCES "users"("id"),
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL
+);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar(42);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;
