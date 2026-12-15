@@ -32,6 +32,7 @@ import { checkApproval, type ApprovalCheck } from "../../../lib/approval-signatu
 import { attestationValidator, contractGenerationOf } from "../../../lib/revision4";
 import { logAction } from "../../../lib/action-log";
 import { siteUrl } from "../../../lib/site";
+import { payoutConfirmError, selfApprovalError, sharedCodeError } from "../../../lib/validation-rules";
 import { renderEmblemSvg } from "../../../lib/emblem";
 import { sdgNumbers } from "../../../lib/sdg";
 import { findApprovalTx } from "../../../lib/decleanup/read";
@@ -226,6 +227,22 @@ export async function POST(req: Request) {
       { error: `this impact is already ${target.status === "tokenized" ? "approved and listed" : target.status === "verified" ? "approved" : target.status === "rejected" ? "rejected" : "in status " + target.status}; a decision can only be made on an impact that is waiting for review`, current: target.status },
       { status: 409 },
     );
+  }
+  // Who may decide (mainnet plan 5.4). Checked before anything changes, so a refused call leaves no trace.
+  // The one network this report is listed on; generation 5 contracts are the ones that refuse the shared code.
+  const listedNet = target.chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(target.chainId);
+  const generation5 = listedNet?.primarySaleVersion === 4;
+  const shared = sharedCodeError(actor, generation5 ? 5 : 0);
+  if (shared) return NextResponse.json({ error: shared }, { status: 403 });
+  if (decision === "approve") {
+    const [org] = await db.select({ wallet: organizations.walletAddress }).from(organizations).where(eq(organizations.id, target.orgId)).limit(1);
+    // The payout wallet is the organisation's wallet (the one that signed the report).
+    const self = selfApprovalError(actor, { submittedBy: target.submittedBy, orgWallet: org?.wallet ?? null, payoutWallet: org?.wallet ?? null });
+    if (self) return NextResponse.json({ error: self }, { status: 403 });
+    if (generation5) {
+      const unsigned = payoutConfirmError({ submitSignature: target.submitSignature, submittedBy: target.submittedBy, payoutWallet: org?.wallet ?? null });
+      if (unsigned) return NextResponse.json({ error: unsigned }, { status: 422 });
+    }
   }
   // The public reason (shown on the impact page to the creator and buyers): required for a rejection and for a request.
   // Internal notes are a separate field (internalNote) and are never public.

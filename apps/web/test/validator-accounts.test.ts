@@ -715,3 +715,41 @@ test("shared mode: the action log answers to the access code header, not to anyo
     assert.doesNotMatch(text, /fetch\("\/api\/(action-log|validators)"\)/);
   }
 });
+
+// ---- self-approval (mainnet plan 5.4) -----------------------------------------------------------------------
+
+test("self-approval: a validator cannot approve an impact paid to their own wallet", async () => {
+  const v = await addUser("validator", "Vera");
+  const vc = await signIn(v);
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: v.account.address, name: "Own org", slug: "own-org-" + Date.now(), verified: false }).returning();
+  const [s] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "Own", description: "x", status: "pending_verification", ivValue: "100" }).returning();
+  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vc, body: { submissionId: s.id, decision: "approve", approval: await signApproval(v.account, { id: s.id }) } }));
+  assert.equal(res.status, 403);
+  assert.match(((await res.json()) as { error: string }).error, /cannot approve an impact you sent/);
+  assert.equal((await db.select().from(schema.verifications).where(eq(schema.verifications.submissionId, s.id))).length, 0);
+});
+
+test("self-approval: a validator cannot approve an impact they signed as the submitter", async () => {
+  const v = await addUser("validator", "Vera");
+  const vc = await signIn(v);
+  const [s] = await db
+    .insert(schema.impactSubmissions)
+    .values({ orgId: await getDemoOrgId(db), title: "Sent by validator", description: "x", status: "pending_verification", ivValue: "100", submittedBy: v.account.address.toLowerCase() })
+    .returning();
+  const res = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vc, body: { submissionId: s.id, decision: "approve", approval: await signApproval(v.account, { id: s.id }) } }));
+  assert.equal(res.status, 403);
+});
+
+test("self-approval: rejecting an own impact is allowed, and another validator can approve it", async () => {
+  const v = await addUser("validator", "Vera");
+  const other = await addUser("validator", "Omar");
+  const vc = await signIn(v);
+  const oc = await signIn(other);
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: v.account.address, name: "Own org 2", slug: "own-org2-" + Date.now(), verified: false }).returning();
+  const [s] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "Own", description: "x", status: "pending_verification", ivValue: "100" }).returning();
+  const approved = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: oc, body: { submissionId: s.id, decision: "approve", approval: await signApproval(other.account, { id: s.id }) } }));
+  assert.equal(approved.status, 200);
+  const [s2] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "Own 2", description: "x", status: "pending_verification", ivValue: "100" }).returning();
+  const rejected = await verificationsRoute.POST(req("/api/verifications", { method: "POST", cookie: vc, body: { submissionId: s2.id, decision: "reject", note: "withdrawn by me" } }));
+  assert.equal(rejected.status, 200);
+});
