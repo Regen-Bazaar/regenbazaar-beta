@@ -21,6 +21,7 @@ import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUnits, zeroAddress } from "viem";
 import { getDb } from "../../../lib/db";
 import { pinFile, pinJson } from "../../../lib/ipfs";
+import { sanctionsGate } from "../../../lib/sanctions";
 import { onchainEnabled, attestImpact, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { MAX_EDITIONS_G5, onSaleFromSeconds, tokenIdFromUid } from "../../../lib/generation5";
 import { recordOrReuse, type G5Chain } from "../../../lib/generation5-register";
@@ -126,6 +127,9 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
     // The wallet in force on this network now (a confirmed change whose 48 hours have passed counts).
     partnerWallet = ((await payoutFor(db, p.id, net.chain.id)) ?? p.payoutAddress) as Hex;
   }
+  // Sanctions: the payout wallet and the partner's wallet are checked before anything is attested.
+  const sanctioned = await sanctionsGate(db, net, [{ role: "payout", wallet: ngo }, { role: "partner", wallet: partnerWallet }]);
+  if (sanctioned) throw new Error(sanctioned.status === 403 ? "a wallet on this listing cannot be used" : sanctioned.error);
   // Revision 4 (primarySaleVersion 3) writes the v2 attestation: proof level, methodology, validator, partner.
   let claimV2: ImpactClaimV2Extra | undefined;
   if (net.primarySaleVersion === 3) {

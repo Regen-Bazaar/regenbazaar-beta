@@ -50,6 +50,8 @@ export type LogAction =
   | "withdraw_reject"
   | "edition_limit_lift"
   | "sales_switch"
+  | "sanctions_hit"
+  | "sanctions_stale"
   | "photo_hide"
   | "photo_show"
   | "creator_stop_sales"
@@ -58,7 +60,7 @@ export type LogAction =
 
 export type LogEntry = {
   action: LogAction;
-  objectType?: "impact" | "listing" | "partner" | "validator" | "application";
+  objectType?: "impact" | "listing" | "partner" | "validator" | "application" | "wallet" | "network";
   objectId?: string | null;
   before?: unknown;
   after?: unknown;

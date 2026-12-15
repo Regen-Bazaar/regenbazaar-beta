@@ -889,6 +889,22 @@ export const networkSales = pgTable("network_sales", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+// Wallets on the official US sanctions list (OFAC SDN file), lower case. Replaced as a whole once a day by the recorder job.
+export const sanctionedAddresses = pgTable("sanctioned_addresses", {
+  address: varchar("address", { length: 42 }).primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+// One row: when the list was last loaded well, and how the last attempt went. A failed attempt never touches the list.
+export const sanctionsMeta = pgTable("sanctions_meta", {
+  id: integer("id").primaryKey(),
+  loadedAt: timestamp("loaded_at", { withTimezone: true }),
+  addressCount: integer("address_count"),
+  listBytes: integer("list_bytes"),
+  lastAttemptAt: timestamp("last_attempt_at", { withTimezone: true }),
+  lastError: text("last_error"),
+});
+
 // DEPRECATED: not read by the engine (weights live in packages/impact-engine tables, versioned in code).
 // Kept so existing databases need no destructive migration.
 export const actionWeights = pgTable(

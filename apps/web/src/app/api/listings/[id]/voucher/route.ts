@@ -7,6 +7,7 @@ import { currentNonceOnChain, isRevision4Family, mintedOnChain, onchainEnabled, 
 import { G5_VOUCHER_LIFE_SECS, buyerFromQuery, saleGate } from "../../../../../lib/generation5";
 import { clientIp } from "../../../../../lib/rate-limit";
 import { sharedRateLimit } from "../../../../../lib/rate-limit-db";
+import { sanctionsGate } from "../../../../../lib/sanctions";
 import { salesCheck } from "../../../../../lib/sales-switch";
 import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
@@ -124,6 +125,14 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     partner = payoutAddress as `0x${string}`;
     partnerFeeBps = BigInt(generation5 ? (l.partnerFeeBps ?? 0) : p.feeBps);
   }
+
+  // Sanctions: the buyer and everyone who is paid out of this sale. The list is read from our own database.
+  const sanctions = await sanctionsGate(db, net, [
+    { role: "buyer", wallet: asked },
+    { role: "payout", wallet: l.beneficiary },
+    { role: "partner", wallet: partner === zeroAddress ? null : partner },
+  ]);
+  if (sanctions) return NextResponse.json({ error: sanctions.error }, { status: sanctions.status });
 
   let nonce = BigInt(l.nonce);
   if (generation5) {

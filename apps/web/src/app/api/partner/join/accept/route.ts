@@ -6,6 +6,7 @@ import { getDb } from "../../../../../lib/db";
 import { checkSigned, creatorSessionWallet } from "../../../../../lib/creator-auth";
 import { consumeNonce } from "../../../../../lib/validator-auth";
 import { clientIp, rateLimit } from "../../../../../lib/rate-limit";
+import { sanctionsGate } from "../../../../../lib/sanctions";
 import { logAction } from "../../../../../lib/action-log";
 import { findInvite } from "../../../../../lib/partner-invites";
 import { checkSafe, isContract, safeRefusal, saleNetworks } from "../../../../../lib/partner-safe";
@@ -56,6 +57,10 @@ export async function POST(req: Request) {
     if (!isAddress(payout, { strict: false }) || payout === zeroAddress) return refuse("enter a full wallet address", 422);
     if (kind !== "same" && payout === wallet) return refuse("that is the wallet you signed in with. Choose it above.", 422);
   }
+
+  // Sanctions: the partner's sign-in wallet and payout wallet (only the list is checked here, not its age).
+  const sanctioned = await sanctionsGate(db, { chain: { id: 0, testnet: true } } as never, [{ role: "partner", wallet }, { role: "payout", wallet: payout }]);
+  if (sanctioned) return refuse(sanctioned.status === 403 ? "this wallet cannot be used" : sanctioned.error, sanctioned.status);
 
   const signed = signedPart(body.signed);
   if (!signed) return refuse("sign the terms in your wallet", 401);
