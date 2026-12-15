@@ -5,9 +5,9 @@ import type { Actor } from "./validator-auth";
 
 type Hex = `0x${string}`;
 
-/** Contract generation a network signs for: 4 = revision 4 (primarySaleVersion 3), else 3 (today's contracts). */
-export function contractGenerationOf(net: Pick<Network, "primarySaleVersion">): 3 | 4 {
-  return net.primarySaleVersion === 3 ? 4 : 3;
+/** Contract generation a network signs for: 5 = primarySaleVersion 4, 4 = revision 4 (primarySaleVersion 3), else 3. */
+export function contractGenerationOf(net: Pick<Network, "primarySaleVersion">): 3 | 4 | 5 {
+  return net.primarySaleVersion === 4 ? 5 : net.primarySaleVersion === 3 ? 4 : 3;
 }
 
 /** Contract generation 5 (TRWIV5, RegenPrimarySaleV4): primarySaleVersion 4. No network uses it yet. */
