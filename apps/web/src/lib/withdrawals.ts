@@ -11,6 +11,7 @@ import { NotSentError } from "./chain-errors";
 import { networkByChainId, type Network } from "./networks";
 import { contractGenerationOf } from "./revision4";
 import { siteUrl } from "./site";
+import { cancelVouchers } from "./voucher-cancel";
 import type { Actor } from "./validator-auth";
 import type { SignedAction } from "./action-signature";
 import { isUuid } from "./uuid";
@@ -58,6 +59,7 @@ export async function fileRequest(
   actor: Actor,
   input: { listingId: unknown; reason: unknown },
   resolve: (chainId: number) => Network | undefined = networkByChainId,
+  cancel: (net: Network, tokenId: string) => Promise<unknown> = cancelVouchers,
 ): Promise<Result> {
   if (typeof input.listingId !== "string" || !isUuid(input.listingId)) return fail(422, "listingId is required");
   const reason = typeof input.reason === "string" ? input.reason.trim() : "";
@@ -74,6 +76,7 @@ export async function fileRequest(
     .limit(1);
   if (open) return fail(409, "a withdrawal request for this listing is already open");
   let r: typeof withdrawalRequests.$inferSelect;
+  let paused = false;
   try {
     // Sales stand still while the request is open: the listing is paused in the same step (only if it was on sale; a
     // pause by the creator or by Regen Bazaar stays what it was). A rejection puts the sale back.
@@ -82,10 +85,12 @@ export async function fileRequest(
         .insert(withdrawalRequests)
         .values({ listingId: l.id, requestedBy: actor.userId, requestedWallet: actor.wallet, reason })
         .returning();
-      await tx
+      const stopped = await tx
         .update(listings)
         .set({ active: false, pausedByRequestAt: new Date() })
-        .where(and(eq(listings.id, l.id), eq(listings.active, true), isNull(listings.withdrawnAt)));
+        .where(and(eq(listings.id, l.id), eq(listings.active, true), isNull(listings.withdrawnAt)))
+        .returning({ id: listings.id });
+      paused = stopped.length > 0;
       return row;
     });
   } catch (e) {
@@ -96,6 +101,7 @@ export async function fileRequest(
     return fail(409, "a withdrawal request for this listing is already open");
   }
   await logAction(db, actor, { action: "withdraw_request", objectType: "listing", objectId: l.id, after: { requestId: r.id, status: "open" }, note: reason });
+  if (paused) await cancel(net, l.tokenId); // generation 5: permissions already signed stop working; others skip this
   return { status: 201, body: { ok: true, request: r } };
 }
 

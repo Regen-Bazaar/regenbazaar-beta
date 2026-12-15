@@ -5,6 +5,8 @@ import { getDb } from "../../../../../lib/db";
 import { requireActor } from "../../../../../lib/validator-auth";
 import { logAction } from "../../../../../lib/action-log";
 import { isUuid } from "../../../../../lib/uuid";
+import { cancelVouchers } from "../../../../../lib/voucher-cancel";
+import { networkByChainId } from "../../../../../lib/networks";
 
 export const runtime = "nodejs";
 
@@ -30,5 +32,8 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
   const now = new Date();
   await db.update(listings).set({ editionLimitLiftedAt: now, editionLimitLiftedBy: a.actor.userId }).where(eq(listings.id, id));
   await logAction(db, a.actor, { action: "edition_limit_lift", objectType: "listing", objectId: id, before: { liftedAt: null }, after: { liftedAt: now.toISOString() }, note });
+  // Generation 5: a permission signed with the old cap is cancelled, so the next one carries the new cap.
+  const net = networkByChainId(l.chainId);
+  if (net) await cancelVouchers(net, l.tokenId);
   return NextResponse.json({ ok: true, liftedAt: now });
 }

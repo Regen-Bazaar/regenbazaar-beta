@@ -223,6 +223,12 @@ CREATE TABLE IF NOT EXISTS "impact_marks" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "impact_marks_log_idx" ON "impact_marks" USING btree ("chain_id","tx_hash","log_index");
 CREATE INDEX IF NOT EXISTS "impact_marks_uid_idx" ON "impact_marks" USING btree ("chain_id","eas_uid");
+CREATE TABLE IF NOT EXISTS "rate_hits" (
+  "key" varchar(200) NOT NULL,
+  "window_start" bigint NOT NULL,
+  "hits" integer DEFAULT 0 NOT NULL,
+  CONSTRAINT "rate_hits_key_window_start_pk" PRIMARY KEY("key","window_start")
+);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar(42);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;

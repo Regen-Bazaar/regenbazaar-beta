@@ -146,3 +146,11 @@ export function saleGate(
   if (l.minPriceUsd == null || !aboveFloor(BigInt(l.pricePerEdition), BigInt(l.minPriceUsd))) return { status: 409, error: G5_ERRORS.BelowMinPrice };
   return null;
 }
+
+/** A generation 5 voucher lives 10 minutes; a stop, a delisting or a limit change also cancels it on the chain (bumpNonce). */
+export const G5_VOUCHER_LIFE_SECS = 600;
+
+/** The wallet a generation 5 voucher is made out to: the buyer, as an address, or null when none was sent. */
+export function buyerFromQuery(raw: string | null): `0x${string}` | null {
+  return raw && /^0x[0-9a-fA-F]{40}$/.test(raw) && !/^0x0{40}$/.test(raw) ? (raw as `0x${string}`) : null;
+}

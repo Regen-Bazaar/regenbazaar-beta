@@ -6,6 +6,8 @@ import { logAction } from "../../../../../lib/action-log";
 import { clientIp, rateLimit } from "../../../../../lib/rate-limit";
 import { creatorSessionWallet } from "../../../../../lib/creator-auth";
 import { isUuid } from "../../../../../lib/uuid";
+import { cancelVouchers } from "../../../../../lib/voucher-cancel";
+import { networkByChainId } from "../../../../../lib/networks";
 
 export const runtime = "nodejs";
 
@@ -50,7 +52,10 @@ export async function POST(req: Request, ctx: { params: Promise<{ id: string }> 
       .where(and(eq(listings.id, id), eq(listings.active, true), isNull(listings.withdrawnAt)))
       .returning({ id: listings.id });
     if (changed) await logAction(db, null, { action: "creator_stop_sales", objectType: "listing", objectId: id, wallet: actor.wallet, before: { active: true }, after: { active: false } });
-    return NextResponse.json({ ok: true, active: false });
+    // Generation 5: purchase permissions already signed stop working too (the ones left end by themselves within 10 minutes).
+    const net = changed ? networkByChainId(l.chainId) : undefined;
+    const voucherStop = net ? await cancelVouchers(net, l.tokenId) : null;
+    return NextResponse.json({ ok: true, active: false, ...(voucherStop && !voucherStop.cancelled && "error" in voucherStop ? { openPermissionsEndWithin: "10 minutes" } : {}) });
   }
 
   if (l.active) return NextResponse.json({ ok: true, active: true });

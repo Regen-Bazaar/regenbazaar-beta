@@ -867,6 +867,18 @@ export const impactMarks = pgTable(
   (t) => [uniqueIndex("impact_marks_log_idx").on(t.chainId, t.txHash, t.logIndex), index("impact_marks_uid_idx").on(t.chainId, t.easUid)],
 );
 
+// Shared fixed-window counters for rate limits (two web copies take turns, so a count in memory is not enough).
+// Old windows are deleted by the limiter itself; nothing here is worth keeping.
+export const rateHits = pgTable(
+  "rate_hits",
+  {
+    key: varchar("key", { length: 200 }).notNull(),
+    windowStart: bigint("window_start", { mode: "number" }).notNull(), // window start, ms since 1970
+    hits: integer("hits").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
+);
+
 // DEPRECATED: not read by the engine (weights live in packages/impact-engine tables, versioned in code).
 // Kept so existing databases need no destructive migration.
 export const actionWeights = pgTable(
