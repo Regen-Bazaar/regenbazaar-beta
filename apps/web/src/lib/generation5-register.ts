@@ -2,7 +2,7 @@
 // The attestation is written to impact_attestations the moment it exists and BEFORE its listing, so a retry never makes
 // a second record for the same impact; recording an impact again is allowed only after the old record is marked
 // withdrawn on the chain. The chain calls are passed in so the rules are tested without a network.
-import { and, desc, eq, inArray, lt, notExists } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, notExists } from "drizzle-orm";
 import type { DB } from "@rb/db";
 import { attestationClaims, impactAttestations, listings } from "@rb/db/schema";
 import type { Hex } from "viem";
@@ -157,6 +157,7 @@ export async function recordOrReuse(
   input: { creator: Hex; ivDecimal: string; metadataURI: string; priceUsd6: bigint; claim: Omit<ImpactClaimV3Extra, "terms">; terms: Omit<SaleTermsV3, "minPriceUsd"> },
   chain: G5Chain,
 ): Promise<Recorded> {
+  const startedAt = new Date();
   const left = await unlistedAttestation(db, net.chain.id, submissionId);
   if (left) {
     const stored = left.terms as StoredAttestation;
@@ -207,6 +208,13 @@ export async function recordOrReuse(
     return finishResume(db, net, submissionId, c, r, input, chain);
   }
   const claim = taken.mine;
+  // Another approval may have recorded (and even listed) this impact between the first look and the claim: look again
+  // before signing anything. Any record made since this call began means someone else just did the work.
+  const [fresher] = await db.select({ id: impactAttestations.id }).from(impactAttestations).where(and(eq(impactAttestations.submissionId, submissionId), eq(impactAttestations.chainId, net.chain.id), gte(impactAttestations.createdAt, startedAt))).limit(1);
+  if (fresher) {
+    await closeClaim(db, claim.id, "failed");
+    throw new Error("this impact was recorded by another approval just now");
+  }
   let made: { uid: Hex; txHash: Hex; attestedAt: number };
   try {
     const signed = await chain.sign(net, input.creator, input.ivDecimal, input.metadataURI, claimOf(stored));

@@ -347,5 +347,17 @@ test("a node that says the slot is already used closes the claim; a plain failur
   assert.equal((await claimRows(id))[0].status, "failed");
   const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
   assert.equal(rec.reused, false);
-  assert.equal(c.calls.attest, 1);
+  assert.equal(c.calls.attest, 2, "the refused one was dropped, a new one signed");
+});
+
+test("a record made by another approval after the first look stops this one before signing", async () => {
+  const id = await submission();
+  const c = chain();
+  // Listed already, and newer than this call's start: the other approval finished while this one was between its first look and its claim.
+  const future = new Date(Date.now() + 60_000);
+  await db.insert(schema.impactAttestations).values({ submissionId: id, chainId: CHAIN_ID, easUid: uidOf(240), txHash: uidOf(241), attestedAt: future, terms: storedFor, createdAt: future });
+  await db.insert(schema.listings).values({ submissionId: id, chainId: CHAIN_ID, tokenId: tokenIdFromUid(uidOf(240)), totalIvWei: "1", maxEditions: 100, pricePerEdition: "10000000", currency: zeroAddress, beneficiary: CREATOR, easUid: uidOf(240), metadataUri: "ipfs://x", contractGeneration: 5 });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /recorded by another approval just now/);
+  assert.equal(c.calls.attest, 0, "nothing new signed");
+  assert.equal((await claimRows(id)).filter((r) => r.status === "intent" || r.status === "sent").length, 0, "the claim is released");
 });
