@@ -1,9 +1,10 @@
 import Link from "next/link";
+import { submissionInScope } from "../../lib/network-scope";
 import { and, countDistinct, eq, inArray, sql } from "drizzle-orm";
 import { impactSubmissions, listings } from "@rb/db/schema";
 import { getDb } from "../../lib/db";
 import { currentNetwork } from "../../lib/network-server";
-import { enabledNetworks } from "../../lib/networks";
+import { DEFAULT_NETWORK_KEY, enabledNetworks, getNetwork } from "../../lib/networks";
 import { loadCatalogue } from "../../lib/catalogue-load";
 import { sortItems } from "../../lib/catalogue";
 import { AREA_CHIP, AREA_ICON, fmtQty, impactFacts } from "../../lib/impact-facts";
@@ -57,7 +58,7 @@ export default async function Home() {
   const verified = await db
     .select({ orgId: impactSubmissions.orgId, ivResult: impactSubmissions.ivResult })
     .from(impactSubmissions)
-    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()));
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden(), submissionInScope(NETWORK, getNetwork(DEFAULT_NETWORK_KEY).chain.id)));
   const kinds = new Map<string, { icon: IconName; noun: string; total: number; impacts: number }>();
   for (const v of verified) {
     for (const f of impactFacts(v.ivResult)) {

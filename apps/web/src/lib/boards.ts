@@ -7,6 +7,7 @@ import type { DB } from "@rb/db";
 import { IMPACT_AREAS, areaLevel, creatorLevels, type AreaLevel, type CreatorImpact, type ImpactDomain } from "@rb/impact-engine";
 import { walletHoldings } from "./purchase-record/read";
 import { verifiedImpactCounts } from "./purchase-record/progress";
+import { listingChainScope } from "./network-scope";
 import { notHidden } from "./hidden-impacts";
 
 export interface CreatorBoardRow {
@@ -41,7 +42,7 @@ export async function creatorsBoard(db: DB, area: ImpactDomain, opts: { limit?: 
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-    .where(and(notHidden(), opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
+    .where(and(notHidden(), listingChainScope(opts.chainId)));
 
   // Grouped by payout wallet, as the creator's own screen counts them.
   const byWallet = new Map<string, { org: { slug: string; name: string; verified: boolean; own: boolean }; impacts: CreatorImpact[] }>();
@@ -94,11 +95,11 @@ export interface BuyerBoardRow {
  * Buyers of one area, most points first. Only wallets with a row in `buyer_profiles` are read at all: a buyer
  * who has not joined is in no board, whatever they own. A row carries the chosen name and never the wallet.
  */
-export async function buyersBoard(db: DB, area: ImpactDomain, opts: { limit?: number } = {}): Promise<BuyerBoardRow[]> {
+export async function buyersBoard(db: DB, area: ImpactDomain, opts: { limit?: number; chainId?: number } = {}): Promise<BuyerBoardRow[]> {
   const profiles = await db.select({ wallet: buyerProfiles.wallet, name: buyerProfiles.displayName, key: buyerProfiles.nameKey }).from(buyerProfiles).limit(500);
   const out: BuyerBoardRow[] = [];
   for (const p of profiles) {
-    const holdings = (await walletHoldings(db, p.wallet)).filter((h) => !h.ownImpact && !h.withdrawn);
+    const holdings = (await walletHoldings(db, p.wallet, { chainId: opts.chainId })).filter((h) => !h.ownImpact && !h.withdrawn);
     const points = Math.round(holdings.reduce((n, h) => n + h.points[area], 0) * 1e6) / 1e6;
     if (points <= 0) continue;
     out.push({ name: p.name, key: p.key, points, level: areaLevel(area, points, "buyer"), trwi: holdings.filter((h) => h.points[area] > 0).length });
@@ -107,10 +108,10 @@ export async function buyersBoard(db: DB, area: ImpactDomain, opts: { limit?: nu
 }
 
 /** A joined buyer's place on each board where they have points ("3rd in Environment"). */
-export async function buyerPlaces(db: DB, key: string): Promise<{ area: ImpactDomain; place: number }[]> {
+export async function buyerPlaces(db: DB, key: string, opts: { chainId?: number } = {}): Promise<{ area: ImpactDomain; place: number }[]> {
   const out: { area: ImpactDomain; place: number }[] = [];
   for (const area of IMPACT_AREAS) {
-    const i = (await buyersBoard(db, area, { limit: 200 })).findIndex((r) => r.key === key);
+    const i = (await buyersBoard(db, area, { limit: 200, chainId: opts.chainId })).findIndex((r) => r.key === key);
     if (i >= 0) out.push({ area, place: i + 1 });
   }
   return out;

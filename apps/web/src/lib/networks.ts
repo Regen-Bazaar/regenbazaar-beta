@@ -92,7 +92,7 @@ export interface Network {
   tokenIdFloor?: number;
 }
 
-export type NetworkKey = "celo-sepolia" | "arbitrum-sepolia" | "robinhood-testnet" | "arc-mainnet";
+export type NetworkKey = "celo-sepolia" | "arbitrum-sepolia" | "robinhood-testnet" | "arc-mainnet" | "celo-mainnet" | "arbitrum-one";
 
 function celoSepolia(): Network {
   const rpc = process.env.NEXT_PUBLIC_CELO_SEPOLIA_RPC ?? "https://forno.celo-sepolia.celo-testnet.org";
@@ -212,7 +212,41 @@ function arcMainnet(): Network {
   };
 }
 
+// The two main networks of the launch (contract generation 5). Hidden: not in ENABLED_NETWORKS or LINK_ONLY_NETWORKS, so
+// no visitor can select them, and closed for sale (the sales switch has no row for a main network = closed). They carry no
+// contract address on purpose: every address is zero until the contracts are deployed and an owner decision opens them.
+// The zero address as a contract is refused by `isDeployed` before anything is signed or shown.
+function mainnetStub(key: "celo-mainnet" | "arbitrum-one"): Network {
+  const celo = key === "celo-mainnet";
+  const rpc = celo ? "https://forno.celo.org" : "https://arb1.arbitrum.io/rpc";
+  return {
+    key,
+    appUrl: "",
+    chain: defineChain({
+      id: celo ? 42220 : 42161,
+      name: celo ? "Celo" : "Arbitrum One",
+      nativeCurrency: celo ? { name: "CELO", symbol: "CELO", decimals: 18 } : { name: "Ether", symbol: "ETH", decimals: 18 },
+      rpcUrls: { default: { http: [rpc] } },
+      blockExplorers: { default: celo ? { name: "Celoscan", url: "https://celoscan.io" } : { name: "Arbiscan", url: "https://arbiscan.io" } },
+      testnet: false,
+    }),
+    eas: NATIVE,
+    schemaUID: ZERO_HASH,
+    primarySale: NATIVE,
+    primarySaleVersion: 4,
+    trwi: NATIVE,
+    saleCurrency: { address: NATIVE, symbol: "USDC", decimals: 6 },
+    saleCurrencies: [],
+  };
+}
+const ZERO_HASH = "0x0000000000000000000000000000000000000000000000000000000000000000" as const;
+
+/** Main networks of the launch, hidden and closed until they are deployed and opened. */
+export const MAINNET_KEYS: NetworkKey[] = ["celo-mainnet", "arbitrum-one"];
+
 const BUILDERS: Record<NetworkKey, () => Network> = {
+  "celo-mainnet": () => mainnetStub("celo-mainnet"),
+  "arbitrum-one": () => mainnetStub("arbitrum-one"),
   "celo-sepolia": celoSepolia,
   "arbitrum-sepolia": arbitrumSepolia,
   "robinhood-testnet": robinhoodTestnet,
@@ -236,8 +270,31 @@ export function getNetwork(key?: string | null): Network {
 }
 
 export function networkByChainId(chainId: number): Network | undefined {
-  return allNetworks().find((n) => n.chain.id === chainId);
+  return [...allNetworks(), ...mainnetNetworks()].find((n) => n.chain.id === chainId);
 }
+
+/** The hidden main networks (not selectable by a visitor). */
+export function mainnetNetworks(): Network[] {
+  return MAINNET_KEYS.map((k) => BUILDERS[k]());
+}
+
+/** A main network is one the chain does not call a test network. */
+export const isMainnet = (net: Pick<Network, "chain">) => !net.chain.testnet;
+
+/** Contracts are set (not the zero address). A network that is not deployed can show nothing and sell nothing. */
+export const isDeployed = (net: Pick<Network, "primarySale" | "trwi">) => net.primarySale !== NATIVE && net.trwi !== NATIVE;
+
+/**
+ * The chains whose impact may be counted or shown next to this network: a main network sees itself only, a test network
+ * sees the test networks. Test impact is never counted on a main network and main impact never on a test network.
+ */
+export function chainsInScope(net: Pick<Network, "chain">): number[] {
+  if (isMainnet(net)) return [net.chain.id];
+  return allNetworks().filter((n) => !isMainnet(n)).map((n) => n.chain.id);
+}
+
+/** Chain ids of the launch's main networks (the exclusion list for test-network counts). */
+export const mainnetChainIds = (): number[] => mainnetNetworks().map((n) => n.chain.id);
 
 export function enabledNetworks(): Network[] {
   return ENABLED_NETWORKS.map((k) => BUILDERS[k]());

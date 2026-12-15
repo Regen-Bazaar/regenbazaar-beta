@@ -3,7 +3,7 @@ import { networkSales } from "@rb/db/schema";
 import { getDb } from "../../../lib/db";
 import { requireActor } from "../../../lib/validator-auth";
 import { logAction } from "../../../lib/action-log";
-import { allNetworks, networkByChainId } from "../../../lib/networks";
+import { allNetworks, mainnetNetworks, networkByChainId } from "../../../lib/networks";
 import { defaultSalesState, isSalesState, salesStateOf } from "../../../lib/sales-switch";
 
 export const runtime = "nodejs";
@@ -15,7 +15,7 @@ export async function GET(req: Request) {
   if ("response" in a) return a.response;
   const db = await getDb();
   const rows = await Promise.all(
-    allNetworks().map(async (n) => ({ chainId: n.chain.id, network: n.chain.name, state: await salesStateOf(db, n), default: defaultSalesState(n) })),
+    [...allNetworks(), ...mainnetNetworks()].map(async (n) => ({ chainId: n.chain.id, network: n.chain.name, state: await salesStateOf(db, n), default: defaultSalesState(n) })),
   );
   return NextResponse.json({ networks: rows });
 }
