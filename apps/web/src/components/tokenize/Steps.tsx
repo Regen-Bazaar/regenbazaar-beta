@@ -88,7 +88,7 @@ export function StepWhat({ f, set, err, saleSymbol, connected }: StepProps & { s
             id="org"
             value={f.orgName}
             onChange={(e) => set({ orgName: e.target.value.slice(0, 100) })}
-            placeholder="Foundation, community or your own name"
+            placeholder="Foundation, community or you"
             autoComplete="organization"
             className="field"
             {...invalid("org", err("orgName"))}
