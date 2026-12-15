@@ -879,6 +879,16 @@ export const rateHits = pgTable(
   (t) => [primaryKey({ columns: [t.key, t.windowStart] })],
 );
 
+// The sales switch: one row per network that was ever set by an admin (closed | team | open). No row = the default for the
+// network (open on test networks, closed on main networks). Read by the voucher route on every call.
+export const networkSales = pgTable("network_sales", {
+  chainId: integer("chain_id").primaryKey(),
+  state: varchar("state", { length: 8 }).notNull(),
+  note: text("note"),
+  updatedBy: uuid("updated_by").references(() => users.id),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 // DEPRECATED: not read by the engine (weights live in packages/impact-engine tables, versioned in code).
 // Kept so existing databases need no destructive migration.
 export const actionWeights = pgTable(

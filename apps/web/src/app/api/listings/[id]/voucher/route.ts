@@ -7,6 +7,7 @@ import { currentNonceOnChain, isRevision4Family, mintedOnChain, onchainEnabled, 
 import { G5_VOUCHER_LIFE_SECS, buyerFromQuery, saleGate } from "../../../../../lib/generation5";
 import { clientIp } from "../../../../../lib/rate-limit";
 import { sharedRateLimit } from "../../../../../lib/rate-limit-db";
+import { salesCheck } from "../../../../../lib/sales-switch";
 import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
@@ -47,6 +48,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: "this listing belongs to the previous contracts and is closed" }, { status: 409 });
   }
   if (l.withdrawnAt) return NextResponse.json({ error: "this impact was withdrawn" }, { status: 409 });
+  // The network's sales switch (closed, team only, open), read from the database on every call. When it is not open the
+  // permission is made out to the asking wallet, so only that wallet can use it.
+  const asked = buyerFromQuery(new URL(req.url).searchParams.get("buyer"));
+  const sales = await salesCheck(db, net, asked, isRevision4Family(net));
+  if (sales.refusal) return NextResponse.json({ error: sales.refusal.error }, { status: sales.refusal.status });
   // Generation 5: sales open 24 hours after the record was made, and the record must not be marked withdrawn on the chain
   // (a withdrawal made by the Safe never touches our database first). Checked before anything is signed.
   const generation5 = net.primarySaleVersion === 4;
@@ -54,7 +60,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   let buyer: `0x${string}` | null = null;
   if (generation5) {
     // The permission is made out to the wallet that asks, so nobody else can use it (a public mempool shows pending redeems).
-    buyer = buyerFromQuery(new URL(req.url).searchParams.get("buyer"));
+    buyer = asked;
     if (!buyer) return NextResponse.json({ error: "connect your wallet to buy" }, { status: 422 });
     try {
       g5 = await saleTermsOnChain(net, l.easUid as `0x${string}`);
@@ -148,7 +154,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   };
   if (isRevision4Family(net)) {
     // Revision 4: editions go to the payer (generation 5: to the named buyer); resale shares are fixed on-chain at the impact's first sale.
-    voucher.recipient = buyer ?? zeroAddress;
+    voucher.recipient = generation5 || sales.state !== "open" ? (asked ?? zeroAddress) : zeroAddress;
     // Generation 5: the shares are the attested ones, and the price may never be below the attested minimum.
     voucher.resaleFeeBps = BigInt(generation5 ? (l.resaleFeeBps ?? RESALE_FEE_BPS) : RESALE_FEE_BPS);
     voucher.resalePartnerBps = partner === zeroAddress ? 0n : BigInt(generation5 ? (l.resalePartnerBps ?? RESALE_PARTNER_BPS) : RESALE_PARTNER_BPS);

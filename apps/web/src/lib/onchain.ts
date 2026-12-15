@@ -9,7 +9,6 @@
 import {
   createPublicClient,
   createWalletClient,
-  http,
   encodeAbiParameters,
   parseUnits,
   parseEventLogs,
@@ -21,12 +20,13 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 
 import { NotSentError } from "./chain-errors";
+import { rpcTransport } from "./rpc";
 import type { Network } from "./networks";
 import { encodeImpactClaimV3, type ImpactClaimV3Extra } from "./generation5";
 
-// Optional provider RPC per chain (RPC_URL_<chainId>); otherwise the network's public RPC.
-function rpcFor(net: Network): string {
-  return process.env[`RPC_URL_${net.chain.id}`] || net.chain.rpcUrls.default.http[0];
+// Provider RPC per chain (RPC_URL_<chainId>), a second provider (RPC_FALLBACK_URL_<chainId>), then the network's public RPC.
+function transportFor(net: Network) {
+  return rpcTransport(net.chain.id, net.chain.rpcUrls.default.http[0]);
 }
 
 const easAbi = [
@@ -214,7 +214,7 @@ export const isRevision4Family = (net: Pick<Network, "primarySaleVersion">) => n
 function clients(net: Network, role: "signer" | "attester" | "withdrawer" = "signer") {
   if (role === "withdrawer" && !isRevision4Family(net)) throw new Error("withdraw needs contract revision 4");
   const account = isRevision4Family(net) ? revision4Account(REVISION4_KEYS[role]) : operatorAccount();
-  const transport = http(rpcFor(net));
+  const transport = transportFor(net);
   const wallet = createWalletClient({ account, chain: net.chain, transport });
   const pub = createPublicClient({ chain: net.chain, transport });
   return { account, wallet, pub };
@@ -282,7 +282,7 @@ export async function attestImpact(
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */
 export async function hasCode(net: Network, addr: Hex): Promise<boolean> {
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   const code = await pub.getCode({ address: addr });
   return !!code && code !== "0x";
 }
@@ -458,7 +458,7 @@ export interface SaleTermsOnChain {
  */
 export async function saleTermsOnChain(net: Network, easUid: Hex): Promise<SaleTermsOnChain> {
   if (net.primarySaleVersion !== 4) throw new Error(`${net.chain.name} is not on contract generation 5`);
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   const t = await pub.readContract({ address: net.trwi, abi: trwiV5SaleTermsAbi, functionName: "saleTerms", args: [easUid] });
   return { creator: t.creator, partner: t.partner, partnerFeeBps: Number(t.partnerFeeBps), minPriceUsd: t.minPriceUsd, maxEditions: t.maxEditions, minted: t.minted, onSaleFrom: Number(t.onSaleFrom), withdrawn: t.withdrawn };
 }
@@ -468,7 +468,7 @@ export async function mintedOnChain(net: Network, tokenId: bigint): Promise<bigi
   requireRevision4(net);
   // Generation 5: the token number is the record's UID, and saleTerms answers before the first sale too.
   if (net.primarySaleVersion === 4) return (await saleTermsOnChain(net, toHex(tokenId, { size: 32 }))).minted;
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   const c = await pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "collection", args: [tokenId] });
   return c.minted;
 }
@@ -481,7 +481,7 @@ const saleV4NonceAbi = [
 /** Generation 5: the nonce a voucher for this token must carry now. Read from the sale contract, so a bump is seen at once. */
 export async function currentNonceOnChain(net: Network, tokenId: bigint): Promise<bigint> {
   if (net.primarySaleVersion !== 4) throw new Error(`${net.chain.name} is not on contract generation 5`);
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   return pub.readContract({ address: net.primarySale, abi: saleV4NonceAbi, functionName: "currentNonce", args: [tokenId] });
 }
 
@@ -556,7 +556,7 @@ async function notSent<T>(f: () => Promise<T>): Promise<T> {
 export async function isStepDone(net: Network, easUid: Hex, step: "withdraw" | "revoke"): Promise<boolean> {
   requireRevision4(net);
   if (net.primarySaleVersion === 4 && step === "revoke") return true; // nothing to revoke on generation 5
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   if (step === "withdraw") {
     return pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdrawnUID", args: [easUid] });
   }
@@ -566,7 +566,7 @@ export async function isStepDone(net: Network, easUid: Hex, step: "withdraw" | "
 
 /** Wait (at most 5 minutes, well inside the approval lease) for a sent transaction; "reverted" if it failed. */
 export async function waitForTx(net: Network, hash: Hex): Promise<"success" | "reverted"> {
-  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const pub = createPublicClient({ chain: net.chain, transport: transportFor(net) });
   const r = await pub.waitForTransactionReceipt({ hash, timeout: 300_000 });
   return r.status === "success" ? "success" : "reverted";
 }

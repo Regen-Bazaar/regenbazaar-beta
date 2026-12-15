@@ -93,7 +93,18 @@ services:
       IPFS_API_URL: http://ipfs:5001
       IPFS_GATEWAY_URL: ${IPFS_GATEWAY_URL:-http://ipfs:8080}
       # On-chain. Network + addresses are baked in at build (NETWORK). OPERATOR key is server-only.
-      SERVER_RPC_URL: ${RPC_URL:-}
+      # Node connections per network, read by apps/web/src/lib/rpc.ts: provider first, a second provider when the first
+      # fails, the network's public node last. Empty = skipped. Main networks have no public node here: set them.
+      RPC_URL_421614: ${RPC_URL:-}
+      RPC_FALLBACK_URL_421614: ${RPC_FALLBACK_URL:-}
+      RPC_URL_46630: ${RH_RPC_URL:-}
+      RPC_FALLBACK_URL_46630: ${RH_RPC_FALLBACK_URL:-}
+      RPC_URL_11142220: ${CELO_SEPOLIA_RPC_URL:-}
+      RPC_FALLBACK_URL_11142220: ${CELO_SEPOLIA_RPC_FALLBACK_URL:-}
+      RPC_URL_42220: ${CELO_RPC_URL:-}
+      RPC_FALLBACK_URL_42220: ${CELO_RPC_FALLBACK_URL:-}
+      RPC_URL_42161: ${ARBITRUM_RPC_URL:-}
+      RPC_FALLBACK_URL_42161: ${ARBITRUM_RPC_FALLBACK_URL:-}
       OPERATOR_PRIVATE_KEY: ${OPERATOR_PRIVATE_KEY:-}
       # Revision 4 networks: one key per role (contract-revision.md section 3). Server-only.
       VOUCHER_SIGNER_PRIVATE_KEY: ${VOUCHER_SIGNER_PRIVATE_KEY:-}
@@ -155,10 +166,17 @@ services:
     command: ["pnpm", "--filter", "web", "record", "loop"]
     environment:
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
-      # Optional provider connections; empty = each network's public one.
+      # Node connections per network, same variables as the web app (apps/web/src/lib/rpc.ts).
       RPC_URL_421614: ${RPC_URL:-}
+      RPC_FALLBACK_URL_421614: ${RPC_FALLBACK_URL:-}
       RPC_URL_46630: ${RH_RPC_URL:-}
+      RPC_FALLBACK_URL_46630: ${RH_RPC_FALLBACK_URL:-}
       RPC_URL_11142220: ${CELO_SEPOLIA_RPC_URL:-}
+      RPC_FALLBACK_URL_11142220: ${CELO_SEPOLIA_RPC_FALLBACK_URL:-}
+      RPC_URL_42220: ${CELO_RPC_URL:-}
+      RPC_FALLBACK_URL_42220: ${CELO_RPC_FALLBACK_URL:-}
+      RPC_URL_42161: ${ARBITRUM_RPC_URL:-}
+      RPC_FALLBACK_URL_42161: ${ARBITRUM_RPC_FALLBACK_URL:-}
       RECORD_INTERVAL_SECONDS: ${RECORD_INTERVAL_SECONDS:-60}
       # Partner notices by email: this container is the only one that talks SMTP. Empty host = nothing is sent.
       PUBLIC_SITE_URL: ${PUBLIC_SITE_URL:-}

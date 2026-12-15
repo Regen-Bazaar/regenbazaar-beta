@@ -49,6 +49,7 @@ export type LogAction =
   | "withdraw_approve"
   | "withdraw_reject"
   | "edition_limit_lift"
+  | "sales_switch"
   | "photo_hide"
   | "photo_show"
   | "creator_stop_sales"
