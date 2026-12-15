@@ -865,6 +865,8 @@ export const impactMarks = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("impact_marks_log_idx").on(t.chainId, t.txHash, t.logIndex), index("impact_marks_uid_idx").on(t.chainId, t.easUid)],
+);
+
 // Shared fixed-window counters for rate limits (two web copies take turns, so a count in memory is not enough).
 // Old windows are deleted by the limiter itself; nothing here is worth keeping.
 export const rateHits = pgTable(
