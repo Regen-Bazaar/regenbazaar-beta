@@ -338,3 +338,14 @@ test("a signing error frees the claim at once", async () => {
   assert.equal((await claimRows(id))[0].status, "failed");
   assert.equal((await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never)).reused, false);
 });
+
+test("a node that says the slot is already used closes the claim; a plain failure keeps it", async () => {
+  const id = await submission();
+  const c = chain();
+  const taken = { ...c.ops, broadcast: async () => { throw new Error("nonce too low: next nonce 7, tx nonce 6"); } };
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), taken as never), /took the place of this record/);
+  assert.equal((await claimRows(id))[0].status, "failed");
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  assert.equal(rec.reused, false);
+  assert.equal(c.calls.attest, 1);
+});

@@ -311,7 +311,7 @@ export async function broadcastRaw(net: Network, rawTx: Hex): Promise<void> {
     await pub.sendRawTransaction({ serializedTransaction: rawTx });
   } catch (e) {
     const m = e instanceof Error ? e.message : String(e);
-    if (!/already known|known transaction|already imported|nonce too low/i.test(m)) throw e;
+    if (!/already known|known transaction|already imported/i.test(m)) throw e;
   }
 }
 

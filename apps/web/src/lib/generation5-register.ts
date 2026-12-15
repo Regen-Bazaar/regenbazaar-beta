@@ -120,6 +120,24 @@ async function takeClaim(db: DB, chainId: number, submissionId: string, stored: 
   return { mine: taken };
 }
 
+/**
+ * Sends the saved bytes. When the node refuses them because another transaction already used their slot, they can never
+ * land: the claim is closed (unless the transaction itself turns out to be mined) and the approval can be retried.
+ * Any other failure leaves the claim as it is, so the retry sends the same bytes again.
+ */
+async function sendSaved(db: DB, net: Network, c: Pick<Claim, "id" | "txHash">, rawTx: Hex, chain: G5Chain): Promise<void> {
+  try {
+    await chain.broadcast(net, rawTx);
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    if (/nonce too low|nonce has already been used|replacement transaction underpriced|already been used/i.test(msg) && (await chain.receipt(net, c.txHash as Hex, false)).state !== "mined") {
+      await closeClaim(db, c.id, "failed");
+      throw new Error("another transaction of the server took the place of this record; nothing was recorded, approve again to retry");
+    }
+    throw e;
+  }
+}
+
 const closeClaim = (db: DB, id: string, status: "done" | "failed") => db.update(attestationClaims).set({ status, updatedAt: new Date() }).where(eq(attestationClaims.id, id));
 
 /** Saves the attestation row once; a second writer of the same record is ignored. */
@@ -178,7 +196,9 @@ export async function recordOrReuse(
     const c = taken.resume;
     const r = await chain.receipt(net, c.txHash as Hex, false);
     if (r.state === "unknown" && c.rawTx) {
-      await chain.broadcast(net, c.rawTx as Hex).catch(() => undefined); // the same bytes again: cannot make a second record
+      await sendSaved(db, net, c, c.rawTx as Hex, chain).catch((e) => {
+        if (e instanceof Error && /took the place/.test(e.message)) throw e;
+      }); // the same bytes again: cannot make a second record; a plain network failure is looked at through the result below
       const waited = await chain.receipt(net, c.txHash as Hex, true);
       if (waited.state === "unknown") throw new Error(UNKNOWN);
       return finishResume(db, net, submissionId, c, waited, input, chain);
@@ -194,7 +214,7 @@ export async function recordOrReuse(
     // claim was replaced meanwhile (its lease ran out), nothing is sent.
     const [sent] = await db.update(attestationClaims).set({ status: "sent", txHash: signed.txHash, rawTx: signed.rawTx, updatedAt: new Date() }).where(and(eq(attestationClaims.id, claim.id), eq(attestationClaims.status, "intent"))).returning();
     if (!sent) throw new Error(BUSY);
-    await chain.broadcast(net, signed.rawTx);
+    await sendSaved(db, net, sent, signed.rawTx, chain);
     const r = await chain.receipt(net, signed.txHash, true);
     if (r.state === "reverted") {
       await closeClaim(db, claim.id, "failed");
