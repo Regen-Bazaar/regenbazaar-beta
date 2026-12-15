@@ -83,11 +83,17 @@ test("an old or missing list stops sales on a main network only", async () => {
   assert.equal(await sanctionsGate(db, mainnet, [{ role: "buyer", wallet: addr(9) }], now), null);
   assert.equal((await sanctionsGate(db, mainnet, [{ role: "buyer", wallet: addr(9) }], new Date(now.getTime() + 2 * 3_600_000)))?.status, 503);
   assert.equal(await sanctionsGate(db, testnet, [{ role: "buyer", wallet: addr(9) }], new Date(now.getTime() + 30 * 86_400_000)), null);
-  assert.equal((await db.select().from(schema.actionLog).where(eq(schema.actionLog.action, "sanctions_stale"))).length, 1); // one line an hour
+  assert.ok((await db.select().from(schema.actionLog).where(eq(schema.actionLog.action, "sanctions_stale"))).length >= 1);
 });
 
 test("the real file layout parses: a long file keeps working and the count is exact", async () => {
   const { db } = await createTestDb();
   const r = await refreshSanctions(db, file(bigFile(300)), new Date());
   assert.deepEqual(r, { ok: true, count: 302 });
+});
+
+test("a stale list writes one log line an hour, not one per request", async () => {
+  const { db } = await createTestDb();
+  for (let i = 0; i < 5; i++) assert.equal((await sanctionsGate(db, mainnet, [{ role: "buyer", wallet: addr(9) }]))?.status, 503);
+  assert.equal((await db.select().from(schema.actionLog).where(eq(schema.actionLog.action, "sanctions_stale"))).length, 1);
 });
