@@ -15,12 +15,14 @@ import {
   parseEventLogs,
   zeroAddress,
   zeroHash,
+  toHex,
   type Hex,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { NotSentError } from "./chain-errors";
 import type { Network } from "./networks";
+import { encodeImpactClaimV3, type ImpactClaimV3Extra } from "./generation5";
 
 // Optional provider RPC per chain (RPC_URL_<chainId>); otherwise the network's public RPC.
 function rpcFor(net: Network): string {
@@ -206,9 +208,12 @@ const REVISION4_KEYS = {
   withdrawer: "WITHDRAWER_PRIVATE_KEY",
 } as const;
 
+/** Revision 4 and generation 5 networks (primarySaleVersion 3 and 4): separate server keys, the v3 voucher format. */
+export const isRevision4Family = (net: Pick<Network, "primarySaleVersion">) => net.primarySaleVersion >= 3;
+
 function clients(net: Network, role: "signer" | "attester" | "withdrawer" = "signer") {
-  if (role === "withdrawer" && net.primarySaleVersion !== 3) throw new Error("withdraw needs contract revision 4");
-  const account = net.primarySaleVersion === 3 ? revision4Account(REVISION4_KEYS[role]) : operatorAccount();
+  if (role === "withdrawer" && !isRevision4Family(net)) throw new Error("withdraw needs contract revision 4");
+  const account = isRevision4Family(net) ? revision4Account(REVISION4_KEYS[role]) : operatorAccount();
   const transport = http(rpcFor(net));
   const wallet = createWalletClient({ account, chain: net.chain, transport });
   const pub = createPublicClient({ chain: net.chain, transport });
@@ -233,12 +238,17 @@ export async function attestImpact(
   ngo: Hex,
   ivDecimal: string,
   metadataURI: string,
-  extra?: ImpactClaimV2Extra,
-): Promise<{ uid: Hex; txHash: Hex }> {
+  extra?: ImpactClaimV2Extra | ImpactClaimV3Extra,
+): Promise<{ uid: Hex; txHash: Hex; attestedAt: number }> {
   const { account, wallet, pub } = clients(net, "attester");
   let data: Hex;
-  if (net.primarySaleVersion === 3) {
-    if (!extra) throw new Error("revision 4 attestation needs proof level, methodology, validator and partner");
+  // Generation 5: the attestation holds every sale term, cannot be revoked and does not expire (the resolver refuses otherwise).
+  const generation5 = net.primarySaleVersion === 4;
+  if (generation5) {
+    if (!extra || !("terms" in extra)) throw new Error("generation 5 attestation needs the sale terms");
+    data = encodeImpactClaimV3(ngo, ivToWei(ivDecimal), metadataURI, extra);
+  } else if (net.primarySaleVersion === 3) {
+    if (!extra || "terms" in extra) throw new Error("revision 4 attestation needs proof level, methodology, validator and partner");
     data = encodeImpactClaimV2(ngo, ivToWei(ivDecimal), metadataURI, extra);
   } else {
     data = encodeAbiParameters(
@@ -250,7 +260,7 @@ export async function attestImpact(
     address: net.eas,
     abi: easAbi,
     functionName: "attest",
-    args: [{ schema: net.schemaUID, data: { recipient: ngo, expirationTime: 0n, revocable: true, refUID: zeroHash, data, value: 0n } }],
+    args: [{ schema: net.schemaUID, data: { recipient: ngo, expirationTime: 0n, revocable: !generation5, refUID: zeroHash, data, value: 0n } }],
     account,
     chain: net.chain,
   });
@@ -258,7 +268,9 @@ export async function attestImpact(
   const logs = parseEventLogs({ abi: easAbi, eventName: "Attested", logs: receipt.logs });
   const uid = logs[0]?.args?.uid;
   if (!uid) throw new Error("attest: no UID in receipt logs");
-  return { uid, txHash };
+  // The chain's own time of the record: sales open 24 hours after it (generation 5).
+  const block = await pub.getBlock({ blockNumber: receipt.blockNumber });
+  return { uid, txHash, attestedAt: Number(block.timestamp) };
 }
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */
@@ -280,7 +292,8 @@ export async function signVoucher(net: Network, v: ImpactVoucher): Promise<Hex> 
     chainId: net.chain.id,
     verifyingContract: net.primarySale,
   };
-  if (net.primarySaleVersion === 3) {
+  if (isRevision4Family(net)) {
+    // Generation 5 (version "4") signs the same 19 fields as revision 4; only the domain version differs.
     return wallet.signTypedData({ account, domain, types: VOUCHER_TYPES_V3, primaryType: "Voucher", message: voucherV3Message(v) });
   }
   if (net.primarySaleVersion === 2) {
@@ -393,12 +406,61 @@ const easRevokeAbi = [
 ] as const;
 
 function requireRevision4(net: Network) {
-  if (net.primarySaleVersion !== 3) throw new Error(`${net.chain.name} is not on contract revision 4`);
+  if (!isRevision4Family(net)) throw new Error(`${net.chain.name} is not on contract revision 4`);
 }
 
-/** Editions already minted for `tokenId` on TRWIV4 (0 before the first sale). */
+const trwiV5SaleTermsAbi = [
+  {
+    type: "function",
+    name: "saleTerms",
+    stateMutability: "view",
+    inputs: [{ name: "easUID", type: "bytes32" }],
+    outputs: [
+      {
+        name: "",
+        type: "tuple",
+        components: [
+          { name: "creator", type: "address" },
+          { name: "partner", type: "address" },
+          { name: "partnerFeeBps", type: "uint96" },
+          { name: "minPriceUsd", type: "uint256" },
+          { name: "maxEditions", type: "uint256" },
+          { name: "minted", type: "uint256" },
+          { name: "onSaleFrom", type: "uint256" },
+          { name: "withdrawn", type: "bool" },
+        ],
+      },
+    ],
+  },
+] as const;
+
+export interface SaleTermsOnChain {
+  creator: Hex;
+  partner: Hex;
+  partnerFeeBps: number;
+  minPriceUsd: bigint;
+  maxEditions: bigint;
+  minted: bigint;
+  onSaleFrom: number; // unix seconds
+  withdrawn: boolean;
+}
+
+/**
+ * Generation 5: the terms of one record as the token contract holds them (it reverts when the attestation is unusable, so
+ * a call right after attesting is also a check that the terms can be sold). Works before the first sale.
+ */
+export async function saleTermsOnChain(net: Network, easUid: Hex): Promise<SaleTermsOnChain> {
+  if (net.primarySaleVersion !== 4) throw new Error(`${net.chain.name} is not on contract generation 5`);
+  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  const t = await pub.readContract({ address: net.trwi, abi: trwiV5SaleTermsAbi, functionName: "saleTerms", args: [easUid] });
+  return { creator: t.creator, partner: t.partner, partnerFeeBps: Number(t.partnerFeeBps), minPriceUsd: t.minPriceUsd, maxEditions: t.maxEditions, minted: t.minted, onSaleFrom: Number(t.onSaleFrom), withdrawn: t.withdrawn };
+}
+
+/** Editions already minted for `tokenId` on TRWIV4 / TRWIV5 (0 before the first sale). */
 export async function mintedOnChain(net: Network, tokenId: bigint): Promise<bigint> {
   requireRevision4(net);
+  // Generation 5: the token number is the record's UID, and saleTerms answers before the first sale too.
+  if (net.primarySaleVersion === 4) return (await saleTermsOnChain(net, toHex(tokenId, { size: 32 }))).minted;
   const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
   const c = await pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "collection", args: [tokenId] });
   return c.minted;
@@ -423,6 +485,7 @@ export async function sendWithdraw(net: Network, easUid: Hex, reasonURI: string)
 /** Send the EAS revoke (ATTESTER key, the original attester) without waiting. Null when already revoked. */
 export async function sendRevoke(net: Network, easUid: Hex): Promise<Hex | null> {
   requireRevision4(net);
+  if (net.primarySaleVersion === 4) throw new Error("generation 5 records cannot be revoked; withdraw them instead");
   const { account, wallet, pub } = clients(net, "attester");
   const request = await notSent(async () => {
     const att = await pub.readContract({ address: net.eas, abi: easGetAttestationAbi, functionName: "getAttestation", args: [easUid] });
@@ -452,6 +515,7 @@ async function notSent<T>(f: () => Promise<T>): Promise<T> {
 /** Read-only: is the withdrawal step already in place on-chain (TRWIV4 mark or EAS revocation)? */
 export async function isStepDone(net: Network, easUid: Hex, step: "withdraw" | "revoke"): Promise<boolean> {
   requireRevision4(net);
+  if (net.primarySaleVersion === 4 && step === "revoke") return true; // nothing to revoke on generation 5
   const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
   if (step === "withdraw") {
     return pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdrawnUID", args: [easUid] });
