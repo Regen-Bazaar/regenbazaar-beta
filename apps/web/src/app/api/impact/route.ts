@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { currentNetwork } from "../../../lib/network-server";
+import { submissionInScope } from "../../../lib/network-scope";
+import { DEFAULT_NETWORK_KEY, getNetwork } from "../../../lib/networks";
 import { and, desc, inArray } from "drizzle-orm";
 import { impactSubmissions } from "@rb/db/schema";
 import { getDb } from "../../../lib/db";
@@ -12,10 +15,11 @@ export const runtime = "nodejs";
 // transparent methodology (honest about being platform-assessed beta, not third-party certified).
 export async function GET(req: Request) {
   const db = await getDb();
+  const net = await currentNetwork();
   const rows = await db
     .select()
     .from(impactSubmissions)
-    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()))
+    .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden(), submissionInScope(net, getNetwork(DEFAULT_NETWORK_KEY).chain.id)))
     .orderBy(desc(impactSubmissions.ivValue))
     .limit(200);
 

@@ -38,8 +38,9 @@ const loadBuyer = cache(async (raw: string) => {
   const db = await getDb();
   const profile = await profileByKey(db, key);
   if (!profile) return null;
-  const p: BuyerProgress = await buyerProgress(db, profile.wallet);
-  const first = (await purchaseHistory(db, profile.wallet, { limit: 1000 })).at(-1)?.date ?? null;
+  const chainId = scopeChainId(await currentNetwork());
+  const p: BuyerProgress = await buyerProgress(db, profile.wallet, new Date(), { chainId });
+  const first = (await purchaseHistory(db, profile.wallet, { limit: 1000, chainId })).at(-1)?.date ?? null;
   const ids = [...new Set(p.holdings.map((h) => h.submissionId).filter((x): x is string => !!x))];
   const tags = ids.length ? await db.select({ id: impactSubmissions.id, tags: impactSubmissions.frameworkTags }).from(impactSubmissions).where(inArray(impactSubmissions.id, ids)) : [];
   const sdgs = new Map(tags.map((t) => [t.id, sdgNumbers((t.tags as { sdg?: unknown } | null)?.sdg)]));

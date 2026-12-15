@@ -5,6 +5,7 @@ import { formatUnits } from "viem";
 import { editionEvents, holdings, impactSubmissions, listings, organizations, recordCursors } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { buyerPoints, holdingPoints, pointsPerEdition, emptyAreaPoints, IMPACT_AREAS, type AreaPoints, type PointsImpact } from "@rb/impact-engine";
+import { inChainScope } from "../network-scope";
 import { networkByChainId, tokenInstanceUrl, type NetworkKey } from "../networks";
 import { RECORDED_CHAINS, recordedCurrency, tokenGeneration, type RecordedChain } from "./contracts";
 
@@ -109,9 +110,9 @@ export interface HoldingRow {
 }
 
 /** What a wallet holds and has retired, on every network, with the points each holding gives. */
-export async function walletHoldings(db: DB, wallet: string, opts: { includeUnlisted?: boolean } = {}): Promise<HoldingRow[]> {
+export async function walletHoldings(db: DB, wallet: string, opts: { includeUnlisted?: boolean; chainId?: number } = {}): Promise<HoldingRow[]> {
   const w = normalizeWallet(wallet);
-  const rows = await db.select().from(holdings).where(eq(holdings.wallet, w));
+  const rows = (await db.select().from(holdings).where(eq(holdings.wallet, w))).filter((r) => inChainScope(r.chainId, opts.chainId));
   const live = rows
     .map((r) => ({ chainId: r.chainId, tokenContract: r.tokenContract, tokenId: String(r.tokenId), editionsHeld: Number(r.editionsHeld), editionsRetired: Number(r.editionsRetired) }))
     .filter((r) => r.editionsHeld > 0 || r.editionsRetired > 0);
@@ -158,9 +159,9 @@ export interface WalletPoints {
 }
 
 /** A buyer's impact points per area, with the three counts shown above the rings. */
-export async function walletPoints(db: DB, wallet: string): Promise<WalletPoints> {
+export async function walletPoints(db: DB, wallet: string, opts: { chainId?: number } = {}): Promise<WalletPoints> {
   const w = normalizeWallet(wallet);
-  const rows = await walletHoldings(db, w);
+  const rows = await walletHoldings(db, w, { chainId: opts.chainId });
   const points = emptyAreaPoints();
   for (const r of rows) for (const area of IMPACT_AREAS) points[area] += r.points[area];
   for (const area of IMPACT_AREAS) points[area] = Math.round(points[area] * 1e6) / 1e6;
@@ -196,7 +197,7 @@ export interface HistoryRow {
 }
 
 /** Purchase history of a wallet: what it bought and retired, newest first. Show it to the connected wallet only. */
-export async function purchaseHistory(db: DB, wallet: string, opts: { limit?: number; includeUnlisted?: boolean } = {}): Promise<HistoryRow[]> {
+export async function purchaseHistory(db: DB, wallet: string, opts: { limit?: number; includeUnlisted?: boolean; chainId?: number } = {}): Promise<HistoryRow[]> {
   const w = normalizeWallet(wallet);
   const limit = Math.min(Math.max(1, opts.limit ?? 200), 1000);
   const rows = await db
@@ -208,6 +209,7 @@ export async function purchaseHistory(db: DB, wallet: string, opts: { limit?: nu
   const listed = await listedImpacts(db, rows.map((r) => ({ chainId: r.chainId, tokenContract: r.tokenContract, tokenId: String(r.tokenId) })));
   const out: HistoryRow[] = [];
   for (const r of rows) {
+    if (!inChainScope(r.chainId, opts.chainId)) continue;
     const tokenId = String(r.tokenId);
     const l = listed.get(key(r.chainId, r.tokenContract, tokenId));
     if (!l && !opts.includeUnlisted) continue;
@@ -262,8 +264,8 @@ export async function recordStatus(db: DB, recorded: RecordedChain[] = RECORDED_
 }
 
 /** Every wallet's points in one area, highest first: the input of a buyers board. Board opt-in is applied by the caller. */
-export async function areaBoard(db: DB, area: (typeof IMPACT_AREAS)[number], opts: { limit?: number } = {}): Promise<{ wallet: string; points: number }[]> {
-  const rows = await db.select().from(holdings);
+export async function areaBoard(db: DB, area: (typeof IMPACT_AREAS)[number], opts: { limit?: number; chainId?: number } = {}): Promise<{ wallet: string; points: number }[]> {
+  const rows = (await db.select().from(holdings)).filter((r) => inChainScope(r.chainId, opts.chainId));
   const live = rows
     .map((r) => ({ chainId: r.chainId, tokenContract: r.tokenContract, tokenId: String(r.tokenId), wallet: r.wallet, editionsHeld: Number(r.editionsHeld), editionsRetired: Number(r.editionsRetired) }))
     .filter((r) => r.editionsHeld > 0 || r.editionsRetired > 0);

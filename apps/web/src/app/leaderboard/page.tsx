@@ -5,6 +5,7 @@ import { currentNetwork } from "../../lib/network-server";
 import { DOMAIN_KEYS } from "../../lib/impact-view";
 import { AREA_CHIP, AREA_ICON } from "../../lib/impact-facts";
 import { buyersBoard, creatorsBoard } from "../../lib/boards";
+import { scopeChainId } from "../../lib/network-scope";
 import { BoardCard, BuyersBoard } from "../../components/ranks/BoardMe";
 import { Icon } from "../../components/ui/Icon";
 import { Ring } from "../../components/ui/Ring";
@@ -25,9 +26,10 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
   const area: ImpactDomain = DOMAIN_KEYS.includes(sp.domain as ImpactDomain) ? (sp.domain as ImpactDomain) : DOMAIN_KEYS[0];
   const side = sp.side === "buyers" ? "buyers" : "creators";
   const db = await getDb();
-  const chainId = (await currentNetwork()).chain.id;
+  const net = await currentNetwork();
+  const chainId = net.chain.id;
   const rows = side === "creators" ? await creatorsBoard(db, area, { chainId }) : [];
-  const buyers = side === "buyers" ? await buyersBoard(db, area) : [];
+  const buyers = side === "buyers" ? await buyersBoard(db, area, { chainId: scopeChainId(net) }) : [];
   const name = AREA_CHIP[area];
 
   // Where to send a visitor from an empty board: the first other area that has creators.

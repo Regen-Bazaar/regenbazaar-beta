@@ -5,6 +5,9 @@ import { getDb } from "../lib/db";
 import { MUTED, OG_SIZE, OgFrame, emblemSrc, ogFonts } from "../lib/og";
 import { sdgNumbers } from "../lib/sdg";
 import { notHidden } from "../lib/hidden-impacts";
+import { submissionInScope } from "../lib/network-scope";
+import { currentNetwork } from "../lib/network-server";
+import { DEFAULT_NETWORK_KEY, getNetwork } from "../lib/networks";
 
 export const alt = "Regen Bazaar: you buy impact that already happened";
 export const size = OG_SIZE;
@@ -16,11 +19,12 @@ export default async function Image() {
   let emblems: string[] = [];
   try {
     const db = await getDb();
+    const net = await currentNetwork();
     const rows = await db
       .select({ id: impactSubmissions.id, domain: impactSubmissions.domain, tags: impactSubmissions.frameworkTags })
       .from(listings)
       .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
-      .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden()))
+      .where(and(inArray(impactSubmissions.status, ["verified", "tokenized"]), notHidden(), submissionInScope(net, getNetwork(DEFAULT_NETWORK_KEY).chain.id)))
       .orderBy(desc(listings.createdAt))
       .limit(60);
     // One impact per area first, so the picture shows what the marketplace holds; then the newest of the rest.

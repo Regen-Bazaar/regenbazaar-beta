@@ -5,6 +5,8 @@ import { getDb } from "../../../lib/db";
 import { clientIp, rateLimit } from "../../../lib/rate-limit";
 import { buyerProgress } from "../../../lib/purchase-record/progress";
 import { sdgNumbers } from "../../../lib/sdg";
+import { scopeChainId } from "../../../lib/network-scope";
+import { currentNetwork } from "../../../lib/network-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,7 +18,7 @@ export async function GET(req: Request) {
   if (!/^0x[0-9a-fA-F]{40}$/.test(wallet)) return NextResponse.json({ error: "not a wallet address" }, { status: 400 });
   if (!rateLimit(`my-impact:${clientIp(req)}`, 60, 60_000)) return NextResponse.json({ error: "too many requests, try again in a minute" }, { status: 429 });
   const db = await getDb();
-  const p = await buyerProgress(db, wallet);
+  const p = await buyerProgress(db, wallet, new Date(), { chainId: scopeChainId(await currentNetwork()) });
   const ids = [...new Set(p.holdings.map((h) => h.submissionId).filter((x): x is string => !!x))];
   const subs = ids.length
     ? await db.select({ id: impactSubmissions.id, tags: impactSubmissions.frameworkTags }).from(impactSubmissions).where(inArray(impactSubmissions.id, ids))

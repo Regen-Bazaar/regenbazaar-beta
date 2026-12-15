@@ -1,6 +1,6 @@
 // Levels, badges, streaks and impact units of one wallet, as a buyer and as a creator (gamification v1).
 // Reads only our own tables (purchase record + impacts); the rules are the pure functions in @rb/impact-engine.
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
 import { editionEvents, impactSubmissions, listings, organizations } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import {
@@ -28,6 +28,8 @@ import {
 } from "@rb/impact-engine";
 import { normalizeWallet, purchaseHistory, recordStatus, walletHoldings, type HoldingRow } from "./read";
 import { tokenGeneration } from "./contracts";
+import { listingChainScope } from "../network-scope";
+import { mainnetChainIds } from "../networks";
 import { notHidden } from "../hidden-impacts";
 
 const tokenKey = (chainId: number, tokenContract: string, tokenId: string) => `${chainId}:${tokenContract.toLowerCase()}:${tokenId}`;
@@ -69,11 +71,41 @@ export interface BuyerProgress {
   updatedAt: Date | null;
 }
 
-/** Everything "My impact" shows for one wallet. Own tRWI and withdrawn tRWI give no points and no badges. */
-export async function buyerProgress(db: DB, wallet: string, now = new Date()): Promise<BuyerProgress> {
+export const BETA_PIONEER_ID = "beta_pioneer";
+
+/**
+ * The one badge that carries over from the test networks (gamification question 1, default): a wallet that bought, held
+ * or listed anything there while the site was in beta. Shown on a main network, where points start at zero.
+ */
+export async function betaPioneerBadge(db: DB, wallet: string, chainId: number | undefined): Promise<Badge | null> {
+  if (chainId === undefined || !mainnetChainIds().includes(chainId)) return null; // on the test networks the whole beta is visible
   const w = normalizeWallet(wallet);
-  const holdings = await walletHoldings(db, w);
-  const history = await purchaseHistory(db, w, { limit: 1000 });
+  const [ev] = await db
+    .select({ at: sql<Date | null>`min(${editionEvents.blockTime})` })
+    .from(editionEvents)
+    .where(and(eq(editionEvents.wallet, w), notInArray(editionEvents.chainId, mainnetChainIds())));
+  const [li] = await db
+    .select({ at: sql<Date | null>`min(${listings.createdAt})` })
+    .from(listings)
+    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, notInArray(listings.chainId, mainnetChainIds())));
+  const times = [ev?.at, li?.at].filter((x): x is Date => !!x).map((x) => new Date(x));
+  if (!times.length) return null;
+  return {
+    id: BETA_PIONEER_ID,
+    family: "buyer",
+    name: "Beta pioneer",
+    rule: "Took part while Regen Bazaar was in beta, on the test networks",
+    icon: "star",
+    earned: true,
+    earnedAt: new Date(Math.min(...times.map((t) => t.getTime()))),
+  };
+}
+
+/** Everything "My impact" shows for one wallet. Own tRWI and withdrawn tRWI give no points and no badges. */
+export async function buyerProgress(db: DB, wallet: string, now = new Date(), opts: { chainId?: number } = {}): Promise<BuyerProgress> {
+  const w = normalizeWallet(wallet);
+  const holdings = await walletHoldings(db, w, { chainId: opts.chainId });
+  const history = await purchaseHistory(db, w, { limit: 1000, chainId: opts.chainId });
   const counted = holdings.filter((h) => !h.ownImpact);
 
   const points = emptyAreaPoints();
@@ -88,6 +120,7 @@ export async function buyerProgress(db: DB, wallet: string, now = new Date()): P
     tokenSales.set(k, { maxEditions: h.maxEditions ?? 0, bought: sales.get(k) ?? [] });
   }
   const events: WalletEvent[] = history.map((e) => ({ kind: e.kind, time: e.date, token: tokenKey(e.chainId, e.tokenContract, e.tokenId), editions: e.editions }));
+  const pioneer = await betaPioneerBadge(db, w, opts.chainId);
   const badges = buyerBadges({
     wallet: w,
     holdings: holdings.map((h) => ({
@@ -127,7 +160,7 @@ export async function buyerProgress(db: DB, wallet: string, now = new Date()): P
     trwiCount: live.length,
     editionsHeld: live.reduce((n, h) => n + h.editionsHeld, 0),
     editionsRetired: counted.reduce((n, h) => n + h.editionsRetired, 0),
-    badges,
+    badges: pioneer ? [...badges, pioneer] : badges,
     impactBadges: iBadges,
     closest: closestBadge([...badges, ...iBadges]),
     units,
@@ -170,7 +203,7 @@ export interface CreatorProgress {
 
 /**
  * THE count of a creator's verified impacts: impacts a validator verified (verified or tokenized) that are listed and
- * not withdrawn, per payout wallet (lower case). `chainId` narrows it to one network; without it all networks count.
+ * not withdrawn, per payout wallet (lower case). `chainId` narrows it to one network; without it every test network counts (never a main network).
  * The ranks board, the impact page's creator block and the creator profile all read this one function.
  */
 export async function verifiedImpactCounts(db: DB, opts: { chainId?: number; wallet?: string } = {}): Promise<Map<string, number>> {
@@ -183,7 +216,7 @@ export async function verifiedImpactCounts(db: DB, opts: { chainId?: number; wal
         isNull(listings.withdrawnAt),
         inArray(impactSubmissions.status, ["verified", "tokenized"]),
         notHidden(),
-        opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined,
+        listingChainScope(opts.chainId),
         opts.wallet ? sql`lower(${listings.beneficiary}) = ${normalizeWallet(opts.wallet)}` : undefined,
       ),
     )
@@ -222,7 +255,7 @@ export async function creatorProgress(db: DB, wallet: string, opts: { chainId?: 
     .from(listings)
     .innerJoin(impactSubmissions, eq(listings.submissionId, impactSubmissions.id))
     .innerJoin(organizations, eq(impactSubmissions.orgId, organizations.id))
-    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, notHidden(), opts.chainId !== undefined ? eq(listings.chainId, opts.chainId) : undefined));
+    .where(and(sql`lower(${listings.beneficiary}) = ${w}`, notHidden(), listingChainScope(opts.chainId)));
 
   // Sales: purchases of each listing's token on the contract generation it is sold on.
   const all = rows.length
@@ -275,7 +308,7 @@ export async function creatorProgress(db: DB, wallet: string, opts: { chainId?: 
     points: creatorPoints(impacts).points,
     levels,
     nextUp: nextUp(levels),
-    badges: creatorBadges(impacts),
+    badges: [...creatorBadges(impacts), ...((await betaPioneerBadge(db, w, opts.chainId)) ?? [])],
     impactBadges: impactBadges(units),
     units,
     verifiedImpacts: await verifiedImpactCount(db, w, opts.chainId),
