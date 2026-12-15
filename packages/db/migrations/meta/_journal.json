@@ -239,6 +239,13 @@
       "when": 1797010000000,
       "tag": "0033_network_sales",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1797020000000,
+      "tag": "0034_sanctions",
+      "breakpoints": true
     }
   ]
 }

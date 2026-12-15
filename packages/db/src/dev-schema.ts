@@ -223,6 +223,18 @@ CREATE TABLE IF NOT EXISTS "impact_marks" (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "impact_marks_log_idx" ON "impact_marks" USING btree ("chain_id","tx_hash","log_index");
 CREATE INDEX IF NOT EXISTS "impact_marks_uid_idx" ON "impact_marks" USING btree ("chain_id","eas_uid");
+CREATE TABLE IF NOT EXISTS "sanctioned_addresses" (
+  "address" varchar(42) PRIMARY KEY NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE TABLE IF NOT EXISTS "sanctions_meta" (
+  "id" integer PRIMARY KEY NOT NULL,
+  "loaded_at" timestamp with time zone,
+  "address_count" integer,
+  "list_bytes" integer,
+  "last_attempt_at" timestamp with time zone,
+  "last_error" text
+);
 CREATE TABLE IF NOT EXISTS "rate_hits" (
   "key" varchar(200) NOT NULL,
   "window_start" bigint NOT NULL,

@@ -50,6 +50,8 @@ export type LogAction =
   | "withdraw_reject"
   | "edition_limit_lift"
   | "sales_switch"
+  | "sanctions_hit"
+  | "sanctions_stale"
   | "photo_hide"
   | "photo_show"
   | "creator_stop_sales"

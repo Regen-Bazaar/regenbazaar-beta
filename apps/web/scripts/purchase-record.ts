@@ -1,6 +1,7 @@
 // Purchase record job, command line (runs in the `recorder` container; needs DATABASE_URL).
 //   node --import tsx scripts/purchase-record.ts loop            keep the record current (every RECORD_INTERVAL_SECONDS, default 60)
 //   node --import tsx scripts/purchase-record.ts sync            read every network up to now, once (also the first backfill)
+//   node --import tsx scripts/purchase-record.ts sanctions        download the OFAC sanctions list now
 //   node --import tsx scripts/purchase-record.ts status          rows per network and kind, last block read
 //   node --import tsx scripts/purchase-record.ts wallet 0x...    points, holdings and history of one wallet
 //   node --import tsx scripts/purchase-record.ts progress 0x...  levels, badges and streak of one wallet, as buyer and as creator
@@ -11,6 +12,7 @@ import { syncAll, clearRecord, type ChainSyncResult } from "../src/lib/purchase-
 import { purchaseHistory, recordStatus, walletHoldings, walletPoints } from "../src/lib/purchase-record/read.ts";
 import { buyerProgress, creatorProgress } from "../src/lib/purchase-record/progress.ts";
 import { notifyOnce } from "../src/lib/notify.ts";
+import { listStatus, refreshSanctions, REFRESH_MS } from "../src/lib/sanctions.ts";
 
 const [cmd, ...args] = process.argv.slice(2);
 const url = process.env.DATABASE_URL;
@@ -64,9 +66,30 @@ async function notifyLoop() {
   }
 }
 
+// The official US sanctions list (OFAC SDN file): downloaded when the stored one is older than 20 hours, tried again every
+// hour after a failure. A failed or odd-looking download never replaces the last good list (lib/sanctions.ts).
+async function sanctionsLoop() {
+  line({ at: new Date().toISOString(), msg: "sanctions list job started" });
+  while (!stopping) {
+    try {
+      const s = await listStatus(db);
+      if (!s.loadedAt || Date.now() - s.loadedAt.getTime() > REFRESH_MS) {
+        const r = await refreshSanctions(db);
+        line({ at: new Date().toISOString(), sanctions: r });
+      }
+    } catch (e) {
+      line({ at: new Date().toISOString(), sanctions: { error: String(e).slice(0, 300) } });
+    }
+    for (let waited = 0; waited < 3_600_000 && !stopping; waited += 1000) await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+
 try {
   if (cmd === "loop") {
-    await Promise.all([loop(), notifyLoop()]);
+    await Promise.all([loop(), notifyLoop(), sanctionsLoop()]);
+  } else if (cmd === "sanctions") {
+    print(await refreshSanctions(db));
+    print(await listStatus(db));
   } else if (cmd === "sync") {
     const results = await syncAll(db);
     print(results);
