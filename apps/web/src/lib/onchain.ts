@@ -512,8 +512,9 @@ export async function sendWithdraw(net: Network, easUid: Hex, reasonURI: string)
     const done = await pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdrawnUID", args: [easUid] });
     if (done) return null;
     // No duplicate: a transaction of this key that is still pending may be the same step sent by an attempt whose lease ran out.
-    const [mined, pending] = await Promise.all([pub.getTransactionCount({ address: account.address, blockTag: "latest" }), pub.getTransactionCount({ address: account.address, blockTag: "pending" })]);
-    const waiting = pendingSendError(mined, pending);
+    // A node that does not answer the pending count cannot tell us anything: the send then goes ahead as before.
+    const counts = await Promise.all([pub.getTransactionCount({ address: account.address, blockTag: "latest" }), pub.getTransactionCount({ address: account.address, blockTag: "pending" })]).catch(() => null);
+    const waiting = counts ? pendingSendError(counts[0], counts[1]) : null;
     if (waiting) throw new Error(waiting);
     const sim = await pub.simulateContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdraw", args: [easUid, reasonURI], account, chain: net.chain });
     return sim.request;
