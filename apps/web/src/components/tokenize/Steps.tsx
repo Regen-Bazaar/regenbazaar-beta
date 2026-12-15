@@ -99,7 +99,7 @@ export function StepWhat({ f, set, err, saleSymbol, connected }: StepProps & { s
           label={`Payout wallet, receives ${saleSymbol}`}
           icon="wallet"
           error={err("payoutWallet")}
-          hint="Every sale pays this wallet directly, in the same transaction. It is the wallet you connect: you sign the impact with it before sending, so nobody can send an impact paid to a wallet they do not hold. Use a regular wallet: a multisig cannot sign the impact."
+          hint="Every sale pays this wallet directly, in the same transaction. It is the wallet you connect: you sign the impact with it before sending, so nobody can send an impact paid to a wallet they do not hold. Once the impact is approved this wallet cannot be changed. Use a regular wallet: a multisig cannot sign the impact."
         >
           <input
             id="wallet"
