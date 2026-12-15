@@ -84,10 +84,10 @@ export function encodeImpactClaimV3(creator: Hex, impactValueWei: bigint, metada
     x.transferable,
     BigInt(t.maxEditions),
     t.minPriceUsd,
-    t.partnerFeeBps,
-    t.royaltyBps,
-    t.resaleFeeBps,
-    t.resalePartnerBps,
+    BigInt(t.partnerFeeBps),
+    BigInt(t.royaltyBps),
+    BigInt(t.resaleFeeBps),
+    BigInt(t.resalePartnerBps),
   ]);
 }
 
