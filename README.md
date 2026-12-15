@@ -11,16 +11,16 @@
 <p align="center"><img src=".github/assets/2-marketplace.png" width="820" alt="Marketplace: cards with the work done, proof level, Impact Value and price of one edition"></p>
 
 > Public beta on three test networks: **Arbitrum Sepolia**, **Celo Sepolia** and **Robinhood Chain testnet**.
-> Buyers pay in test tokens, and the impacts and creators in the app are samples.
+> Buyers pay in test tokens, and the impacts and organisations in the app are samples.
 
 This repository holds the app, the smart contracts and the scoring engine of Regen Bazaar, a marketplace for
-**tokenized real-world impact (tRWI)**. A creator (an NGO, an informal group or one person) describes work already
+**tokenized real-world impact (tRWI)**. An impact creator (a foundation, a community or one person) describes work already
 done in one of six areas: environment, animals, education, poverty, social, health. A validator checks the proof,
-and the impact is listed in 100 editions. A buyer purchases editions, and the creator is paid in the same transaction.
+and the impact is listed in 100 editions. A buyer purchases editions, and the people who did the work are paid in the same transaction.
 
 ## From description to purchase
 
-1. **Extract.** An LLM reads the creator's text and lists actions with quantities. The creator checks the list.
+1. **Extract.** An LLM reads the impact creator's text and lists actions with quantities. The impact creator checks the list.
 2. **Score.** `packages/impact-engine` converts quantities to physical units and computes the Impact Value with a
    deterministic, versioned formula (methodology v0.2): `area score = Σ units × AW × SM × ESM × S`,
    `IV = Σ area score × k`. The LLM has no part in the score.
@@ -60,9 +60,9 @@ the previous version. A revision is a set of contracts, and each contract in it 
 | TRWI (ERC-1155, UUPS proxy) | [`0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da`](https://explorer.testnet.chain.robinhood.com/address/0x6F2C6F81DDd35199d2e015710c61CC6D8B5de9da) |
 | Example purchase with a partner share | [`0xea018465…`](https://explorer.testnet.chain.robinhood.com/tx/0xea018465f438220f00aff9cd172254556d6bcb110ae6d90e61bf472133d1b338) |
 
-**How a sale is split.** The platform takes 2.5% and the creator receives the rest, 97.5% in both revision 4 examples
-above. If a partner organisation brought the impact, it receives a fixed share from the creator's part. In the
-Robinhood example the split is 92.5% creator, 5% partner, 2.5% platform. The contract sets upper limits for any sale:
+**How a sale is split.** The platform takes 2.5% and the impact creator receives the rest, 97.5% in both revision 4 examples
+above. If a partner organisation brought the impact, it receives a fixed share from the impact creator's part. In the
+Robinhood example the split is 92.5% impact creator, 5% partner, 2.5% platform. The contract sets upper limits for any sale:
 10% for the platform, 10% for a partner, 15% for both together.
 
 **What revision 4 changed:**

@@ -153,7 +153,7 @@ export async function checkCleanupSale(
     return unread(e);
   }
   if (!ownership) {
-    return refuse(422, `${name} was submitted by ${cleanup.submitter}, which is not the creator's wallet and not a Safe the creator owns`, cleanup);
+    return refuse(422, `${name} was submitted by ${cleanup.submitter}, which is not the impact creator's wallet and not a Safe the impact creator owns`, cleanup);
   }
   if (!cleanup.beforePhotoCid.trim() || !cleanup.afterPhotoCid.trim()) return refuse(422, `${name} has no before and after photos`, cleanup);
   const sale = { cleanup, ownerWallet: owner, ownership, readAt };

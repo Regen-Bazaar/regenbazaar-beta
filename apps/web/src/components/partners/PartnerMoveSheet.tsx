@@ -14,7 +14,7 @@ const n = (count: number, one: string, many: string) => `${count} ${count === 1 
 const COPY: Record<Move, { title: (name: string) => string; button: string; keep: string; reason: "none" | "optional" | "required"; label: string; placeholder?: string }> = {
   close: { title: (name) => `Pause new impacts for ${name}?`, button: "Sign and pause", keep: "Keep it open", reason: "optional", label: "Reason, the partner reads it (if you want to say)" },
   reopen: { title: (name) => `Open new impacts for ${name} again?`, button: "Sign and open", keep: "Keep it paused", reason: "none", label: "" },
-  suspend: { title: (name) => `Stop the sales of ${name}?`, button: "Sign and stop the sales", keep: "Keep them on sale", reason: "required", label: "Reason, for the partner and its creators", placeholder: "What you found and what you are checking" },
+  suspend: { title: (name) => `Stop the sales of ${name}?`, button: "Sign and stop the sales", keep: "Keep them on sale", reason: "required", label: "Reason, for the partner and its impact creators", placeholder: "What you found and what you are checking" },
   resume: { title: (name) => `Resume the sales of ${name}?`, button: "Sign and resume", keep: "Keep them stopped", reason: "none", label: "" },
   end: { title: (name) => `End the partnership with ${name}?`, button: "Sign and end", keep: "Keep the partner", reason: "required", label: "Reason, the partner reads it" },
 };
@@ -36,7 +36,7 @@ export function PartnerMoveSheet({ move, name, selling, creators, busy, error, r
             <div className="note note-bad">
               <Icon name="alert" />
               <div>
-                <b>{n(creators, "creator stops", "creators stop")} earning</b>
+                <b>{n(creators, "impact creator stops", "impact creators stop")} earning</b>
                 Use this for suspected fraud or a stolen wallet. For new impacts only, use “Pause new impacts”. A purchase already started can still finish within an hour.
               </div>
             </div>
@@ -49,7 +49,7 @@ export function PartnerMoveSheet({ move, name, selling, creators, busy, error, r
               </li>
               <li>
                 <Icon name="users" />
-                Creators can no longer pick it
+                Impact creators can no longer pick it
               </li>
               <li>
                 <Icon name="lock" />
@@ -58,7 +58,7 @@ export function PartnerMoveSheet({ move, name, selling, creators, busy, error, r
             </ul>
           )}
           {move === "resume" && <p className="text-muted">Its impacts can be bought again.</p>}
-          {move === "reopen" && <p className="text-muted">Creators can pick it again.</p>}
+          {move === "reopen" && <p className="text-muted">Impact creators can pick it again.</p>}
           {c.reason !== "none" && (
             <label>
               <span className="field-label">{c.label}</span>

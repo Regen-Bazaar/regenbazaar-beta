@@ -199,7 +199,7 @@ export async function loadCabinet(db: DB, partnerId: string): Promise<Cabinet | 
     if (l.partnerId !== partnerId) [status, why] = ["removed", "By Regen Bazaar"];
     else if (l.withdrawnAt) [status, why] = ["withdrawn", l.withdrawnReason];
     else if (sold !== null && sold >= l.maxEditions) status = "sold";
-    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the creator" : l.pausedByRequestAt ? (openAsks.get(l.id)?.toLowerCase() === l.beneficiary.toLowerCase() ? "The creator asked to withdraw it" : "A validator asked for a review") : state === "suspended" ? `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}` : "Paused by Regen Bazaar"];
+    else if (!l.active) [status, why] = ["paused", l.pausedByCreatorAt ? "Stopped by the impact creator" : l.pausedByRequestAt ? (openAsks.get(l.id)?.toLowerCase() === l.beneficiary.toLowerCase() ? "The impact creator asked to withdraw it" : "A validator asked for a review") : state === "suspended" ? `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}` : "Paused by Regen Bazaar"];
     else if (!net || l.contractGeneration !== contractGenerationOf(net)) [status, why] = ["paused", "Listed on the previous contracts"];
     else if (state === "suspended") [status, why] = ["paused", `Regen Bazaar stopped your sales${p.stateAt ? ` on ${shortDay(p.stateAt)}` : ""}`];
     const level = /^P([1-4])$/.exec(r.proofLevel ?? "");

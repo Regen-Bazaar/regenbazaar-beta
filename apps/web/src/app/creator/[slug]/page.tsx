@@ -49,7 +49,7 @@ const loadCreator = cache(async (slug: string) => {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const org = await loadCreator(slug);
-  if (!org) return { title: "Creator not found", robots: { index: false } };
+  if (!org) return { title: "Impact creator not found", robots: { index: false } };
   return {
     title: org.name,
     description: `Verified impact by ${org.name} on Regen Bazaar: impacts, levels in each area and badges.`,
@@ -101,7 +101,7 @@ export default async function CreatorProfile({ params }: { params: Promise<{ slu
         {since && (
           <span className="fact text-muted">
             <Icon name="shield" />
-            creator since {monthYear(since)}
+            on Regen Bazaar since {monthYear(since)}
           </span>
         )}
       </div>

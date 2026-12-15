@@ -7,7 +7,7 @@ export function SaleSplit({ partner }: { partner: { name: string; feeBps: number
     <div className="mt-2 flex items-baseline justify-between gap-3 text-sm text-muted">
       <span>Payment goes to</span>
       <span className="text-right">
-        creator {bpsToPercent(split.creator)}
+        impact creator {bpsToPercent(split.creator)}
         {partner && (
           <>
             {" "}· {partner.name} {bpsToPercent(split.partner)}

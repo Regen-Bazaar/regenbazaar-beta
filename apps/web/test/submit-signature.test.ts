@@ -117,7 +117,7 @@ test("a signature is used once", async () => {
 
 test("a signature for another network, statement or site is refused", async () => {
   assert.equal((await send(await signed(fresh(), reportOf(), { chainId: CHAIN === 1 ? 10 : 1 }))).status, 401);
-  assert.equal((await send(await signed(fresh(), reportOf(), { statement: "Sign in to Regen Bazaar as creator" }))).status, 401);
+  assert.equal((await send(await signed(fresh(), reportOf(), { statement: "Sign in to Regen Bazaar as impact creator" }))).status, 401);
   assert.equal((await send(await signed(fresh(), reportOf()), "https://evil.example")).status, 403);
 });
 

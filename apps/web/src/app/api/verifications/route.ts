@@ -232,7 +232,7 @@ export async function POST(req: Request) {
   const note = typeof body.note === "string" ? body.note.trim() : "";
   if (note.length > MAX_REASON_CHARS) return NextResponse.json({ error: `the reason is limited to ${MAX_REASON_CHARS} characters` }, { status: 422 });
   if ((decision === "reject" || decision === "request_info") && note.length < MIN_REASON_CHARS) {
-    return NextResponse.json({ error: "a public reason is required to reject or to request more proof (the creator and buyers will read it)" }, { status: 422 });
+    return NextResponse.json({ error: "a public reason is required to reject or to request more proof (the impact creator and buyers will read it)" }, { status: 422 });
   }
   const internalNote = typeof body.internalNote === "string" ? body.internalNote.trim() : "";
   if (internalNote.length > 4000) return NextResponse.json({ error: "an internal note is limited to 4000 characters" }, { status: 422 });

@@ -295,7 +295,7 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                 <Steps steps={words} numbered={false} />
                 <p className="hint">
                   <Icon name="drop" />
-                  This is a test version: every impact and creator here is a sample, and no real money moves.
+                  This is a test version: every impact and organisation here is a sample, and no real money moves.
                 </p>
               </section>
               <FeedbackButton label="Something unclear? Tell us where you got stuck" />

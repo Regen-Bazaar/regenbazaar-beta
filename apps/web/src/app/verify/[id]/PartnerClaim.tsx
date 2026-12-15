@@ -52,7 +52,7 @@ export function PartnerClaim({ claim, named, record }: { claim: ReviewClaim | nu
         <span className="field-label">Partner</span>
         <div className="card p-4">
           <b>No partner</b>
-          <p className="hint !mt-1">The creator named none, so none can be added.</p>
+          <p className="hint !mt-1">The impact creator named none, so none can be added.</p>
         </div>
       </div>
     );
@@ -72,8 +72,8 @@ export function PartnerClaim({ claim, named, record }: { claim: ReviewClaim | nu
     fact = <Fact icon="pause" warn>New impacts of {claim.name} are paused</Fact>;
     line = <Line icon="clock">Wait until it takes impacts again, or verify without a partner.</Line>;
   } else if (claim.self) {
-    fact = <Fact icon="alert" warn>The creator&apos;s wallet is {claim.self === "member" ? `in ${claim.name}'s team` : `${claim.name}'s payout wallet`}</Fact>;
-    line = <Line icon="users">A partner cannot be the creator of the same impact. Verify it without a partner, or reject it.</Line>;
+    fact = <Fact icon="alert" warn>The impact creator&apos;s wallet is {claim.self === "member" ? `in ${claim.name}'s team` : `${claim.name}'s payout wallet`}</Fact>;
+    line = <Line icon="users">A partner cannot be the impact creator of the same impact. Verify it without a partner, or reject it.</Line>;
   } else if (claim.kind === "machine") {
     fact = <Fact icon={record ? "check" : "link"} warn={!record}>{record ? `The ${claim.name} record typed below is read before the impact is listed` : `Type the ${claim.name} cleanup number below`}</Fact>;
     if (!record) line = <Line icon="store">Without the record this impact is verified without a partner.</Line>;
@@ -84,7 +84,7 @@ export function PartnerClaim({ claim, named, record }: { claim: ReviewClaim | nu
         <Icon name="clock" />
         <div>
           <b>Wait for its answer, or verify without a partner</b>
-          If you verify now, the creator gets {creator} and no partner can be added later.
+          If you verify now, the impact creator gets {creator} and no partner can be added later.
         </div>
       </div>
     );
@@ -107,11 +107,11 @@ export function PartnerClaim({ claim, named, record }: { claim: ReviewClaim | nu
           <PartnerLogo partner={claim} />
           <div>
             <b>{claim.name}</b>
-            <span className="label">the creator named it as partner</span>
+            <span className="label">the impact creator named it as partner</span>
           </div>
         </div>
         <ul className="flex flex-col gap-2">
-          <Fact>Named in what the creator signed, {day(named)}</Fact>
+          <Fact>Named in what the impact creator signed, {day(named)}</Fact>
           {fact}
         </ul>
         {attach && (

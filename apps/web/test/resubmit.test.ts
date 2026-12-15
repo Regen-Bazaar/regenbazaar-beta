@@ -78,7 +78,7 @@ async function impactOf(wallet: string, status: "rejected" | "pending_verificati
     .values({
       orgId: org.id,
       title: "Reef cleanup, Koh Tao",
-      description: "We collected 200 kg of plastic.\n\nAlso, in the creator's words: we painted a sign",
+      description: "We collected 200 kg of plastic.\n\nAlso, in their own words: we painted a sign",
       status,
       methodologyVersion: "v0.2",
       chainId: 421614,
@@ -121,6 +121,13 @@ test("the form sent again rebuilds the same text", async () => {
   const id = await impactOf(w);
   const f = formOf(await row(id), "Green Coast Community", w);
   assert.equal(fullDescription(f), (await row(id)).description);
+});
+
+test("an impact stored with the earlier prefix still opens with its action in own words", async () => {
+  const w = fresh();
+  const old = { ...(await row(await impactOf(w))), description: "We collected 200 kg of plastic.\n\nAlso, in the creator's words: we painted a sign" };
+  const f = formOf(old, "Green Coast Community", w);
+  assert.deepEqual([f.description, f.otherActions], ["We collected 200 kg of plastic.", "we painted a sign"]);
 });
 
 test("no sign-in, another wallet or a foreign site cannot edit or resend", async () => {

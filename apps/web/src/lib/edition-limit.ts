@@ -52,7 +52,7 @@ export function editionLimit(f: LimitFacts): LimitState {
 export function editionLimitError(state: LimitState, minted: number, amount: number): string | null {
   if (minted + amount <= state.cap) return null;
   return state.limited
-    ? `${state.cap} of ${state.of} editions are available now (new creator or proof P1); the rest opens after confirmation`
+    ? `${state.cap} of ${state.of} editions are available now (new impact creator or proof P1); the rest opens after confirmation`
     : "no editions left";
 }
 

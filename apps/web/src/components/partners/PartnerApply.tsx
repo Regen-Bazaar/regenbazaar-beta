@@ -46,7 +46,7 @@ const WhatNext = () => (
           { icon: "eye", title: "We read it", text: "Usually 2 days" },
           { icon: "chat", title: "We write to you", text: "And agree on the details" },
           { icon: "link", title: "You get a link and sign the terms" },
-          { icon: "store", title: "Creators can name you" },
+          { icon: "store", title: "Impact creators can name you" },
         ]}
       />
     </div>
@@ -199,7 +199,7 @@ function Answer({ application: a, onAgain, children }: { application: MyApplicat
               sent,
               { mark: "done", icon: "check", title: "Read", text: a.decidedAt ? date(a.decidedAt) : undefined },
               { mark: a.linkUntil ? "now" : "done", icon: "link", title: "Your invitation link is in the message", text: a.linkUntil ? `It works once, until ${date(a.linkUntil)}` : undefined },
-              { icon: "store", title: "Creators can name you" },
+              { icon: "store", title: "Impact creators can name you" },
             ],
           ]
         : [
@@ -370,7 +370,7 @@ function Form({ start, sent, changed }: { start: ApplicationFields; sent: () => 
               </span>
             )}
           </div>
-          {text("whoDoes", "Who does it", hint("users", "Your users, members or volunteers. If you do the work yourself, tokenize it as a creator."), true)}
+          {text("whoDoes", "Who does it", hint("users", "Your users, members or volunteers. If you do the work yourself, tokenize it as an impact creator."), true)}
           <div className="pc-two">
             {text("countries", "Countries")}
             {text("volume", "How much in a month, roughly")}

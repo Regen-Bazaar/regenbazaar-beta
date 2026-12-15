@@ -25,7 +25,7 @@ const HOW: [IconName, string, string][] = [
   ["sprout", "Do", "the work on the ground"],
   ["camera", "Show", "the proof"],
   ["shield", "Verified", "by a validator"],
-  ["wallet", "Sold", "creator is paid at once"],
+  ["wallet", "Sold", "impact creator is paid at once"],
 ];
 
 const STEPS: [IconName, string][] = [
@@ -70,7 +70,7 @@ export default async function Home() {
   const topKinds = [...kinds.entries()].sort((a, b) => b[1].impacts - a[1].impacts || a[0].localeCompare(b[0])).slice(0, 4);
   const counts: { icon: IconName; num: string; label: string }[] = [
     { icon: "shield", num: verified.length.toLocaleString("en-US"), label: verified.length === 1 ? "verified impact" : "verified impacts" },
-    { icon: "users", num: new Set(verified.map((v) => v.orgId)).size.toLocaleString("en-US"), label: "creators" },
+    { icon: "users", num: new Set(verified.map((v) => v.orgId)).size.toLocaleString("en-US"), label: "impact creators" },
     ...topKinds.map(([, k]) => ({ icon: k.icon, num: fmtQty(k.total), label: k.noun })),
   ];
 

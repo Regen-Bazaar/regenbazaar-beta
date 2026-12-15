@@ -11,7 +11,7 @@ import { BackLink, CreatorCard, SdgList } from "../../../../components/impact/pa
 import { Icon } from "../../../../components/ui/Icon";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Creator's description", robots: { index: false } };
+export const metadata = { title: "Impact creator's description", robots: { index: false } };
 
 type OldLine = { actionType: string; quantity: number; raw: number };
 
@@ -31,7 +31,7 @@ export default async function ReportPage({ params }: { params: Promise<{ id: str
   return (
     <main className="page-wrap flex max-w-3xl flex-col gap-5 py-4 lg:py-8">
       <BackLink href={`/submission/${s.id}`}>Impact page</BackLink>
-      <h1 className="text-[1.875rem] lg:text-[2.5rem]">Creator&apos;s description</h1>
+      <h1 className="text-[1.875rem] lg:text-[2.5rem]">Impact creator&apos;s description</h1>
       <p className="quote">{s.description}</p>
       <CreatorCard name={d.org.name} sub={`wrote this description, ${dateText(s.createdAt)}`} />
 

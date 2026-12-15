@@ -88,9 +88,9 @@ export interface ClaimedImpact {
 export async function attachCheck(db: DB, p: Partner, impact: ClaimedImpact, creator: string): Promise<{ ok: true; kind: ConfirmationKind } | { ok: false; error: string }> {
   const refuse = (error: string) => ({ ok: false as const, error });
   if (!p.active || p.status !== "active") return refuse("partner not found or not active");
-  if (impact.claimedPartnerId !== p.id) return refuse(`the creator did not name ${p.name} in what they signed, so it cannot be attached`);
+  if (impact.claimedPartnerId !== p.id) return refuse(`the impact creator did not name ${p.name} in what they signed, so it cannot be attached`);
   const self = await creatorIsPartner(db, p, creator);
-  if (self) return refuse(`the creator's wallet is ${self === "payout" ? `${p.name}'s payout wallet` : `in ${p.name}'s team`}: a partner cannot be the creator of the same impact`);
+  if (self) return refuse(`the impact creator's wallet is ${self === "payout" ? `${p.name}'s payout wallet` : `in ${p.name}'s team`}: a partner cannot be the impact creator of the same impact`);
   const kind = confirmationKind(p);
   if (kind === "member") {
     const a = await currentAnswer(db, impact, p.id);

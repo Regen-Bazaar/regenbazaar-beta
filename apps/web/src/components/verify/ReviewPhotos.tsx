@@ -47,7 +47,7 @@ export function ReviewPhotos({
         <Icon name="camera" />
         <div>
           <b>No photos attached</b>
-          The creator uploaded no photo. Dated and placed photos are the usual ground for level 2.
+          The impact creator uploaded no photo. Dated and placed photos are the usual ground for level 2.
         </div>
       </div>
     );
@@ -56,7 +56,7 @@ export function ReviewPhotos({
     <div className="flex flex-col gap-3">
       <p className="vf-sub !mt-0">
         {photos.length} original{photos.length === 1 ? "" : "s"}
-        {hiddenCount ? `, ${hiddenCount} hidden` : ""}. The creator confirmed the right to publish.
+        {hiddenCount ? `, ${hiddenCount} hidden` : ""}. The impact creator confirmed the right to publish.
       </p>
       {error && <p className="errtxt">{error}</p>}
       <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -68,7 +68,7 @@ export function ReviewPhotos({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={`/api/media/${p.id}`}
-                alt={`Photo ${i + 1} from the creator`}
+                alt={`Photo ${i + 1} from the impact creator`}
                 loading="lazy"
                 className={`aspect-[4/3] w-full rounded-xl bg-raised object-cover ${p.cover ? "outline outline-2 outline-offset-2 outline-[var(--rb-primary)]" : ""} ${p.hidden ? "opacity-40" : ""}`}
               />

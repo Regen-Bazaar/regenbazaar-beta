@@ -337,7 +337,7 @@ export function ActivateView({ partnerId, sign, adminToken, done, newLink, taken
         </li>
         <li className="fact">
           <Icon name="users" />
-          {isPublic ? "Creators can name it when they tokenize" : "Creators do not see it when they tokenize"}
+          {isPublic ? "Impact creators can name it when they tokenize" : "Impact creators do not see it when they tokenize"}
         </li>
       </ul>
       <Failed text={error} />

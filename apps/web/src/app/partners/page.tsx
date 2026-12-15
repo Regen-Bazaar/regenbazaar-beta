@@ -26,7 +26,7 @@ const JOIN: [IconName, string, string][] = [
   ["text", "Apply", "say what you do and where the record is"],
   ["chat", "Answer", "we read it and write to you"],
   ["sign", "Sign", "the terms, with your wallet, no fee"],
-  ["store", "Start", "creators name you in their reports"],
+  ["store", "Start", "impact creators name you when they tokenize"],
 ];
 
 function Steps({ steps, mine }: { steps: [IconName, string, string][]; mine?: string }) {
@@ -66,7 +66,7 @@ export default async function Partners() {
         <div className="pp-lead">
           <h1>Partners bring impact here</h1>
           <p>
-            A partner is an app or an organisation whose users, members or volunteers do the work. They sell it here as creators, and the partner
+            A partner is an app or an organisation whose users, members or volunteers do the work. They sell it here as impact creators, and the partner
             gets a share of each sale.
           </p>
           <Become />
@@ -134,7 +134,7 @@ export default async function Partners() {
             </span>
             <div>
               <b>Other people did the work</b>
-              <p>Your users, members or volunteers. They are the creators and get the main share.</p>
+              <p>Your users, members or volunteers. They are the impact creators and get the main share.</p>
             </div>
           </li>
           <li>
@@ -178,7 +178,7 @@ export default async function Partners() {
         </ul>
         <Link href="/tokenize" className="textlink self-start">
           <Icon name="plus" />
-          You did the work yourself? Tokenize it as a creator
+          You did the work yourself? Tokenize it as an impact creator
         </Link>
       </section>
 

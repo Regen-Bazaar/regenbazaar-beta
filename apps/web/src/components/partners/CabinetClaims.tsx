@@ -140,7 +140,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
                     </span>
                     <div>
                       <b>{claim.reports}</b>
-                      <span className="label">what the creator reports</span>
+                      <span className="label">what the impact creator reports</span>
                     </div>
                   </div>
                 )}
@@ -151,7 +151,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
                     </span>
                     <div>
                       <b className="block truncate" title={url}>{host(url)}</b>
-                      <span className="label">the creator&apos;s proof</span>
+                      <span className="label">the impact creator&apos;s proof</span>
                     </div>
                     <Icon name="out" />
                   </a>
@@ -169,7 +169,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
               <ul className="card pc-facts">
                 <li>
                   <Icon name="users" />
-                  The creator sees that you did not confirm it
+                  The impact creator sees that you did not confirm it
                 </li>
                 <li>
                   <Icon name="store" />
@@ -181,7 +181,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
                 </li>
               </ul>
               <label>
-                <span className="field-label">Why, for the creator and the validator</span>
+                <span className="field-label">Why, for the impact creator and the validator</span>
                 <textarea className="field" rows={3} maxLength={REASON_MAX} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="For example: this teacher left the network in October" />
               </label>
             </>
@@ -214,7 +214,7 @@ export function AnswerSheet({ claim, partner, wallet, onClose, onDone }: { claim
                   <dd>{claim.submissionId}</dd>
                 </div>
                 <div>
-                  <dt>Creator</dt>
+                  <dt>Impact creator</dt>
                   <dd>{claim.creatorWallet}</dd>
                 </div>
               </dl>

@@ -240,7 +240,7 @@ function LostSheet({ open, data, lost, onClose, onDone }: { open: boolean; data:
                   </span>
                   <span>
                     <b>Leave the {impactsWord(impacts)} on sale</b>
-                    <span className="label">creators go on earning; your {pctText(data.partner.feeBps)} goes to the lost wallet</span>
+                    <span className="label">impact creators go on earning; your {pctText(data.partner.feeBps)} goes to the lost wallet</span>
                   </span>
                   {!stop ? <Icon name="check" /> : <span />}
                 </button>
@@ -250,7 +250,7 @@ function LostSheet({ open, data, lost, onClose, onDone }: { open: boolean; data:
                   </span>
                   <span>
                     <b>Ask to stop their sales</b>
-                    <span className="label">their creators stop earning until it is solved</span>
+                    <span className="label">their impact creators stop earning until it is solved</span>
                   </span>
                   {stop ? <Icon name="check" /> : <span />}
                 </button>

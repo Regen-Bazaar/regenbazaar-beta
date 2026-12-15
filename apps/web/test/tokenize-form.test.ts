@@ -26,7 +26,7 @@ test("the example without a connected wallet asks for one and invents none", () 
 
 test("an empty form lists the text, title, creator, wallet and a link", () => {
   const fixes = fixList(checkForm(EMPTY_FORM)).map((x) => x.fix);
-  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add the creator name", "Connect your payout wallet", "Place the pin on the map", "Add a public link as proof"]);
+  assert.deepEqual(fixes, ["Describe what you did", "Add a title", "Add your name or organisation", "Connect your payout wallet", "Place the pin on the map", "Add a public link as proof"]);
 });
 
 test("field checks: text without numbers, wallet, dates, coordinates, costs without currency", () => {

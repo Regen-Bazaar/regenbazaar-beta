@@ -61,7 +61,7 @@ function MoveSheet({ move, data, onClose, onDone }: { move: OwnerMove | null; da
           <ul className="card pc-facts">
             <li>
               <Icon name="users" />
-              Creators can no longer pick you
+              Impact creators can no longer pick you
             </li>
             <li>
               <Icon name="store" />

@@ -205,7 +205,7 @@ export const BUYER_BADGES = [
   B("all_six", "buyer", "All six", "Level 1 or higher in all 6 impact areas", "star"),
   B("early_buyer", "buyer", "Early buyer", "Among the first 10 wallets to buy a tRWI", "flag"),
   B("closed_it", "buyer", "Closed it", "Bought the last available edition of a tRWI", "check"),
-  B("came_back", "buyer", "Came back", "Bought from the same creator in two different months", "undo"),
+  B("came_back", "buyer", "Came back", "Bought from the same impact creator in two different months", "undo"),
   B("strong_proof", "buyer", "Strong proof", "Own an edition at proof level 3 or 4", "shield"),
   B("months_3", "buyer", "3 months", "3 calendar months in a row with a purchase or a retirement", "calendar"),
   B("months_6", "buyer", "6 months", "6 calendar months in a row with a purchase or a retirement", "calendar"),

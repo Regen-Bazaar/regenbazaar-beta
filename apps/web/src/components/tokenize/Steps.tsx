@@ -83,12 +83,12 @@ export function StepWhat({ f, set, err, saleSymbol, connected }: StepProps & { s
       <fieldset className="card tk-box">
         <legend className="sr-only">Who gets paid</legend>
         <h2 aria-hidden="true">Who gets paid</h2>
-        <Field id="org" label="Creator name" icon="users" error={err("orgName")}>
+        <Field id="org" label="Your name or organisation" icon="users" error={err("orgName")}>
           <input
             id="org"
             value={f.orgName}
             onChange={(e) => set({ orgName: e.target.value.slice(0, 100) })}
-            placeholder="You or your group"
+            placeholder="Foundation, community or your own name"
             autoComplete="organization"
             className="field"
             {...invalid("org", err("orgName"))}
