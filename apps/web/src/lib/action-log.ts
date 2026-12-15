@@ -60,7 +60,7 @@ export type LogAction =
 
 export type LogEntry = {
   action: LogAction;
-  objectType?: "impact" | "listing" | "partner" | "validator" | "application";
+  objectType?: "impact" | "listing" | "partner" | "validator" | "application" | "wallet" | "network";
   objectId?: string | null;
   before?: unknown;
   after?: unknown;

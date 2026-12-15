@@ -3,7 +3,7 @@
 // paid; the case is written to the action log. Nobody is banned or frozen automatically.
 // The file is outside input: a size limit, a plain regular expression instead of a parser, every address validated and
 // stored in lower case, and a download that fails or looks wrong never replaces the last good list.
-import { desc, eq, inArray, notInArray } from "drizzle-orm";
+import { desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { actionLog, sanctionedAddresses, sanctionsMeta } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import type { Network } from "./networks";
@@ -29,9 +29,28 @@ export type Fetcher = () => Promise<Fetched>;
 
 const defaultFetcher: Fetcher = async () => {
   const res = await fetch(SDN_URL, { signal: AbortSignal.timeout(60_000), redirect: "follow" });
-  const len = Number(res.headers.get("content-length") ?? 0);
-  if (len > MAX_BYTES) return { ok: false, status: res.status, bytes: new Uint8Array() };
-  return { ok: res.ok, status: res.status, bytes: new Uint8Array(await res.arrayBuffer()) };
+  if (!res.ok || !res.body) return { ok: false, status: res.status, bytes: new Uint8Array() };
+  // Read in pieces and stop as soon as the limit is crossed, whatever the headers say (a compressed body can expand).
+  const reader = res.body.getReader();
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > MAX_BYTES) {
+      await reader.cancel().catch(() => undefined);
+      return { ok: true, status: res.status, bytes: new Uint8Array(MAX_BYTES + 1) }; // the caller refuses it as too large
+    }
+    parts.push(value);
+  }
+  const bytes = new Uint8Array(total);
+  let at = 0;
+  for (const p of parts) {
+    bytes.set(p, at);
+    at += p.length;
+  }
+  return { ok: true, status: res.status, bytes };
 };
 
 export interface RefreshResult {
@@ -61,10 +80,13 @@ export async function refreshSanctions(db: DB, fetcher: Fetcher = defaultFetcher
   if (got.bytes.length < limits.minBytes) return fail(`the file is suspiciously small (${got.bytes.length} bytes)`);
   const addresses = parseSdnAddresses(new TextDecoder("utf-8", { fatal: false }).decode(got.bytes));
   if (addresses.length < limits.minAddresses) return fail(`only ${addresses.length} addresses found; the format may have changed`);
-  const [meta] = await db.select({ n: sanctionsMeta.addressCount }).from(sanctionsMeta).where(eq(sanctionsMeta.id, 1)).limit(1);
-  if (meta?.n && addresses.length < meta.n * SHRINK_LIMIT) return fail(`the list shrank from ${meta.n} to ${addresses.length} addresses; kept the last good list`);
 
-  await db.transaction(async (tx) => {
+  // One replacement at a time (the hourly job and the manual command may overlap); the shrink check reads the previous
+  // count under the same lock, so the stored list is always exactly one accepted download.
+  const shrunk = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(7340211)`);
+    const [meta] = await tx.select({ n: sanctionsMeta.addressCount }).from(sanctionsMeta).where(eq(sanctionsMeta.id, 1)).limit(1);
+    if (meta?.n && addresses.length < meta.n * SHRINK_LIMIT) return meta.n;
     await tx.delete(sanctionedAddresses).where(notInArray(sanctionedAddresses.address, addresses));
     for (let i = 0; i < addresses.length; i += 500) {
       await tx.insert(sanctionedAddresses).values(addresses.slice(i, i + 500).map((address) => ({ address }))).onConflictDoNothing();
@@ -73,7 +95,9 @@ export async function refreshSanctions(db: DB, fetcher: Fetcher = defaultFetcher
       .insert(sanctionsMeta)
       .values({ id: 1, loadedAt: now, addressCount: addresses.length, listBytes: got.bytes.length, lastAttemptAt: now, lastError: null })
       .onConflictDoUpdate({ target: sanctionsMeta.id, set: { loadedAt: now, addressCount: addresses.length, listBytes: got.bytes.length, lastAttemptAt: now, lastError: null } });
+    return null;
   });
+  if (shrunk) return fail(`the list shrank from ${shrunk} to ${addresses.length} addresses; kept the last good list`);
   return { ok: true, count: addresses.length };
 }
 
@@ -106,7 +130,7 @@ export async function sanctionsGate(db: DB, net: Pick<Network, "chain">, parties
   const hits = await sanctionedAmong(db, named.map((p) => p.wallet));
   if (hits.length) {
     for (const p of named.filter((x) => hits.includes(x.wallet.toLowerCase()))) {
-      await logAction(db, null, { action: "sanctions_hit", objectType: "wallet", objectId: String(net.chain.id), wallet: p.wallet.toLowerCase(), note: `${p.role} wallet is on the OFAC list` });
+      await logAction(db, null, { action: "sanctions_hit", objectType: "wallet", objectId: p.wallet.toLowerCase(), wallet: p.wallet.toLowerCase(), note: `${p.role} wallet is on the OFAC list (network ${net.chain.id})` });
     }
     return { status: 403, error: "this purchase cannot be completed" };
   }
