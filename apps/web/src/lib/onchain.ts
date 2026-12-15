@@ -10,6 +10,8 @@ import {
   createPublicClient,
   createWalletClient,
   encodeAbiParameters,
+  encodeFunctionData,
+  keccak256,
   parseUnits,
   parseEventLogs,
   zeroAddress,
@@ -278,6 +280,64 @@ export async function attestImpact(
     /* keep the fallback */
   }
   return { uid, txHash, attestedAt };
+}
+
+/** What the chain says about an attestation transaction that was signed by this site. */
+export type AttestReceipt = { state: "mined"; uid: Hex; attestedAt: number } | { state: "reverted" } | { state: "unknown" };
+
+/**
+ * Generation 5: signs the attestation transaction locally and returns it with its hash, WITHOUT sending it. The caller
+ * saves the hash and the signed bytes first and only then broadcasts, so a crash can never leave a record on the chain
+ * that the site has no trace of. Sending the same bytes again is harmless (same hash, same nonce).
+ */
+export async function signAttestation(net: Network, ngo: Hex, ivDecimal: string, metadataURI: string, extra: ImpactClaimV3Extra): Promise<{ txHash: Hex; rawTx: Hex }> {
+  if (net.primarySaleVersion !== 4) throw new Error("signAttestation is for contract generation 5");
+  const { account, wallet } = clients(net, "attester");
+  const data = encodeImpactClaimV3(ngo, ivToWei(ivDecimal), metadataURI, extra);
+  const callData = encodeFunctionData({
+    abi: easAbi,
+    functionName: "attest",
+    args: [{ schema: net.schemaUID, data: { recipient: ngo, expirationTime: 0n, revocable: false, refUID: zeroHash, data, value: 0n } }],
+  });
+  const request = await wallet.prepareTransactionRequest({ account, chain: net.chain, to: net.eas, data: callData, value: 0n } as never);
+  const rawTx = await wallet.signTransaction({ ...(request as object), account } as never);
+  return { txHash: keccak256(rawTx), rawTx };
+}
+
+/** Sends signed bytes. A node that already knows the transaction is fine: the record is on its way. */
+export async function broadcastRaw(net: Network, rawTx: Hex): Promise<void> {
+  const { pub } = clients(net, "attester");
+  try {
+    await pub.sendRawTransaction({ serializedTransaction: rawTx });
+  } catch (e) {
+    const m = e instanceof Error ? e.message : String(e);
+    if (!/already known|known transaction|already imported/i.test(m)) throw e;
+  }
+}
+
+/**
+ * The outcome of an attestation transaction. With `wait` the call waits (up to two minutes) for it to be mined; without
+ * it only looks. "unknown" = no receipt yet: it may still land, or it may have been dropped, and the caller must not
+ * attest again on that basis.
+ */
+export async function attestationReceipt(net: Network, txHash: Hex, wait: boolean): Promise<AttestReceipt> {
+  const { pub } = clients(net, "attester");
+  let receipt;
+  try {
+    receipt = wait ? await pub.waitForTransactionReceipt({ hash: txHash, timeout: 120_000 }) : await pub.getTransactionReceipt({ hash: txHash });
+  } catch {
+    return { state: "unknown" };
+  }
+  if (receipt.status !== "success") return { state: "reverted" };
+  const uid = parseEventLogs({ abi: easAbi, eventName: "Attested", logs: receipt.logs })[0]?.args?.uid;
+  if (!uid) return { state: "reverted" };
+  let attestedAt = Math.floor(Date.now() / 1000); // never earlier than the chain's own time, so sales never open early
+  try {
+    attestedAt = Number((await pub.getBlock({ blockNumber: receipt.blockNumber })).timestamp);
+  } catch {
+    /* keep the fallback */
+  }
+  return { state: "mined", uid, attestedAt };
 }
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */

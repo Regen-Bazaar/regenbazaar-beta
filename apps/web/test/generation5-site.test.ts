@@ -30,6 +30,7 @@ beforeEach(async () => {
   await db.execute(sql`delete from action_log`);
   await db.execute(sql`delete from listings`);
   await db.execute(sql`delete from impact_attestations`);
+  await db.execute(sql`delete from attestation_claims`);
 });
 
 async function submission() {
@@ -39,18 +40,36 @@ async function submission() {
 
 let counter = 0;
 const uidOf = (n: number) => ("0x" + n.toString(16).padStart(2, "0").repeat(32)) as Hex;
-function chain(o: { withdrawn?: boolean; creator?: Hex; minPriceUsd?: bigint } = {}) {
-  const calls = { attest: 0, saleTerms: 0 };
-  const made: { uid: Hex; terms: { minPriceUsd: bigint; partnerFeeBps: number; maxEditions: number } }[] = [];
+type Terms = { minPriceUsd: bigint; partnerFeeBps: number; maxEditions: number };
+function chain(o: { withdrawn?: boolean; creator?: Hex; minPriceUsd?: bigint; slow?: boolean; dropBroadcast?: boolean; reverted?: boolean } = {}) {
+  const calls = { attest: 0, broadcast: 0, saleTerms: 0 };
+  const made: { uid: Hex; terms: Terms }[] = [];
+  const sent = new Map<Hex, Hex>(); // tx hash -> uid, for transactions that reached the chain
+  const signed = new Map<Hex, Hex>();
   return {
     calls,
     made,
+    sent,
     ops: {
-      attest: async (_n: unknown, _ngo: Hex, _iv: string, _uri: string, extra: { terms: { minPriceUsd: bigint; partnerFeeBps: number; maxEditions: number } }) => {
+      sign: async (_n: unknown, _ngo: Hex, _iv: string, _uri: string, extra: { terms: Terms }) => {
         calls.attest++;
+        if (o.slow) await new Promise((r) => setTimeout(r, 20));
         counter++;
-        made.push({ uid: uidOf(counter + 16), terms: extra.terms });
-        return { uid: uidOf(counter + 16), txHash: uidOf(counter + 99), attestedAt: 1_800_000_000 };
+        const uid = uidOf(counter + 16);
+        const txHash = uidOf(counter + 99);
+        made.push({ uid, terms: extra.terms });
+        signed.set(txHash, uid);
+        return { txHash, rawTx: ("0x" + txHash.slice(2) + "aa") as Hex };
+      },
+      broadcast: async (_n: unknown, rawTx: Hex) => {
+        calls.broadcast++;
+        const txHash = ("0x" + rawTx.slice(2, 66)) as Hex;
+        if (!o.dropBroadcast && signed.has(txHash)) sent.set(txHash, signed.get(txHash)!);
+      },
+      receipt: async (_n: unknown, txHash: Hex) => {
+        if (o.reverted && signed.has(txHash)) return { state: "reverted" as const };
+        const uid = sent.get(txHash);
+        return uid ? { state: "mined" as const, uid, attestedAt: 1_800_000_000 } : { state: "unknown" as const };
       },
       saleTerms: async (_n: unknown, uid: Hex): Promise<SaleTermsOnChain> => {
         calls.saleTerms++;
@@ -225,4 +244,120 @@ test("withdrawing a generation 5 impact marks it withdrawn and sends no EAS revo
   const [after] = await db.select().from(schema.listings).where(eq(schema.listings.id, l.id));
   assert.ok(after.withdrawnAt);
   assert.equal(after.active, false);
+});
+
+// ---- one attestation per impact: the claim, and a crash at each step ----
+const CHAIN_ID = net.chain.id;
+const claimRows = (id: string) => db.select().from(schema.attestationClaims).where(eq(schema.attestationClaims.submissionId, id));
+const storedFor = { metadataURI: "ipfs://first", creator: CREATOR, impactValue: "100", proofLevel: 2, methodologyVersion: "v0.2", validator: zeroAddress as Hex, partner: PARTNER, transferable: true, terms: { maxEditions: 100, minPriceUsd: "5000000", partnerFeeBps: 500, royaltyBps: 250, resaleFeeBps: 250, resalePartnerBps: 250 } };
+
+test("two approvals at the same moment attest once", async () => {
+  const id = await submission();
+  const c = chain({ slow: true });
+  const out = await Promise.allSettled([recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), recordOrReuse(db, net, id, input(10_000_000n), c.ops as never)]);
+  assert.equal(c.calls.attest, 1, "exactly one attestation was made");
+  const ok = out.filter((o) => o.status === "fulfilled");
+  assert.ok(ok.length >= 1, "one approval went through");
+  for (const o of out) if (o.status === "rejected") assert.match(String(o.reason), /being recorded by another approval/);
+  assert.equal((await db.select().from(schema.impactAttestations).where(eq(schema.impactAttestations.submissionId, id))).length, 1);
+  assert.equal((await claimRows(id)).filter((r) => r.status === "intent" || r.status === "sent").length, 0, "no claim stays open");
+});
+
+test("a claim that crashed before signing blocks others only until its lease ends", async () => {
+  const id = await submission();
+  const c = chain();
+  const lease = (ms: number) => new Date(Date.now() + ms);
+  await db.insert(schema.attestationClaims).values({ submissionId: id, chainId: CHAIN_ID, status: "intent", terms: storedFor, leaseUntil: lease(60_000) });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /being recorded by another approval/);
+  assert.equal(c.calls.attest, 0);
+  await db.update(schema.attestationClaims).set({ leaseUntil: lease(-1000) }).where(eq(schema.attestationClaims.submissionId, id));
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  assert.equal(rec.reused, false);
+  assert.equal(c.calls.attest, 1);
+  const rows = await claimRows(id);
+  assert.deepEqual(rows.map((r) => r.status).sort(), ["done", "failed"]);
+});
+
+test("a crash after the transaction was saved, before its row: the retry finds it and attests nothing", async () => {
+  const id = await submission();
+  const c = chain();
+  const txHash = uidOf(200);
+  c.sent.set(txHash, uidOf(201)); // it reached the chain
+  c.made.push({ uid: uidOf(201), terms: { minPriceUsd: 5_000_000n, partnerFeeBps: 500, maxEditions: 100 } });
+  await db.insert(schema.attestationClaims).values({ submissionId: id, chainId: CHAIN_ID, status: "sent", txHash, rawTx: "0x" + txHash.slice(2) + "aa", terms: storedFor, leaseUntil: new Date() });
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  assert.equal(rec.reused, true);
+  assert.equal(rec.uid, uidOf(201));
+  assert.equal(c.calls.attest, 0, "no second attestation");
+  const rows = await db.select().from(schema.impactAttestations).where(eq(schema.impactAttestations.submissionId, id));
+  assert.equal(rows.length, 1);
+  assert.equal((await claimRows(id))[0].status, "done");
+});
+
+test("a saved transaction with no result is sent again and never replaced by a new attestation", async () => {
+  const id = await submission();
+  const c = chain({ dropBroadcast: true }); // the node never takes it
+  const txHash = uidOf(210);
+  await db.insert(schema.attestationClaims).values({ submissionId: id, chainId: CHAIN_ID, status: "sent", txHash, rawTx: "0x" + txHash.slice(2) + "aa", terms: storedFor, leaseUntil: new Date() });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /result is not known yet/);
+  assert.equal(c.calls.attest, 0);
+  assert.equal(c.calls.broadcast, 1, "the same bytes were offered again");
+  assert.equal((await claimRows(id))[0].status, "sent", "still blocks a new attestation");
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /result is not known yet/);
+  assert.equal(c.calls.attest, 0);
+});
+
+test("a transaction that failed on the chain frees the impact for a new try", async () => {
+  const id = await submission();
+  const bad = chain({ reverted: true });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), bad.ops as never), /failed on the chain/);
+  assert.equal((await claimRows(id))[0].status, "failed");
+  const good = chain();
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), good.ops as never);
+  assert.equal(rec.reused, false);
+  assert.equal(good.calls.attest, 1);
+});
+
+test("a send that cannot reach the node keeps the claim, and the retry sends the same bytes", async () => {
+  const id = await submission();
+  const c = chain();
+  const failing = { ...c.ops, broadcast: async () => { throw new Error("node down"); } };
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), failing as never), /node down/);
+  assert.equal((await claimRows(id))[0].status, "sent");
+  assert.equal(c.calls.attest, 1);
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never); // the node is back: same bytes, same record
+  assert.equal(c.calls.attest, 1, "still one attestation");
+  assert.equal(rec.reused, true);
+});
+
+test("a signing error frees the claim at once", async () => {
+  const id = await submission();
+  const c = chain();
+  const failing = { ...c.ops, sign: async () => { throw new Error("no key"); } };
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), failing as never), /no key/);
+  assert.equal((await claimRows(id))[0].status, "failed");
+  assert.equal((await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never)).reused, false);
+});
+
+test("a node that says the slot is already used closes the claim; a plain failure keeps it", async () => {
+  const id = await submission();
+  const c = chain();
+  const taken = { ...c.ops, broadcast: async () => { throw new Error("nonce too low: next nonce 7, tx nonce 6"); } };
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), taken as never), /took the place of this record/);
+  assert.equal((await claimRows(id))[0].status, "failed");
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  assert.equal(rec.reused, false);
+  assert.equal(c.calls.attest, 2, "the refused one was dropped, a new one signed");
+});
+
+test("a record made by another approval after the first look stops this one before signing", async () => {
+  const id = await submission();
+  const c = chain();
+  // Listed already, and newer than this call's start: the other approval finished while this one was between its first look and its claim.
+  const future = new Date(Date.now() + 60_000);
+  await db.insert(schema.impactAttestations).values({ submissionId: id, chainId: CHAIN_ID, easUid: uidOf(240), txHash: uidOf(241), attestedAt: future, terms: storedFor, createdAt: future });
+  await db.insert(schema.listings).values({ submissionId: id, chainId: CHAIN_ID, tokenId: tokenIdFromUid(uidOf(240)), totalIvWei: "1", maxEditions: 100, pricePerEdition: "10000000", currency: zeroAddress, beneficiary: CREATOR, easUid: uidOf(240), metadataUri: "ipfs://x", contractGeneration: 5 });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /recorded by another approval just now/);
+  assert.equal(c.calls.attest, 0, "nothing new signed");
+  assert.equal((await claimRows(id)).filter((r) => r.status === "intent" || r.status === "sent").length, 0, "the claim is released");
 });
