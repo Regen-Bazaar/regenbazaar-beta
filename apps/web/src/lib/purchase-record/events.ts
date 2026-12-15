@@ -102,9 +102,31 @@ const PartnerPaid = ev({
   ],
 });
 
+// TRWIV5 (generation 5): an impact marked withdrawn or reinstated. They carry the attestation UID, not our database id.
+const ImpactWithdrawn = ev({
+  type: "event",
+  name: "ImpactWithdrawn",
+  inputs: [
+    { name: "easUID", type: "bytes32", indexed: true },
+    { name: "tokenId", type: "uint256", indexed: true },
+    { name: "by", type: "address", indexed: true },
+    { name: "reasonURI", type: "string", indexed: false },
+  ],
+});
+const ImpactReinstated = ev({
+  type: "event",
+  name: "ImpactReinstated",
+  inputs: [
+    { name: "easUID", type: "bytes32", indexed: true },
+    { name: "tokenId", type: "uint256", indexed: true },
+    { name: "by", type: "address", indexed: true },
+  ],
+});
+const MARK_EVENTS = [ImpactWithdrawn, ImpactReinstated] as const;
+
 const TOKEN_EVENTS = [TransferSingle, TransferBatch, ImpactRetired, ContributionStatement] as const;
 const SALE_EVENTS = [SoldV2, SoldV3, PartnerPaid] as const;
-export const RECORD_EVENTS = [...TOKEN_EVENTS, ...SALE_EVENTS] as const;
+export const RECORD_EVENTS = [...TOKEN_EVENTS, ...SALE_EVENTS, ...MARK_EVENTS] as const;
 const PARTNER_PAID_TOPIC = toEventSelector(PartnerPaid);
 export const RECORD_TOPICS: Hex[] = RECORD_EVENTS.map((e) => toEventSelector(e));
 
@@ -240,6 +262,51 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
           out.push({ ...base, kind: "bought", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.recipient), payer: lc(d.args.payer), currency: lc(d.args.currency), totalPaid: d.args.payout.total.toString(), partnerWallet: partnerPaid > 0n ? lc(partner) : null, partnerPaid: partnerPaid.toString() });
         }
       }
+    } catch {
+      continue;
+    }
+  }
+  return out;
+}
+
+/** One row of impact_marks, before the block time is known. */
+export interface DecodedMark {
+  chainId: number;
+  tokenContract: string;
+  easUid: string;
+  kind: "withdrawn" | "reinstated";
+  reasonUri: string | null;
+  byAddress: string;
+  blockNumber: number;
+  blockTime: Date | null;
+  txHash: string;
+  logIndex: number;
+}
+
+/**
+ * The withdrawn and reinstated marks of generation 5 token contracts. Only those contracts count: earlier
+ * generations emit the same events, but their withdrawals go through the site and are already in the database.
+ */
+export function decodeMarks(chain: Pick<RecordedChain, "chainId" | "contracts">, logs: readonly RawLog[]): DecodedMark[] {
+  const byAddress = new Map<string, RecordedContract>(chain.contracts.map((c) => [c.address, c]));
+  const out: DecodedMark[] = [];
+  for (const log of logs) {
+    const contract = byAddress.get(lc(log.address));
+    if (contract?.role !== "token" || contract.generation !== 5 || !log.topics.length) continue;
+    try {
+      const d = decodeEventLog({ abi: MARK_EVENTS, topics: log.topics as [Hex, ...Hex[]], data: log.data as Hex, strict: true });
+      out.push({
+        chainId: chain.chainId,
+        tokenContract: contract.address,
+        easUid: lc(d.args.easUID),
+        kind: d.eventName === "ImpactWithdrawn" ? "withdrawn" : "reinstated",
+        reasonUri: d.eventName === "ImpactWithdrawn" ? d.args.reasonURI || null : null,
+        byAddress: lc(d.args.by),
+        blockNumber: Number(log.blockNumber),
+        blockTime: log.blockTime ?? null,
+        txHash: lc(log.transactionHash),
+        logIndex: log.logIndex,
+      });
     } catch {
       continue;
     }

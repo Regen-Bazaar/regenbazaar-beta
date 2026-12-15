@@ -846,6 +846,27 @@ export const recordCursors = pgTable(
   (t) => [primaryKey({ columns: [t.chainId, t.contract] })],
 );
 
+// Generation 5: the withdrawn and reinstated marks the token contract emits, by attestation UID. Filled by the
+// purchase record job; the listing's withdrawn state follows the latest mark. Can be emptied and rebuilt from the chain.
+export const impactMarks = pgTable(
+  "impact_marks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    chainId: integer("chain_id").notNull(),
+    tokenContract: varchar("token_contract", { length: 42 }).notNull(),
+    easUid: varchar("eas_uid", { length: 66 }).notNull(),
+    kind: varchar("kind", { length: 12 }).notNull(), // withdrawn | reinstated
+    reasonUri: text("reason_uri"), // withdrawn only
+    byAddress: varchar("by_address", { length: 42 }).notNull(),
+    blockNumber: bigint("block_number", { mode: "number" }).notNull(),
+    blockTime: timestamp("block_time", { withTimezone: true }).notNull(),
+    txHash: varchar("tx_hash", { length: 66 }).notNull(),
+    logIndex: integer("log_index").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("impact_marks_log_idx").on(t.chainId, t.txHash, t.logIndex), index("impact_marks_uid_idx").on(t.chainId, t.easUid)],
+);
+
 // DEPRECATED: not read by the engine (weights live in packages/impact-engine tables, versioned in code).
 // Kept so existing databases need no destructive migration.
 export const actionWeights = pgTable(

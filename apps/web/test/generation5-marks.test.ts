@@ -1,0 +1,113 @@
+// Generation 5: the recorder reads ImpactWithdrawn and ImpactReinstated by attestation UID and the listing follows.
+// Real job against in-memory Postgres (PGlite) and a fake chain; nothing touches a network.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { encodeAbiParameters, encodeEventTopics, type AbiEvent } from "viem";
+import { eq } from "drizzle-orm";
+import { createTestDb } from "@rb/db/testing";
+import * as schema from "@rb/db/schema";
+import type { DB } from "@rb/db";
+import type { RecordedChain } from "../src/lib/purchase-record/contracts";
+import { decodeMarks, RECORD_EVENTS, type RawLog } from "../src/lib/purchase-record/events";
+import { syncChain, type ChainReader } from "../src/lib/purchase-record/sync";
+
+const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
+const hash = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
+const TOKEN5 = addr(0x75);
+const TOKEN4 = addr(0x74);
+const ADMIN = addr(0xad);
+// 78-digit token number: the UID itself
+const UID = ("0x" + "ff".repeat(32)) as `0x${string}`;
+const UID_OTHER = ("0x" + "ab".repeat(32)) as `0x${string}`;
+const CHAIN: RecordedChain = {
+  chainId: 421614,
+  maxRange: 5_000,
+  confirmations: 2,
+  contracts: [
+    { address: TOKEN5 as `0x${string}`, role: "token", token: TOKEN5 as `0x${string}`, generation: 5, startBlock: 100 },
+    { address: TOKEN4 as `0x${string}`, role: "token", token: TOKEN4 as `0x${string}`, generation: 4, startBlock: 100 },
+  ],
+  currencies: [],
+};
+const event = (name: string) => RECORD_EVENTS.find((e) => e.name === name) as AbiEvent;
+let n = 0;
+function mark(token: string, name: "ImpactWithdrawn" | "ImpactReinstated", uid: string, block: number, reason = "ipfs://why"): RawLog {
+  const e = event(name);
+  const args = { easUID: uid, tokenId: BigInt(uid), by: ADMIN, reasonURI: reason };
+  const topics = encodeEventTopics({ abi: [e], eventName: e.name, args } as never) as string[];
+  const plain = e.inputs.filter((i) => !i.indexed);
+  const data = plain.length ? encodeAbiParameters(plain as never, plain.map((i) => (args as Record<string, unknown>)[i.name!]) as never) : "0x";
+  return { address: token, topics, data, blockNumber: block, transactionHash: hash(++n), logIndex: ++n };
+}
+class Fake implements ChainReader {
+  constructor(public all: RawLog[], public head: number) {}
+  async chainId() {
+    return 421614;
+  }
+  async blockNumber() {
+    return this.head;
+  }
+  async logs(addresses: string[], from: number, to: number) {
+    const set = new Set(addresses.map((a) => a.toLowerCase()));
+    return this.all.filter((l) => set.has(l.address.toLowerCase()) && Number(l.blockNumber) >= from && Number(l.blockNumber) <= to);
+  }
+  async blockTime(b: number) {
+    return new Date(Date.UTC(2026, 11, 1) + b * 1000);
+  }
+}
+async function listingFor(db: DB, uid: string, generation = 5) {
+  const [org] = await db.insert(schema.organizations).values({ walletAddress: addr(0xc2 + n++), name: "Org", slug: `org-${n}` }).returning();
+  const [sub] = await db.insert(schema.impactSubmissions).values({ orgId: org.id, title: "t", description: "d", status: "tokenized", chainId: 421614 }).returning();
+  const [l] = await db
+    .insert(schema.listings)
+    .values({ submissionId: sub.id, chainId: 421614, tokenId: BigInt(uid).toString(), totalIvWei: "1", maxEditions: 100, pricePerEdition: "1000000", currency: addr(0), beneficiary: addr(0xc1), easUid: uid, metadataUri: "ipfs://x", contractGeneration: generation, pausedByCreatorAt: new Date() })
+    .returning();
+  return l.id;
+}
+const stateOf = async (db: DB, id: string) => (await db.select().from(schema.listings).where(eq(schema.listings.id, id)))[0];
+
+test("a withdrawn mark on the chain withdraws the listing, a later reinstated mark puts it back", async () => {
+  const { db } = await createTestDb();
+  const id = await listingFor(db, UID);
+  const other = await listingFor(db, UID_OTHER);
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200)], 300), { retryDelayMs: 0 });
+  const w = await stateOf(db, id);
+  assert.ok(w.withdrawnAt, "withdrawn");
+  assert.equal(w.withdrawnReason, "ipfs://why");
+  assert.equal(w.active, false);
+  assert.equal((await stateOf(db, other)).withdrawnAt, null, "another impact is untouched");
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(TOKEN5, "ImpactReinstated", UID, 250)], 300), { retryDelayMs: 0 });
+  const r = await stateOf(db, id);
+  assert.equal(r.withdrawnAt, null);
+  assert.equal(r.withdrawnReason, null);
+  assert.equal(r.active, true);
+});
+
+test("reading the same marks twice stores them once and changes nothing", async () => {
+  const { db } = await createTestDb();
+  const id = await listingFor(db, UID);
+  const chain = new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200)], 300);
+  await syncChain(db, CHAIN, chain, { retryDelayMs: 0 });
+  const first = (await stateOf(db, id)).withdrawnAt;
+  await db.update(schema.recordCursors).set({ lastBlock: 99 }); // read the range again
+  await syncChain(db, CHAIN, chain, { retryDelayMs: 0 });
+  assert.equal((await db.select().from(schema.impactMarks)).length, 1);
+  assert.equal((await stateOf(db, id)).withdrawnAt?.getTime(), first?.getTime());
+});
+
+test("only generation 5 token contracts count, and a listing of another generation is never touched", async () => {
+  const { db } = await createTestDb();
+  const old = await listingFor(db, UID, 4);
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN4, "ImpactWithdrawn", UID, 200)], 300), { retryDelayMs: 0 });
+  assert.equal((await db.select().from(schema.impactMarks)).length, 0);
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200)], 300), { retryDelayMs: 0 });
+  assert.equal((await stateOf(db, old)).withdrawnAt, null, "generation 4 listing keeps its own rules");
+});
+
+test("decodeMarks keeps the exact UID and skips unknown contracts", () => {
+  const logs = [mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(addr(0x99), "ImpactWithdrawn", UID, 200)];
+  const got = decodeMarks(CHAIN, logs);
+  assert.equal(got.length, 1);
+  assert.equal(got[0].easUid, UID);
+  assert.equal(got[0].kind, "withdrawn");
+});

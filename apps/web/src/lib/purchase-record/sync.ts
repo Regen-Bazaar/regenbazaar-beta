@@ -5,10 +5,10 @@
 // and the last block read moves forward only together with the events of that range.
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { createPublicClient, http, defineChain } from "viem";
-import { editionEvents, recordCursors, holdings } from "@rb/db/schema";
+import { editionEvents, recordCursors, holdings, impactMarks } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import { RECORDED_CHAINS, type RecordedChain } from "./contracts";
-import { decodeLogs, RECORD_EVENTS, type RawLog } from "./events";
+import { decodeLogs, decodeMarks, RECORD_EVENTS, type RawLog } from "./events";
 
 const ZERO = "0x0000000000000000000000000000000000000000";
 const MIN_RANGE = 1_000;
@@ -96,6 +96,42 @@ export async function recomputeHoldings(db: Pick<DB, "execute">, chainId: number
   `);
 }
 
+/**
+ * Generation 5 listings follow the token contract's latest mark for their attestation: marked withdrawn on the chain =
+ * withdrawn here (a stop made by the Safe never touches our database first), reinstated = on sale again. A listing the
+ * site already withdrew keeps its own time and reason. Idempotent: the state comes from the latest stored mark.
+ */
+export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids: string[]): Promise<void> {
+  if (!uids.length) return;
+  const list = sql.join(uids.map((u) => sql`${u}`), sql`, `);
+  await db.execute(sql`
+    WITH latest AS (
+      SELECT DISTINCT ON (eas_uid) eas_uid, kind, reason_uri, block_time
+        FROM impact_marks WHERE chain_id = ${chainId} AND eas_uid IN (${list})
+        ORDER BY eas_uid, block_number DESC, log_index DESC
+    )
+    UPDATE listings l
+       SET withdrawn_at = latest.block_time,
+           withdrawn_reason = COALESCE(latest.reason_uri, 'marked withdrawn on the chain'),
+           active = false, paused_by_creator_at = NULL, paused_by_request_at = NULL
+      FROM latest
+     WHERE l.chain_id = ${chainId} AND lower(l.eas_uid) = latest.eas_uid AND l.contract_generation = 5
+       AND latest.kind = 'withdrawn' AND l.withdrawn_at IS NULL
+  `);
+  await db.execute(sql`
+    WITH latest AS (
+      SELECT DISTINCT ON (eas_uid) eas_uid, kind
+        FROM impact_marks WHERE chain_id = ${chainId} AND eas_uid IN (${list})
+        ORDER BY eas_uid, block_number DESC, log_index DESC
+    )
+    UPDATE listings l
+       SET withdrawn_at = NULL, withdrawn_reason = NULL, active = true
+      FROM latest
+     WHERE l.chain_id = ${chainId} AND lower(l.eas_uid) = latest.eas_uid AND l.contract_generation = 5
+       AND latest.kind = 'reinstated' AND l.withdrawn_at IS NOT NULL
+  `);
+}
+
 /** Reads one network forward from where the job stopped. Never throws: a failure is returned in `error`. */
 export async function syncChain(db: DB, chain: RecordedChain, reader: ChainReader, opts: SyncOptions = {}): Promise<ChainSyncResult> {
   const result: ChainSyncResult = { chainId: chain.chainId, head: null, readTo: null, inserted: 0, seen: 0, requests: 0, caughtUp: false };
@@ -150,6 +186,11 @@ export async function syncChain(db: DB, chain: RecordedChain, reader: ChainReade
       for (const e of decoded) {
         if (!blockTimes.has(e.blockNumber)) blockTimes.set(e.blockNumber, e.blockTime ?? (await reader.blockTime(e.blockNumber)));
       }
+      const marks = decodeMarks(chain, logs).filter((m) => group.includes(m.tokenContract) && m.blockNumber >= from && m.blockNumber <= to);
+      for (const m of marks) {
+        if (!blockTimes.has(m.blockNumber)) blockTimes.set(m.blockNumber, m.blockTime ?? (await reader.blockTime(m.blockNumber)));
+      }
+      const markRows = marks.map((m) => ({ ...m, blockTime: blockTimes.get(m.blockNumber)! }));
       const rows = decoded.map((e) => ({ ...e, blockTime: blockTimes.get(e.blockNumber)! }));
       range = Math.min(chain.maxRange, range * 2); // a range that was cut after a failure grows back
       result.seen += rows.length;
@@ -162,6 +203,10 @@ export async function syncChain(db: DB, chain: RecordedChain, reader: ChainReade
           const added = await tx.insert(editionEvents).values(rows.slice(i, i + 500)).onConflictDoNothing().returning({ id: editionEvents.id });
           n += added.length;
         }
+        for (let i = 0; i < markRows.length; i += 500) {
+          await tx.insert(impactMarks).values(markRows.slice(i, i + 500)).onConflictDoNothing();
+        }
+        if (markRows.length) await applyMarks(tx, chain.chainId, markRows.map((m) => m.easUid));
         // Moves only from the block this run started at: a second runner that got there first changes nothing.
         await tx
           .update(recordCursors)
@@ -239,6 +284,7 @@ export async function syncAll(db: DB, opts: SyncOptions & { readerFor?: (chainId
 export async function clearRecord(db: DB): Promise<void> {
   await db.transaction(async (tx) => {
     await tx.delete(holdings);
+    await tx.delete(impactMarks);
     await tx.delete(editionEvents);
     await tx.delete(recordCursors);
   });
