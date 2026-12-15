@@ -25,6 +25,8 @@ interface ListedImpact {
   impact: PointsImpact;
 }
 
+/** Token numbers of generation 5 are up to 78 digits: compare them as integers, never as Numbers. */
+const compareTokenIds = (a: string, b: string) => (BigInt(a) < BigInt(b) ? -1 : BigInt(a) > BigInt(b) ? 1 : 0);
 const key = (chainId: number, tokenContract: string, tokenId: string) => `${chainId}:${tokenContract}:${tokenId}`;
 
 /** Listings behind a set of on-chain tokens. A token is matched to the listing of its own contract generation. */
@@ -137,7 +139,7 @@ export async function walletHoldings(db: DB, wallet: string, opts: { includeUnli
       actions: l?.actions ?? null,
     });
   }
-  return out.sort((a, b) => a.chainId - b.chainId || Number(a.tokenId) - Number(b.tokenId));
+  return out.sort((a, b) => a.chainId - b.chainId || compareTokenIds(a.tokenId, b.tokenId));
 }
 
 function tokenUrlFor(chainId: number, tokenContract: string, tokenId: string): string | null {

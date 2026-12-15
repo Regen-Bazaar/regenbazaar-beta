@@ -28,7 +28,7 @@ export function useRetire() {
     const fees = await feeOverrides(publicClient);
     // Revision 4 writes a contribution statement; the optional "in the name of" text stays empty for now.
     const hash =
-      net.primarySaleVersion === 3
+      net.primarySaleVersion >= 3
         ? await writeContractAsync({ address: net.trwi, abi: trwiV4RetireAbi, functionName: "retire", args: [BigInt(tokenId), amount, ""], chainId: chain.id, ...fees })
         : await writeContractAsync({ address: net.trwi, abi: trwiAbi, functionName: "retire", args: [BigInt(tokenId), amount], chainId: chain.id, ...fees });
     if (publicClient) {

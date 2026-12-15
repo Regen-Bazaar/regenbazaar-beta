@@ -112,7 +112,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
         firstSaleAt: sales.firstSaleAt,
         paid: sales.paid,
         // The edition limit is a revision 4 rule; no network runs revision 4 today.
-        limit: l.contractGeneration === 4 ? editionLimit(await limitFactsFor(db, l.id, new Date())) : null,
+        limit: l.contractGeneration >= 4 ? editionLimit(await limitFactsFor(db, l.id, new Date())) : null,
         canStop: l.active && !withdrawn && sold < l.maxEditions,
         canResume: pausedByCreator && !open,
       };

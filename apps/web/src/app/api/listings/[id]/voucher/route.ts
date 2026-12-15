@@ -3,7 +3,8 @@ import { listings, partners } from "@rb/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { zeroAddress } from "viem";
 import { getDb } from "../../../../../lib/db";
-import { mintedOnChain, onchainEnabled, signVoucher, type ImpactVoucher } from "../../../../../lib/onchain";
+import { isRevision4Family, mintedOnChain, onchainEnabled, saleTermsOnChain, signVoucher, type ImpactVoucher, type SaleTermsOnChain } from "../../../../../lib/onchain";
+import { saleGate } from "../../../../../lib/generation5";
 import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
@@ -39,6 +40,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     return NextResponse.json({ error: "this listing belongs to the previous contracts and is closed" }, { status: 409 });
   }
   if (l.withdrawnAt) return NextResponse.json({ error: "this impact was withdrawn" }, { status: 409 });
+  // Generation 5: sales open 24 hours after the record was made, and the record must not be marked withdrawn on the chain
+  // (a withdrawal made by the Safe never touches our database first). Checked before anything is signed.
+  const generation5 = net.primarySaleVersion === 4;
+  let g5: SaleTermsOnChain | null = null;
+  if (generation5) {
+    try {
+      g5 = await saleTermsOnChain(net, l.easUid as `0x${string}`);
+    } catch {
+      return NextResponse.json({ error: `${net.chain.name} is not answering, try again in a minute` }, { status: 503 });
+    }
+    const gate = saleGate(l, g5, Math.floor(Date.now() / 1000));
+    if (gate) return NextResponse.json({ error: gate.error, ...(gate.onSaleFrom ? { onSaleFrom: gate.onSaleFrom } : {}) }, { status: gate.status });
+  }
 
   // How many editions the buyer is about to redeem (?amount=N, default 1). The voucher does not carry the
   // amount (the contract takes it with the redeem call and bounds it by maxEditions and mintCap); the site
@@ -48,7 +62,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   // Revision 4: the buyer's coin must be on this network's list (the contract allowlist holds the same coins).
   let coin: SaleCurrency | undefined;
-  if (net.primarySaleVersion === 3) {
+  if (isRevision4Family(net)) {
     const asked = new URL(req.url).searchParams.get("currency") ?? "";
     coin = /^0x[0-9a-fA-F]{40}$/.test(asked) ? findBuyerCurrency(net, asked) : undefined;
     if (!coin) return NextResponse.json({ error: "choose one of this network's stablecoins" }, { status: 422 });
@@ -56,10 +70,10 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
 
   // Edition limit (revision 4 only): the signed mintCap binds it on-chain; refuse to sign once nothing is left.
   let mintCap: bigint | undefined;
-  if (net.primarySaleVersion === 3) {
+  if (isRevision4Family(net)) {
     let minted: number;
     try {
-      minted = Number(await mintedOnChain(net, BigInt(l.tokenId)));
+      minted = Number(g5 ? g5.minted : await mintedOnChain(net, BigInt(l.tokenId)));
     } catch {
       return NextResponse.json({ error: `${net.chain.name} is not answering, try again in a minute` }, { status: 503 });
     }
@@ -82,14 +96,15 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     const [p] = await db.select().from(partners).where(eq(partners.id, l.partnerId)).limit(1);
     if (!p || !p.active) return NextResponse.json({ error: "listing partner is not active" }, { status: 409 });
     // The wallet the impact was approved with: on revision 4 the contract refuses any other than the attested one.
+    // Generation 5 also signs the share that was attested, never the partner row's current one.
     const payoutAddress = l.partnerPayout ?? p.payoutAddress;
-    const bad = partnerShareError({ ...p, payoutAddress });
+    const bad = partnerShareError({ ...p, payoutAddress, feeBps: generation5 ? (l.partnerFeeBps ?? 0) : p.feeBps });
     if (bad) return NextResponse.json({ error: bad }, { status: 409 });
     if (net.primarySaleVersion < 2) {
       return NextResponse.json({ error: "partner share is not available on this network yet" }, { status: 409 });
     }
     partner = payoutAddress as `0x${string}`;
-    partnerFeeBps = BigInt(p.feeBps);
+    partnerFeeBps = BigInt(generation5 ? (l.partnerFeeBps ?? 0) : p.feeBps);
   }
 
   const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECS);
@@ -104,18 +119,19 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     beneficiary: l.beneficiary as `0x${string}`,
     easUID: l.easUid as `0x${string}`,
     metadataURI: l.metadataUri,
-    royaltyBps: BigInt(ROYALTY_BPS),
+    royaltyBps: BigInt(generation5 ? (l.royaltyBps ?? ROYALTY_BPS) : ROYALTY_BPS),
     feeBps: BigInt(PLATFORM_FEE_BPS),
     partner,
     partnerFeeBps,
     nonce: BigInt(l.nonce),
     deadline,
   };
-  if (net.primarySaleVersion === 3) {
+  if (isRevision4Family(net)) {
     // Revision 4: editions go to the payer; resale shares are fixed on-chain at the impact's first sale.
     voucher.recipient = zeroAddress;
-    voucher.resaleFeeBps = BigInt(RESALE_FEE_BPS);
-    voucher.resalePartnerBps = partner === zeroAddress ? 0n : BigInt(RESALE_PARTNER_BPS);
+    // Generation 5: the shares are the attested ones, and the price may never be below the attested minimum.
+    voucher.resaleFeeBps = BigInt(generation5 ? (l.resaleFeeBps ?? RESALE_FEE_BPS) : RESALE_FEE_BPS);
+    voucher.resalePartnerBps = partner === zeroAddress ? 0n : BigInt(generation5 ? (l.resalePartnerBps ?? RESALE_PARTNER_BPS) : RESALE_PARTNER_BPS);
     voucher.mintCap = mintCap;
   }
   const signature = await signVoucher(net, voucher);
@@ -142,7 +158,7 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
       partnerFeeBps: voucher.partnerFeeBps.toString(),
       nonce: voucher.nonce.toString(),
       deadline: voucher.deadline.toString(),
-      ...(net.primarySaleVersion === 3
+      ...(isRevision4Family(net)
         ? {
             recipient: voucher.recipient,
             resaleFeeBps: voucher.resaleFeeBps?.toString(),

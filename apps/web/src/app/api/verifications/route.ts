@@ -17,12 +17,14 @@ import {
   type ImpactContextV02,
   type ProofLevel,
 } from "@rb/impact-engine";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { parseUnits, zeroAddress } from "viem";
 import { getDb } from "../../../lib/db";
 import { pinFile, pinJson } from "../../../lib/ipfs";
-import { onchainEnabled, attestImpact, hasCode, ivToWei, type ImpactClaimV2Extra } from "../../../lib/onchain";
-import { partnerShareError } from "../../../lib/partner-share";
+import { onchainEnabled, attestImpact, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
+import { MAX_EDITIONS_G5, onSaleFromSeconds, tokenIdFromUid } from "../../../lib/generation5";
+import { recordOrReuse, type G5Chain } from "../../../lib/generation5-register";
+import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, partnerShareError } from "../../../lib/partner-share";
 import { attachCheck } from "../../../lib/partner-claim";
 import { payoutFor } from "../../../lib/partner-wallet";
 import { DEFAULT_NETWORK_KEY, NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkKey, networkByChainId, usdPerUnit, type Network } from "../../../lib/networks";
@@ -54,8 +56,17 @@ type SignedApproval = Extract<ApprovalCheck, { ok: true }> & { wallet: string };
 async function registerListing(db: DB, net: Network, submissionId: string, partnerId: string | null, actor: Actor, approval: SignedApproval | null, cleanup: CleanupSale | null) {
   // One report, one listing: if this impact is already listed on ANY network, never list it again
   // (re-approving is idempotent and a report is never mirrored onto a second chain).
-  const [existing] = await db.select().from(listings).where(eq(listings.submissionId, submissionId)).limit(1);
-  if (existing) {
+  const [existing] = await db.select().from(listings).where(eq(listings.submissionId, submissionId)).orderBy(desc(listings.createdAt)).limit(1);
+  const generation5 = contractGenerationOf(net) === 5;
+  // Generation 5: an impact whose record was marked withdrawn on the chain may be recorded again; any other listing of it stands.
+  let recordAgain = false;
+  if (existing && generation5 && existing.contractGeneration === 5 && existing.chainId === net.chain.id && existing.withdrawnAt) {
+    if (!(await saleTermsOnChain(net, existing.easUid as Hex)).withdrawn) {
+      throw new Error("the earlier record of this impact is not marked withdrawn on the chain yet; mark it withdrawn first");
+    }
+    recordAgain = true;
+  }
+  if (existing && !recordAgain) {
     if (cleanup) {
       const { source, submissionId: cleanupId } = cleanup.cleanup;
       const [held] = await db
@@ -107,9 +118,11 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   const metadataURI = await pinJson(meta); // ipfs://<cid>
   // Read once: the wallet in the attestation and the one kept on the listing must be the same.
   let partnerWallet: Hex | null = null;
+  let partnerRow: typeof partners.$inferSelect | null = null;
   if (partnerId) {
     const [p] = await db.select().from(partners).where(eq(partners.id, partnerId)).limit(1);
     if (!p) throw new Error("partner not found");
+    partnerRow = p;
     // The wallet in force on this network now (a confirmed change whose 48 hours have passed counts).
     partnerWallet = ((await payoutFor(db, p.id, net.chain.id)) ?? p.payoutAddress) as Hex;
   }
@@ -124,21 +137,11 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
       transferable: true,
     };
   }
-  const { uid, txHash } = await attestImpact(net, ngo, s.ivValue, metadataURI, claimV2); // platform attests provenance
 
-  // assign the next on-chain tokenId off-chain (collection materializes on first redeem)
-  const [{ m }] = await db
-    .select({ m: sql<string>`coalesce(max(${listings.tokenId}), 0)` })
-    .from(listings)
-    .where(eq(listings.chainId, net.chain.id));
-  const last = BigInt(m ?? "0");
-  const floor = BigInt(net.tokenIdFloor ?? 0);
-  const tokenId = ((last > floor ? last : floor) + 1n).toString();
-
-  // Revision 4: the buyer picks the stablecoin at purchase, so the listing keeps a USD price (USD_PRICE_DECIMALS)
+  // Revision 4 and later: the buyer picks the stablecoin at purchase, so the listing keeps a USD price (USD_PRICE_DECIMALS)
   // and the zero address as "coin chosen at purchase"; the voucher route converts it per coin.
-  const revision4 = contractGenerationOf(net) === 4;
-  const { address: currency, decimals } = revision4 ? { address: NATIVE, decimals: USD_PRICE_DECIMALS } : net.saleCurrency;
+  const usdListing = contractGenerationOf(net) >= 4;
+  const { address: currency, decimals } = usdListing ? { address: NATIVE, decimals: USD_PRICE_DECIMALS } : net.saleCurrency;
   // v0.2 (D4): price in USD = IV × rate × P × C, settled in the sale currency at its USD value.
   // v0.1 reports keep the v0.1 rule (IV × rate in the sale currency).
   // Price from IV × rate × P × E; declared costs only raise it (E ≤ 1.5).
@@ -150,21 +153,78 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   // so cap at 6 decimals: exact for the rounded price, unchanged for 6-decimal USDG.
   const pricePerEditionWei = parseUnits(perEdition.toFixed(Math.min(decimals, 6)), decimals).toString();
 
+  let uid: Hex;
+  let txHash: Hex;
+  let tokenId: string;
+  let g5Terms: Pick<typeof listings.$inferInsert, "minPriceUsd" | "partnerFeeBps" | "royaltyBps" | "resaleFeeBps" | "resalePartnerBps" | "onSaleFrom" | "maxEditions" | "metadataUri" | "totalIvWei" | "partnerPayout"> | null = null;
+  if (generation5) {
+    // Every sale term goes into the attestation; the listing is written only after it, from what was recorded. A retry
+    // after a failed listing reuses the record (impact_attestations) instead of making a second one.
+    const partnerFeeBps = partnerRow ? partnerRow.feeBps : 0;
+    const rec = await recordOrReuse(
+      db,
+      net,
+      submissionId,
+      {
+        creator: ngo,
+        ivDecimal: s.ivValue,
+        metadataURI,
+        priceUsd6: BigInt(pricePerEditionWei),
+        claim: {
+          proofLevel: proofLevel ? Number(proofLevel.slice(1)) : 0,
+          methodologyVersion: s.methodologyVersion ?? "v0.1",
+          validator: attestationValidator(actor),
+          partner: partnerWallet ?? (zeroAddress as Hex),
+          transferable: true,
+        },
+        terms: { maxEditions: MAX_EDITIONS_G5, partnerFeeBps, royaltyBps: RESALE_ROYALTY_BPS, resaleFeeBps: RESALE_FEE_BPS, resalePartnerBps: partnerRow ? RESALE_PARTNER_BPS : 0 },
+      },
+      { attest: attestImpact, saleTerms: saleTermsOnChain } satisfies G5Chain,
+    );
+    uid = rec.uid;
+    txHash = rec.txHash;
+    tokenId = tokenIdFromUid(uid); // the attestation's UID as text, never a Number
+    const t = rec.stored.terms;
+    g5Terms = {
+      minPriceUsd: t.minPriceUsd,
+      partnerFeeBps: t.partnerFeeBps,
+      royaltyBps: t.royaltyBps,
+      resaleFeeBps: t.resaleFeeBps,
+      resalePartnerBps: t.resalePartnerBps,
+      onSaleFrom: new Date(onSaleFromSeconds(rec.attestedAt) * 1000),
+      maxEditions: t.maxEditions,
+      metadataUri: rec.stored.metadataURI,
+      totalIvWei: ivToWei(rec.stored.impactValue).toString(),
+      partnerPayout: rec.stored.partner === zeroAddress ? null : rec.stored.partner,
+    };
+  } else {
+    ({ uid, txHash } = await attestImpact(net, ngo, s.ivValue, metadataURI, claimV2)); // platform attests provenance
+    // assign the next on-chain tokenId off-chain (collection materializes on first redeem)
+    const [{ m }] = await db
+      .select({ m: sql<string>`coalesce(max(${listings.tokenId}), 0)` })
+      .from(listings)
+      .where(eq(listings.chainId, net.chain.id));
+    const last = BigInt(m ?? "0");
+    const floor = BigInt(net.tokenIdFloor ?? 0);
+    tokenId = ((last > floor ? last : floor) + 1n).toString();
+  }
+
   const listing: typeof listings.$inferInsert = {
     submissionId,
     chainId: net.chain.id,
     tokenId,
-    totalIvWei: ivToWei(s.ivValue).toString(),
-    maxEditions: MAX_EDITIONS,
+    totalIvWei: g5Terms?.totalIvWei ?? ivToWei(s.ivValue).toString(),
+    maxEditions: g5Terms?.maxEditions ?? MAX_EDITIONS,
     pricePerEdition: pricePerEditionWei,
     currency,
     beneficiary: ngo,
     easUid: uid,
-    metadataUri: metadataURI,
+    metadataUri: g5Terms?.metadataUri ?? metadataURI,
     priceUsd: priceV02 ? priceV02.totalUsd.toFixed(4) : null,
     priceModelVersion: priceV02 ? priceV02.modelVersion : null,
     partnerId,
-    partnerPayout: partnerWallet,
+    partnerPayout: g5Terms ? g5Terms.partnerPayout : partnerWallet,
+    ...(g5Terms ? { minPriceUsd: g5Terms.minPriceUsd, partnerFeeBps: g5Terms.partnerFeeBps, royaltyBps: g5Terms.royaltyBps, resaleFeeBps: g5Terms.resaleFeeBps, resalePartnerBps: g5Terms.resalePartnerBps, onSaleFrom: g5Terms.onSaleFrom } : {}),
     nonce: 0,
     active: true,
     contractGeneration: contractGenerationOf(net),
@@ -351,7 +411,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: `partner share is not available on ${net.chain.name} yet` }, { status: 422 });
     }
     // A contract partner may reject native payouts and block every sale of the listing (docs/AUDIT.md).
-    if (contractGenerationOf(net) !== 4 && net.saleCurrency.address === NATIVE && (await hasCode(net, p.payoutAddress as Hex))) {
+    if (contractGenerationOf(net) < 4 && net.saleCurrency.address === NATIVE && (await hasCode(net, p.payoutAddress as Hex))) {
       return NextResponse.json({ error: "a contract partner address needs a stablecoin listing" }, { status: 422 });
     }
     partnerId = p.id;

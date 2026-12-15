@@ -9,7 +9,7 @@ export interface RecordedContract {
   address: Hex; // lowercase
   role: "token" | "sale";
   token: Hex; // lowercase tRWI contract the editions belong to (a token contract names itself)
-  generation: 3 | 4; // matches listings.contract_generation
+  generation: 3 | 4 | 5; // matches listings.contract_generation
   startBlock: number;
 }
 
@@ -32,10 +32,10 @@ export interface RecordedChain {
 const ZERO = "0x0000000000000000000000000000000000000000" as const;
 const lower = (a: string) => a.toLowerCase() as Hex;
 
-function token(address: string, generation: 3 | 4, startBlock: number): RecordedContract {
+function token(address: string, generation: 3 | 4 | 5, startBlock: number): RecordedContract {
   return { address: lower(address), role: "token", token: lower(address), generation, startBlock };
 }
-function sale(address: string, tokenAddress: string, generation: 3 | 4, startBlock: number): RecordedContract {
+function sale(address: string, tokenAddress: string, generation: 3 | 4 | 5, startBlock: number): RecordedContract {
   return { address: lower(address), role: "sale", token: lower(tokenAddress), generation, startBlock };
 }
 function coin(address: string, symbol: string, decimals: number): RecordedCurrency {
@@ -106,8 +106,8 @@ export function recordedChain(chainId: number): RecordedChain | undefined {
   return RECORDED_CHAINS.find((c) => c.chainId === chainId);
 }
 
-/** Contract generation of a tRWI contract (3 or 4), or null when the record does not know the contract. */
-export function tokenGeneration(chainId: number, tokenContract: string): 3 | 4 | null {
+/** Contract generation of a tRWI contract (3, 4 or 5), or null when the record does not know the contract. */
+export function tokenGeneration(chainId: number, tokenContract: string): 3 | 4 | 5 | null {
   const a = tokenContract.toLowerCase();
   return recordedChain(chainId)?.contracts.find((c) => c.role === "token" && c.address === a)?.generation ?? null;
 }
