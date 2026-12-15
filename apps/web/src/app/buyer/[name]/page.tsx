@@ -10,6 +10,8 @@ import { profileByKey } from "../../../lib/board-profile";
 import { buyerProgress, type BuyerProgress } from "../../../lib/purchase-record/progress";
 import { purchaseHistory } from "../../../lib/purchase-record/read";
 import { sdgNumbers } from "../../../lib/sdg";
+import { scopeChainId } from "../../../lib/network-scope";
+import { currentNetwork } from "../../../lib/network-server";
 import { Emblem } from "../../../components/ui/Emblem";
 import { Icon } from "../../../components/ui/Icon";
 import { Levels, StreakStrip } from "../../../components/my-impact/MyImpact";

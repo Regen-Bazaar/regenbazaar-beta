@@ -83,7 +83,7 @@ export async function betaPioneerBadge(db: DB, wallet: string, chainId: number |
   const [ev] = await db
     .select({ at: sql<Date | null>`min(${editionEvents.blockTime})` })
     .from(editionEvents)
-    .where(and(eq(editionEvents.wallet, w), notInArray(editionEvents.chainId, mainnetChainIds())));
+    .where(and(or(eq(editionEvents.wallet, w), eq(editionEvents.toAddress, w)), notInArray(editionEvents.chainId, mainnetChainIds())));
   const [li] = await db
     .select({ at: sql<Date | null>`min(${listings.createdAt})` })
     .from(listings)
@@ -308,7 +308,7 @@ export async function creatorProgress(db: DB, wallet: string, opts: { chainId?: 
     points: creatorPoints(impacts).points,
     levels,
     nextUp: nextUp(levels),
-    badges: [...creatorBadges(impacts), ...((await betaPioneerBadge(db, w, opts.chainId)) ?? [])],
+    badges: [...creatorBadges(impacts), ...[await betaPioneerBadge(db, w, opts.chainId)].filter((b): b is Badge => b !== null)],
     impactBadges: impactBadges(units),
     units,
     verifiedImpacts: await verifiedImpactCount(db, w, opts.chainId),

@@ -128,3 +128,10 @@ test("the sales switch lists the main networks as closed", async () => {
   const { defaultSalesState } = await import("../src/lib/sales-switch");
   for (const n of mainnetNetworks()) assert.equal(defaultSalesState(n), "closed");
 });
+
+test("Beta pioneer also covers a wallet that only received editions by transfer", async () => {
+  const db = await seed();
+  const RECEIVER = addr(0xe1);
+  await db.insert(schema.editionEvents).values({ chainId: ARB_SEPOLIA, contract: TOKEN, tokenContract: TOKEN, kind: "transferred", tokenId: "5", amount: "1", wallet: null, fromAddress: BUYER, toAddress: RECEIVER, blockNumber: 1, blockTime: new Date(), txHash: hash(99), logIndex: 0 } as never);
+  assert.equal((await buyerProgress(db, RECEIVER, new Date(), { chainId: CELO })).badges.some((b) => b.id === "beta_pioneer"), true);
+});
