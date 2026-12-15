@@ -29,7 +29,7 @@ import { DEFAULT_NETWORK_KEY, NATIVE, USD_PRICE_DECIMALS, getNetwork, isNetworkK
 import type { DB } from "@rb/db";
 import { consumeNonce, requireActor, type Actor } from "../../../lib/validator-auth";
 import { checkApproval, type ApprovalCheck } from "../../../lib/approval-signature";
-import { attestationValidator, contractGenerationOf } from "../../../lib/revision4";
+import { attestationValidator, contractGenerationOf, isGeneration5 } from "../../../lib/revision4";
 import { logAction } from "../../../lib/action-log";
 import { siteUrl } from "../../../lib/site";
 import { payoutConfirmError, selfApprovalError, sharedCodeError } from "../../../lib/validation-rules";
@@ -231,7 +231,7 @@ export async function POST(req: Request) {
   // Who may decide (mainnet plan 5.4). Checked before anything changes, so a refused call leaves no trace.
   // The one network this report is listed on; generation 5 contracts are the ones that refuse the shared code.
   const listedNet = target.chainId == null ? getNetwork(DEFAULT_NETWORK_KEY) : networkByChainId(target.chainId);
-  const generation5 = listedNet?.primarySaleVersion === 4;
+  const generation5 = isGeneration5(listedNet);
   const shared = sharedCodeError(actor, generation5 ? 5 : 0);
   if (shared) return NextResponse.json({ error: shared }, { status: 403 });
   if (decision === "approve") {

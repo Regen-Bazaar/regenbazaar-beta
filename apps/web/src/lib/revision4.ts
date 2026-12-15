@@ -10,6 +10,9 @@ export function contractGenerationOf(net: Pick<Network, "primarySaleVersion">): 
   return net.primarySaleVersion === 3 ? 4 : 3;
 }
 
+/** Contract generation 5 (TRWIV5, RegenPrimarySaleV4): primarySaleVersion 4. No network uses it yet. */
+export const isGeneration5 = (net: Pick<Network, "primarySaleVersion"> | undefined | null): boolean => net?.primarySaleVersion === 4;
+
 /**
  * Validator reference written into the ImpactClaim v2 attestation: the approving validator's sign-in wallet.
  * The shared access code identifies nobody, so it records the zero address.
