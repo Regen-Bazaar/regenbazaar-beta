@@ -26,6 +26,16 @@ contract MockSafe {
     function getOwners() external view returns (address[] memory) {
         return _owners;
     }
+
+    address[] internal _modules;
+
+    function enableModule(address m) external {
+        _modules.push(m);
+    }
+
+    function getModulesPaginated(address, uint256) external view returns (address[] memory, address) {
+        return (_modules, address(1));
+    }
 }
 
 /// @dev Runs the real script (same code path as `forge script`) on the local chain, and its refusals under the
@@ -355,6 +365,11 @@ contract DeployGeneration5Test is Generation5Base {
             _rejected(c, "Safe is not 3 of 4");
             c.admin = address(new MockSafe(3, new address[](3)));
             _rejected(c, "Safe is not 3 of 4");
+
+            MockSafe withModule = new MockSafe(3, owners);
+            withModule.enableModule(stranger);
+            c.admin = address(withModule);
+            _rejected(c, "Safe has a module enabled");
 
             address[] memory o = owners;
             address[6] memory taken = [deployer, signer, attester, withdrawer, guardian, guardian2];

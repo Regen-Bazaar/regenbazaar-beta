@@ -177,6 +177,7 @@ contract Generation5Handler is Generation5Base {
 /// forge-config: default.invariant.fail-on-revert = true
 contract Generation5InvariantsTest is Test {
     Generation5Handler internal h;
+    uint256 internal constant EDITION_CAP = 100;
 
     function setUp() public {
         h = new Generation5Handler();
@@ -189,6 +190,21 @@ contract Generation5InvariantsTest is Test {
         s[5] = h.retire.selector;
         targetSelector(FuzzSelector({ addr: address(h), selectors: s }));
         targetContract(address(h));
+    }
+
+    /// The handler really sells and really is refused, so the counters below mean something.
+    function test_HandlerSellsAndIsRefused() public {
+        uint256 atFloor = 1 << 16; // picks a price at or above the minimum
+        h.buy(atFloor, 0, 1, EDITION_CAP, 0);
+        assertEq(h.sales(), 0);
+        assertEq(h.refusals(), 1, "before 24 hours");
+        h.wait_(20 hours);
+        h.wait_(20 hours);
+        h.buy(atFloor, 0, 1, EDITION_CAP, 0);
+        assertEq(h.sales(), 1);
+        h.buy(0, 0, 1, EDITION_CAP, 0);
+        assertEq(h.refusals(), 2, "below the minimum");
+        assertEq(h.missed() + h.belowFloor() + h.tooEarly() + h.overCap() + h.splitErrors(), 0);
     }
 
     function invariant_NoSaleBelowTheMinimumPrice() public view {

@@ -26,8 +26,8 @@ import {
 ///         `address creator,uint256 impactValue,string metadataURI,uint8 proofLevel,string methodologyVersion,
 ///          address validator,address partner,bool transferable,uint256 maxEditions,uint256 minPriceUsd,
 ///          uint96 partnerFeeBps,uint96 royaltyBps,uint96 resaleFeeBps,uint96 resalePartnerBps`.
-///         The attestation is the only source of these terms: every mint is compared with it, and nothing can
-///         change them later. `tokenId` is always the attestation UID read as a number.
+///         The attestation is the only source of these terms: every mint is compared with it, and no role
+///         can change them later, short of a contract upgrade through the timelock. `tokenId` is always the attestation UID read as a number.
 ///         An impact can be minted from `MINT_DELAY` after its attestation.
 ///         A false claim is withdrawn by WITHDRAWER_ROLE: no more mints, no resale through our marketplace,
 ///         no retire. Editions already sold stay where they are. Only the admin (timelock) reinstates.
@@ -378,14 +378,19 @@ contract TRWIV5 is
         if (bytes(reasonURI).length > MAX_REASON_BYTES) revert TextTooLong();
         if (withdrawnUID[easUID]) revert AlreadyWithdrawn();
         withdrawnUID[easUID] = true;
-        emit ImpactWithdrawn(easUID, uint256(easUID), msg.sender, reasonURI);
+        emit ImpactWithdrawn(easUID, _soldTokenId(easUID), msg.sender, reasonURI);
     }
 
     /// @notice Undo a withdrawal. Admin (timelock) only. Sales, retire and resale work again.
     function reinstate(bytes32 easUID) external onlyRole(DEFAULT_ADMIN_ROLE) {
         if (!withdrawnUID[easUID]) revert NotWithdrawn();
         withdrawnUID[easUID] = false;
-        emit ImpactReinstated(easUID, uint256(easUID), msg.sender);
+        emit ImpactReinstated(easUID, _soldTokenId(easUID), msg.sender);
+    }
+
+    /// @dev As in revision 4, the events carry token number 0 while no edition has been sold.
+    function _soldTokenId(bytes32 easUID) internal view returns (uint256) {
+        return _collections[uint256(easUID)].maxEditions == 0 ? 0 : uint256(easUID);
     }
 
     // ---- views ----

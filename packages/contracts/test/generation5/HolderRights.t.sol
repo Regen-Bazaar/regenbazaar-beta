@@ -101,14 +101,14 @@ contract HolderRightsTest is Generation5Base {
         assertEq(trwi.balanceOf(buyer2, id), 1);
     }
 
-    function test_Withdraw_BeforeAnySale_EventCarriesTheTokenNumber() public {
+    function test_Withdraw_BeforeAnySale_EventCarriesTokenNumberZero() public {
         bytes32 uid = _attestNow(_claim(partner));
         vm.expectEmit(address(trwi));
-        emit TRWIV5.ImpactWithdrawn(uid, uint256(uid), withdrawer, "ipfs://reason");
+        emit TRWIV5.ImpactWithdrawn(uid, 0, withdrawer, "ipfs://reason");
         _withdraw(uid);
         assertTrue(trwi.withdrawnUID(uid));
         vm.expectEmit(address(trwi));
-        emit TRWIV5.ImpactReinstated(uid, uint256(uid), admin);
+        emit TRWIV5.ImpactReinstated(uid, 0, admin);
         vm.prank(admin);
         trwi.reinstate(uid);
     }

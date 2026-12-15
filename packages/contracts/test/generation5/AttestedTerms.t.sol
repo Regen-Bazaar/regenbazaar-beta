@@ -320,16 +320,24 @@ contract AttestedTermsTest is Generation5Base {
         _refused(_voucher(uid, partner), 1, TRWIV5.UID_WrongSchema.selector);
     }
 
-    function test_ExpiredRecord_Refused() public {
+    function test_RecordWithAnExpiry_CannotBeWritten() public {
+        AttestationRequest memory req =
+            _request(schemaUID, _encode(_claim(partner)), uint64(block.timestamp + 365 days), false);
+        vm.expectRevert(bytes4(keccak256("InvalidAttestation()")));
         vm.prank(attester);
-        bytes32 uid =
-            eas.attest(_request(schemaUID, _encode(_claim(partner)), uint64(block.timestamp + 2 days), false));
-        vm.warp(block.timestamp + 2 days - 1);
-        _redeem(buyer, _voucher(uid, partner), 1);
-        vm.warp(block.timestamp + 1);
+        eas.attest(req);
+    }
+
+    /// Unreachable with this resolver; if an attestation ever did expire, it would not sell and holders keep
+    /// their rights.
+    function test_Expired_WouldNotSell() public {
+        bytes32 uid = _issue(partner, 1);
+        Attestation memory att = eas.getAttestation(uid);
+        att.expirationTime = uint64(block.timestamp);
+        vm.mockCall(address(eas), abi.encodeCall(IEAS.getAttestation, (uid)), abi.encode(att));
         _refused(_voucher(uid, partner), 1, TRWIV5.UID_Expired.selector);
         vm.prank(buyer);
-        trwi.retire(uint256(uid), 1, ""); // holders are not affected
+        trwi.retire(uint256(uid), 1, "");
     }
 
     function test_RecordOutsideTheCaps_Refused() public {

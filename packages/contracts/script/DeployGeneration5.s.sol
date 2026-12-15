@@ -16,6 +16,10 @@ import { RegenMarketplaceV2 } from "../src/revision4/RegenMarketplaceV2.sol";
 interface ISafe {
     function getThreshold() external view returns (uint256);
     function getOwners() external view returns (address[] memory);
+    function getModulesPaginated(address start, uint256 pageSize)
+        external
+        view
+        returns (address[] memory modules, address next);
 }
 
 /// @notice Contract generation 5: deploys timelock, attester resolver, ImpactClaim v3 schema (on the EXISTING
@@ -48,6 +52,7 @@ contract DeployGeneration5 is Script {
     uint256 public constant MAX_TIMELOCK_DELAY = 7 days; // a longer delay is a typing mistake
     uint256 public constant SAFE_THRESHOLD = 3;
     uint256 public constant SAFE_OWNERS = 4;
+    address internal constant SAFE_LIST_START = address(1); // Safe's own marker for the head of its module list
 
     struct Config {
         address eas;
@@ -154,13 +159,16 @@ contract DeployGeneration5 is Script {
         }
     }
 
-    /// @dev On a mainnet the admin and the treasury are Safes of 3 of 4, and no owner holds another role.
+    /// @dev On a mainnet the admin and the treasury are Safes of 3 of 4 without modules (a module acts without
+    ///      the owners' signatures), and no owner holds another role.
     function _validateSafe(address safe, Config memory c, address deployer) internal view {
         if (safe.code.length == 0) revert BadConfig("admin or treasury is not a Safe");
         address[] memory owners = ISafe(safe).getOwners();
         if (ISafe(safe).getThreshold() != SAFE_THRESHOLD || owners.length != SAFE_OWNERS) {
             revert BadConfig("Safe is not 3 of 4");
         }
+        (address[] memory modules,) = ISafe(safe).getModulesPaginated(SAFE_LIST_START, 1);
+        if (modules.length != 0) revert BadConfig("Safe has a module enabled");
         for (uint256 i = 0; i < owners.length; ++i) {
             address o = owners[i];
             if (isDevelopmentWallet(o)) revert BadConfig("Safe owner is a development wallet");
