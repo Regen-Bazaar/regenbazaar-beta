@@ -1,7 +1,7 @@
 // Levels, badges, streaks and impact units of one wallet, as a buyer and as a creator (gamification v1).
 // Reads only our own tables (purchase record + impacts); the rules are the pure functions in @rb/impact-engine.
 import { and, asc, eq, inArray, isNull, notInArray, or, sql } from "drizzle-orm";
-import { editionEvents, impactSubmissions, listings, organizations } from "@rb/db/schema";
+import { editionEvents, holdings, impactSubmissions, listings, organizations } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import {
   IMPACT_AREAS,
@@ -84,11 +84,15 @@ export async function betaPioneerBadge(db: DB, wallet: string, chainId: number |
     .select({ at: sql<Date | null>`min(${editionEvents.blockTime})` })
     .from(editionEvents)
     .where(and(or(eq(editionEvents.wallet, w), eq(editionEvents.toAddress, w)), notInArray(editionEvents.chainId, mainnetChainIds())));
+  const [ho] = await db
+    .select({ at: sql<Date | null>`min(${holdings.updatedAt})` })
+    .from(holdings)
+    .where(and(eq(holdings.wallet, w), notInArray(holdings.chainId, mainnetChainIds())));
   const [li] = await db
     .select({ at: sql<Date | null>`min(${listings.createdAt})` })
     .from(listings)
     .where(and(sql`lower(${listings.beneficiary}) = ${w}`, notInArray(listings.chainId, mainnetChainIds())));
-  const times = [ev?.at, li?.at].filter((x): x is Date => !!x).map((x) => new Date(x));
+  const times = [ev?.at, ho?.at, li?.at].filter((x): x is Date => !!x).map((x) => new Date(x));
   if (!times.length) return null;
   return {
     id: BETA_PIONEER_ID,
