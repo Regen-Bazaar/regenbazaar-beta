@@ -120,6 +120,18 @@ test("a reused record refuses a listing price that fell below its minimum", asyn
   assert.equal(c.calls.attest, 1);
 });
 
+test("a reused record refuses an approval whose partner changed since it was recorded", async () => {
+  const id = await submission();
+  const c = chain();
+  await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  const other = input(10_000_000n);
+  await assert.rejects(
+    () => recordOrReuse(db, net, id, { ...other, claim: { ...other.claim, partner: zeroAddress as Hex }, terms: { ...other.terms, partnerFeeBps: 0, resalePartnerBps: 0 } }, c.ops as never),
+    /partner of this impact changed/,
+  );
+  assert.equal(c.calls.attest, 1);
+});
+
 test("a record the chain holds differently is never listed", async () => {
   const id = await submission();
   const wrongCreator = chain({ creator: "0x2222222222222222222222222222222222222222" });

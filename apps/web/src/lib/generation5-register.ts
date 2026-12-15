@@ -104,6 +104,10 @@ export async function recordOrReuse(
       if (!aboveFloor(input.priceUsd6, BigInt(stored.terms.minPriceUsd))) {
         throw new Error("the price is now below the minimum already recorded for this impact; withdraw that record and record the impact again");
       }
+      // The record must be the one this approval would make: another partner or share means the approval changed since.
+      if (lower(stored.partner) !== lower(input.claim.partner) || stored.terms.partnerFeeBps !== input.terms.partnerFeeBps) {
+        throw new Error("the partner of this impact changed since it was recorded; withdraw the earlier record and record the impact again");
+      }
       const bad = checkAgainstChain(stored, onchain);
       if (bad) throw new Error(`the earlier record of this impact cannot be used: ${bad}; withdraw it and record the impact again`);
       return { uid: left.easUid as Hex, txHash: left.txHash as Hex, attestedAt: Math.floor(left.attestedAt.getTime() / 1000), stored, reused: true };

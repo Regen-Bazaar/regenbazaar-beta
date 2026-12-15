@@ -63,7 +63,7 @@ export async function creatorImpacts(db: DB, wallet: string): Promise<CreatorImp
     .orderBy(desc(impactSubmissions.createdAt));
   const ids = [...new Set(subs.map((r) => r.s.id))];
   if (!ids.length) return [];
-  const ls = await db.select().from(listings).where(inArray(listings.submissionId, ids));
+  const ls = await db.select().from(listings).where(inArray(listings.submissionId, ids)).orderBy(desc(listings.createdAt)); // newest first: an impact recorded again keeps its older listing
   const mine = ls.filter((l) => lower(l.beneficiary) === w);
   const decisions = await db.select().from(verifications).where(inArray(verifications.submissionId, ids)).orderBy(desc(verifications.createdAt));
   // When each impact was last sent again: a request for proof answered that way is no longer open.
