@@ -98,7 +98,7 @@ async function hasDispute(db: DB, listingId: string): Promise<boolean> {
 
 /**
  * A creator has a confirmed impact when another of their listings (same payout wallet), not withdrawn, has
- * proof P2+, an admin lift, or a first sale at least OPEN_AFTER_DAYS ago with no dispute.
+ * proof P2+, or a first sale at least OPEN_AFTER_DAYS ago with no dispute.
  */
 async function creatorHasConfirmedImpact(db: DB, wallet: string, exceptListingId: string, now: Date): Promise<boolean> {
   const others = await db
@@ -108,7 +108,8 @@ async function creatorHasConfirmedImpact(db: DB, wallet: string, exceptListingId
     .where(and(sql`lower(${listings.beneficiary}) = ${wallet.toLowerCase()}`, ne(listings.id, exceptListingId)));
   for (const o of others) {
     if (o.withdrawnAt) continue;
-    if (o.liftedAt || confirmedProof(o.proofLevel)) return true;
+    // An admin lift opens that one impact only; it never makes the creator "not new" for their other impacts.
+    if (confirmedProof(o.proofLevel)) return true;
     if (o.firstSaleAt && now.getTime() - o.firstSaleAt.getTime() >= EDITION_LIMIT.openAfterDays * DAY_MS && !(await hasDispute(db, o.id))) {
       return true;
     }

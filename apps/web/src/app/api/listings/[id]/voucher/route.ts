@@ -3,8 +3,10 @@ import { listings, partners } from "@rb/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { zeroAddress } from "viem";
 import { getDb } from "../../../../../lib/db";
-import { isRevision4Family, mintedOnChain, onchainEnabled, saleTermsOnChain, signVoucher, type ImpactVoucher, type SaleTermsOnChain } from "../../../../../lib/onchain";
-import { saleGate } from "../../../../../lib/generation5";
+import { currentNonceOnChain, isRevision4Family, mintedOnChain, onchainEnabled, saleTermsOnChain, signVoucher, type ImpactVoucher, type SaleTermsOnChain } from "../../../../../lib/onchain";
+import { G5_VOUCHER_LIFE_SECS, buyerFromQuery, saleGate } from "../../../../../lib/generation5";
+import { clientIp } from "../../../../../lib/rate-limit";
+import { sharedRateLimit } from "../../../../../lib/rate-limit-db";
 import { contractGenerationOf } from "../../../../../lib/revision4";
 import { editionLimit, editionLimitError, limitFactsFor, purchaseAmount } from "../../../../../lib/edition-limit";
 import { findBuyerCurrency, networkByChainId, usdToTokenUnits, type SaleCurrency } from "../../../../../lib/networks";
@@ -30,6 +32,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   if (!isUuid(id)) return NextResponse.json({ error: "listing not found" }, { status: 404 });
   if (!onchainEnabled()) return NextResponse.json({ error: "onchain not configured" }, { status: 503 });
   const db = await getDb();
+  // The route signs on every call and reads the chain: a script must not be able to drain the node's quota.
+  // The count lives in the database because two web copies take turns.
+  if (!(await sharedRateLimit(db, `voucher:${clientIp(req)}`, 30, 60_000))) {
+    return NextResponse.json({ error: "too many requests, try again in a minute" }, { status: 429 });
+  }
   const [l] = await db.select().from(listings).where(eq(listings.id, id)).limit(1);
   if (!l || !l.active) return NextResponse.json({ error: "listing not found" }, { status: 404 });
   // The listing's own chain decides the signing domain, never the visitor's cookie.
@@ -44,7 +51,11 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   // (a withdrawal made by the Safe never touches our database first). Checked before anything is signed.
   const generation5 = net.primarySaleVersion === 4;
   let g5: SaleTermsOnChain | null = null;
+  let buyer: `0x${string}` | null = null;
   if (generation5) {
+    // The permission is made out to the wallet that asks, so nobody else can use it (a public mempool shows pending redeems).
+    buyer = buyerFromQuery(new URL(req.url).searchParams.get("buyer"));
+    if (!buyer) return NextResponse.json({ error: "connect your wallet to buy" }, { status: 422 });
     try {
       g5 = await saleTermsOnChain(net, l.easUid as `0x${string}`);
     } catch {
@@ -107,7 +118,16 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     partnerFeeBps = BigInt(generation5 ? (l.partnerFeeBps ?? 0) : p.feeBps);
   }
 
-  const deadline = BigInt(Math.floor(Date.now() / 1000) + DEADLINE_SECS);
+  let nonce = BigInt(l.nonce);
+  if (generation5) {
+    // The sale contract's own count: raised by bumpNonce when sales stop, so earlier permissions no longer work.
+    try {
+      nonce = await currentNonceOnChain(net, BigInt(l.tokenId));
+    } catch {
+      return NextResponse.json({ error: `${net.chain.name} is not answering, try again in a minute` }, { status: 503 });
+    }
+  }
+  const deadline = BigInt(Math.floor(Date.now() / 1000) + (generation5 ? G5_VOUCHER_LIFE_SECS : DEADLINE_SECS));
   const voucher: ImpactVoucher = {
     tokenId: BigInt(l.tokenId),
     creator: l.beneficiary as `0x${string}`, // NGO (== attestation.ngo)
@@ -123,12 +143,12 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
     feeBps: BigInt(PLATFORM_FEE_BPS),
     partner,
     partnerFeeBps,
-    nonce: BigInt(l.nonce),
+    nonce,
     deadline,
   };
   if (isRevision4Family(net)) {
-    // Revision 4: editions go to the payer; resale shares are fixed on-chain at the impact's first sale.
-    voucher.recipient = zeroAddress;
+    // Revision 4: editions go to the payer (generation 5: to the named buyer); resale shares are fixed on-chain at the impact's first sale.
+    voucher.recipient = buyer ?? zeroAddress;
     // Generation 5: the shares are the attested ones, and the price may never be below the attested minimum.
     voucher.resaleFeeBps = BigInt(generation5 ? (l.resaleFeeBps ?? RESALE_FEE_BPS) : RESALE_FEE_BPS);
     voucher.resalePartnerBps = partner === zeroAddress ? 0n : BigInt(generation5 ? (l.resalePartnerBps ?? RESALE_PARTNER_BPS) : RESALE_PARTNER_BPS);

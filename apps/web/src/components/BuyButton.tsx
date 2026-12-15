@@ -119,6 +119,7 @@ export function BuyButton({
       const count = Number.isInteger(editions) && editions >= 1 ? editions : 1;
       const query = new URLSearchParams({ amount: String(count) });
       if (coin) query.set("currency", coin);
+      if (address) query.set("buyer", address); // generation 5 makes the permission out to this wallet
       const res = await fetch(`/api/listings/${listingId}/voucher?${query}`);
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? "voucher unavailable");
       const { voucher, signature, version } = (await res.json()) as {

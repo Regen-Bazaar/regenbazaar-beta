@@ -473,6 +473,34 @@ export async function mintedOnChain(net: Network, tokenId: bigint): Promise<bigi
   return c.minted;
 }
 
+const saleV4NonceAbi = [
+  { type: "function", name: "currentNonce", stateMutability: "view", inputs: [{ name: "", type: "uint256" }], outputs: [{ name: "", type: "uint256" }] },
+  { type: "function", name: "bumpNonce", stateMutability: "nonpayable", inputs: [{ name: "tokenId", type: "uint256" }], outputs: [] },
+] as const;
+
+/** Generation 5: the nonce a voucher for this token must carry now. Read from the sale contract, so a bump is seen at once. */
+export async function currentNonceOnChain(net: Network, tokenId: bigint): Promise<bigint> {
+  if (net.primarySaleVersion !== 4) throw new Error(`${net.chain.name} is not on contract generation 5`);
+  const pub = createPublicClient({ chain: net.chain, transport: http(rpcFor(net)) });
+  return pub.readContract({ address: net.primarySale, abi: saleV4NonceAbi, functionName: "currentNonce", args: [tokenId] });
+}
+
+/** Generation 5: cancel every voucher signed so far for this token (SIGNER key). Sent, not awaited; returns the hash. */
+export async function sendBumpNonce(net: Network, tokenId: bigint): Promise<Hex> {
+  if (net.primarySaleVersion !== 4) throw new Error(`${net.chain.name} is not on contract generation 5`);
+  const { account, wallet, pub } = clients(net, "signer");
+  const sim = await pub.simulateContract({ address: net.primarySale, abi: saleV4NonceAbi, functionName: "bumpNonce", args: [tokenId], account, chain: net.chain });
+  return wallet.writeContract(sim.request);
+}
+
+/**
+ * A withdrawal sent a moment ago may still be waiting to be mined. Sending the step again would repeat it, so the key's
+ * pending count must equal its mined count before anything is sent.
+ */
+export function pendingSendError(mined: number, pending: number): string | null {
+  return pending > mined ? "an earlier transaction of the withdrawal key is still waiting to be mined; try again in a few minutes" : null;
+}
+
 /**
  * Send TRWIV4.withdraw (WITHDRAWER key) without waiting for it. Null when the impact is already marked, so a
  * retry never sends a second transaction. The caller saves the hash, then calls waitForTx.
@@ -483,6 +511,10 @@ export async function sendWithdraw(net: Network, easUid: Hex, reasonURI: string)
   const request = await notSent(async () => {
     const done = await pub.readContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdrawnUID", args: [easUid] });
     if (done) return null;
+    // No duplicate: a transaction of this key that is still pending may be the same step sent by an attempt whose lease ran out.
+    const [mined, pending] = await Promise.all([pub.getTransactionCount({ address: account.address, blockTag: "latest" }), pub.getTransactionCount({ address: account.address, blockTag: "pending" })]);
+    const waiting = pendingSendError(mined, pending);
+    if (waiting) throw new Error(waiting);
     const sim = await pub.simulateContract({ address: net.trwi, abi: trwiV4Abi, functionName: "withdraw", args: [easUid, reasonURI], account, chain: net.chain });
     return sim.request;
   });
