@@ -1,5 +1,6 @@
 "use client";
 
+import { explainSaleError } from "../lib/generation5";
 import { useState } from "react";
 import { useAccount, usePublicClient, useSwitchChain, useWriteContract } from "wagmi";
 import { NO_WALLET_HINT } from "../lib/wallet";
@@ -94,7 +95,7 @@ export function BuyButton({
   const [msg, setMsg] = useState("");
   const [tx, setTx] = useState("");
   // Revision 4: the buyer chooses the stablecoin (owner decision 28.11.2026); today's networks have exactly one.
-  const coins = net.primarySaleVersion === 3 ? buyerCurrencies(net) : [];
+  const coins = net.primarySaleVersion >= 3 ? buyerCurrencies(net) : [];
   const [picked, setCoin] = useState<{ net: string; coin: string } | null>(null);
   // A choice made on another network never carries over: fall back to this network's first coin.
   const coin = picked && picked.net === net.key ? picked.coin : (coins[0]?.address ?? "");
@@ -123,7 +124,7 @@ export function BuyButton({
       const { voucher, signature, version } = (await res.json()) as {
         voucher: VoucherJson;
         signature: `0x${string}`;
-        version: 1 | 2 | 3;
+        version: 1 | 2 | 3 | 4;
       };
 
       const v = {
@@ -178,7 +179,7 @@ export function BuyButton({
       } as const;
       // The server signs for the contract version deployed on this network; send the matching tuple.
       let hash: `0x${string}`;
-      if (version === 3) {
+      if (version >= 3) {
         if (!voucher.recipient || voucher.resaleFeeBps === undefined || voucher.resalePartnerBps === undefined || voucher.mintCap === undefined) {
           throw new Error("voucher is missing revision 4 fields");
         }
@@ -218,7 +219,7 @@ export function BuyButton({
       setOpen(true);
     } catch (e) {
       setState("error");
-      setMsg(e instanceof Error ? e.message : "failed");
+      setMsg(e instanceof Error ? explainSaleError(e.message) : "failed");
       setOpen(true);
     }
   }

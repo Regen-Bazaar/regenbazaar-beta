@@ -43,8 +43,9 @@ type ListingRow = typeof listings.$inferSelect;
 function revision4Network(l: ListingRow, resolve: (chainId: number) => Network | undefined): Network | string {
   const net = resolve(l.chainId);
   if (!net) return "listing network not supported";
-  if (contractGenerationOf(net) !== 4 || l.contractGeneration !== 4) {
-    return `withdrawing a false claim is available on contract revision 4 only (${net.chain.name} is not switched yet)`;
+  const generation = contractGenerationOf(net);
+  if (generation < 4 || l.contractGeneration !== generation) {
+    return `withdrawing a false claim is available on contract revision 4 and later only (${net.chain.name} is not switched yet)`;
   }
   return net;
 }
@@ -213,7 +214,8 @@ export async function decideRequest(
   try {
     // On-chain first: the listing is only marked withdrawn once the token refuses the impact.
     withdrawTx = await step(withdrawTx, () => chain.sendWithdraw(net, easUid, siteUrl(`/submission/${l.submissionId}`)), "withdrawTx");
-    revokeTx = await step(revokeTx, () => chain.sendRevoke(net, easUid), "revokeTx");
+    // Generation 5 records cannot be revoked in EAS (the resolver refuses it): the withdrawn mark is the whole stop.
+    revokeTx = contractGenerationOf(net) === 5 ? "0x" : await step(revokeTx, () => chain.sendRevoke(net, easUid), "revokeTx");
   } catch (e) {
     if (e instanceof LostClaim) return fail(409, "another admin is finishing this withdrawal; try again in a few minutes");
     const error = e instanceof Error ? e.message.slice(0, 300) : "on-chain step failed";

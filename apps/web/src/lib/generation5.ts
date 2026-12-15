@@ -112,8 +112,37 @@ export const G5_ERRORS: Record<string, string> = {
   ImpactIsWithdrawn: "this impact was withdrawn",
 };
 
+/** A wallet or node message that names one of the generation 5 contract errors, in plain words; else the message as it came. */
+export function explainSaleError(message: string): string {
+  for (const [name, words] of Object.entries(G5_ERRORS)) if (new RegExp(`\\b${name}\\b`).test(message)) return words;
+  return message;
+}
+
 /** The listing's USD price per edition (6 decimals) is above the attested floor. */
 export const aboveFloor = (priceUsd6: bigint, minPriceUsd: bigint) => priceUsd6 >= minPriceUsd;
 
 /** Minimum price at approval = half of the listing price (rounded down, never zero), 6 decimals per edition. */
 export const minPriceFor = (priceUsd6: bigint): bigint => (priceUsd6 / 2n > 0n ? priceUsd6 / 2n : 1n);
+
+export interface SaleGate {
+  status: number;
+  error: string;
+  onSaleFrom?: string; // ISO time, when the refusal is "not yet"
+}
+
+/**
+ * Whether a generation 5 listing may be signed for right now. `chain` is what the token contract says (the stop by the
+ * Safe never touches our database first), `l` is the listing as attested. The later of the two start times counts.
+ */
+export function saleGate(
+  l: { onSaleFrom: Date | null; minPriceUsd: string | null; pricePerEdition: string },
+  chain: { withdrawn: boolean; onSaleFrom: number },
+  nowSeconds: number,
+): SaleGate | null {
+  if (chain.withdrawn) return { status: 409, error: "this impact was withdrawn" };
+  const openAt = Math.max(chain.onSaleFrom, l.onSaleFrom ? Math.floor(l.onSaleFrom.getTime() / 1000) : 0);
+  if (nowSeconds < openAt) return { status: 409, error: G5_ERRORS.NotOnSaleYet, onSaleFrom: new Date(openAt * 1000).toISOString() };
+  // pricePerEdition of a generation 5 listing is in USD with 6 decimals, like the minimum: compared exactly.
+  if (l.minPriceUsd == null || !aboveFloor(BigInt(l.pricePerEdition), BigInt(l.minPriceUsd))) return { status: 409, error: G5_ERRORS.BelowMinPrice };
+  return null;
+}

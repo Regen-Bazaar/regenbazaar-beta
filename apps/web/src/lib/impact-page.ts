@@ -83,6 +83,7 @@ export const loadImpact = cache(async (id: string) => {
     .select()
     .from(listings)
     .where(and(eq(listings.submissionId, id), eq(listings.chainId, NETWORK.chain.id)))
+    .orderBy(desc(listings.createdAt)) // a generation 5 impact recorded again has an older, withdrawn listing: the newest shows
     .limit(1);
   const [partner] = listing?.partnerId
     ? await db.select({ name: partners.name, feeBps: partners.feeBps }).from(partners).where(eq(partners.id, listing.partnerId)).limit(1)

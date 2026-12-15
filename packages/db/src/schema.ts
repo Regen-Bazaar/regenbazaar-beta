@@ -550,7 +550,34 @@ export const listings = pgTable("listings", {
   // Sales paused because a validator filed a withdrawal request (active = false is set with it, only if the listing was
   // on sale). A rejected request puts the sale back, unless the creator paused it too (pausedByCreatorAt).
   pausedByRequestAt: timestamp("paused_by_request_at", { withTimezone: true }),
+  // Generation 5: the sale terms written into the attestation, kept here as they were attested (a voucher signs these,
+  // never a live partner row). Null on earlier generations. tokenId is the attestation UID as a decimal number.
+  minPriceUsd: numeric("min_price_usd", { precision: 78, scale: 0 }), // per edition, 6 decimals
+  partnerFeeBps: integer("partner_fee_bps"),
+  royaltyBps: integer("royalty_bps"),
+  resaleFeeBps: integer("resale_fee_bps"),
+  resalePartnerBps: integer("resale_partner_bps"),
+  onSaleFrom: timestamp("on_sale_from", { withTimezone: true }), // attestation time + 24 hours
 }, (t) => [uniqueIndex("listings_chain_token_idx").on(t.chainId, t.tokenId)]);
+
+// Generation 5: every attestation the site made, written the moment it exists and before its listing, so a retry of an
+// approval whose listing failed reuses it instead of making a second one. `terms` holds exactly what was attested.
+export const impactAttestations = pgTable(
+  "impact_attestations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    submissionId: uuid("submission_id")
+      .notNull()
+      .references(() => impactSubmissions.id),
+    chainId: integer("chain_id").notNull(),
+    easUid: varchar("eas_uid", { length: 66 }).notNull(),
+    txHash: varchar("tx_hash", { length: 66 }).notNull(),
+    attestedAt: timestamp("attested_at", { withTimezone: true }).notNull(),
+    terms: jsonb("terms").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("impact_attestations_uid_idx").on(t.chainId, t.easUid), index("impact_attestations_submission_idx").on(t.submissionId, t.chainId)],
+);
 
 // A validator's request to withdraw a false claim; only an admin decides. Rows are never deleted.
 export const withdrawalRequests = pgTable(

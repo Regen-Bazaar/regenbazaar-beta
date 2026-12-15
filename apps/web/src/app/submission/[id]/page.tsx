@@ -108,7 +108,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const max = listing?.maxEditions ?? 0;
   const bought = counts?.bought ?? null;
   let limit: LimitState | null = null;
-  if (listing && NETWORK.primarySaleVersion === 3) {
+  if (listing && NETWORK.primarySaleVersion >= 3) {
     try {
       limit = editionLimit(await limitFactsFor(await getDb(), listing.id, new Date()));
     } catch {
@@ -118,7 +118,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const cap = limit?.limited ? limit.cap : max;
   const leftNow = bought === null ? null : Math.max(0, cap - bought);
   const later = max - cap;
-  const state: "pending" | "rejected" | "withdrawn" | "paused" | "soldout" | "sale" | "elsewhere" | "unlisted" = !d.isPublic
+  const state: "pending" | "rejected" | "withdrawn" | "paused" | "soon" | "soldout" | "sale" | "elsewhere" | "unlisted" = !d.isPublic
     ? s.status === "rejected"
       ? "rejected"
       : "pending"
@@ -130,7 +130,9 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         ? "withdrawn"
         : !listing.active
           ? "paused"
-          : bought !== null && bought >= max
+          : listing.onSaleFrom && listing.onSaleFrom.getTime() > Date.now()
+            ? "soon" // generation 5: sales open 24 hours after the impact was recorded
+            : bought !== null && bought >= max
             ? "soldout"
             : "sale";
   const canBuy = state === "sale" && (leftNow === null || leftNow > 0);
@@ -493,6 +495,11 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             </span>
           </div>
         </div>
+      )}
+      {state === "soon" && listing?.onSaleFrom && (
+        <Note title="On sale soon">
+          On sale from {listing.onSaleFrom.toLocaleString("en-GB", { dateStyle: "long", timeStyle: "short", timeZone: "UTC" })} UTC. Every impact waits 24 hours after it is recorded before its first sale.
+        </Note>
       )}
       {state === "soldout" && (
         <>

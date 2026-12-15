@@ -189,6 +189,24 @@ ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_at" timest
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "edition_limit_lifted_by" uuid REFERENCES "users"("id");
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_creator_at" timestamp with time zone;
 ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "paused_by_request_at" timestamp with time zone;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "min_price_usd" numeric(78, 0);
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "partner_fee_bps" integer;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "royalty_bps" integer;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "resale_fee_bps" integer;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "resale_partner_bps" integer;
+ALTER TABLE "listings" ADD COLUMN IF NOT EXISTS "on_sale_from" timestamp with time zone;
+CREATE TABLE IF NOT EXISTS "impact_attestations" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "submission_id" uuid NOT NULL REFERENCES "impact_submissions"("id"),
+  "chain_id" integer NOT NULL,
+  "eas_uid" varchar(66) NOT NULL,
+  "tx_hash" varchar(66) NOT NULL,
+  "attested_at" timestamp with time zone NOT NULL,
+  "terms" jsonb NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "impact_attestations_uid_idx" ON "impact_attestations" USING btree ("chain_id","eas_uid");
+CREATE INDEX IF NOT EXISTS "impact_attestations_submission_idx" ON "impact_attestations" USING btree ("submission_id","chain_id");
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submitted_by" varchar(42);
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_report" text;
 ALTER TABLE "impact_submissions" ADD COLUMN IF NOT EXISTS "submit_message" text;

@@ -48,7 +48,7 @@ export function coinFaucet(coin: SaleCurrency): { name: string; url: string } | 
 
 /** Coins a buyer may pay with on this network: the revision 4 list, else today's single sale currency. */
 export function buyerCurrencies(net: Pick<Network, "primarySaleVersion" | "saleCurrency" | "saleCurrencies">): SaleCurrency[] {
-  return net.primarySaleVersion === 3 ? (net.saleCurrencies ?? []) : [net.saleCurrency];
+  return net.primarySaleVersion >= 3 ? (net.saleCurrencies ?? []) : [net.saleCurrency];
 }
 
 /** The listed coin with this address (case-insensitive), or undefined when it is not accepted here. */
@@ -63,9 +63,9 @@ export function usdToTokenUnits(usd: bigint, c: Pick<SaleCurrency, "decimals">):
   return usd * 10n ** BigInt(c.decimals - USD_PRICE_DECIMALS);
 }
 
-/** Unit a listing's stored pricePerEdition is in: USD for revision 4 listings, else the network's sale currency. */
+/** Unit a listing's stored pricePerEdition is in: USD for revision 4 and generation 5 listings, else the network's sale currency. */
 export function listingPriceUnit(net: Network, contractGeneration: number): { decimals: number; symbol: string } {
-  return contractGeneration === 4 ? { decimals: USD_PRICE_DECIMALS, symbol: "USD" } : { decimals: net.saleCurrency.decimals, symbol: net.saleCurrency.symbol };
+  return contractGeneration >= 4 ? { decimals: USD_PRICE_DECIMALS, symbol: "USD" } : { decimals: net.saleCurrency.decimals, symbol: net.saleCurrency.symbol };
 }
 
 export interface Network {
