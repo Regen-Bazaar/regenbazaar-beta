@@ -21,6 +21,10 @@ const required = [
   "TRWIV4",
   "RegenPrimarySaleV3",
   "RegenMarketplaceV2",
+  // contract generation 5 (src/generation5); it uses RegenMarketplaceV2 unchanged
+  "TRWIV5",
+  "RegenPrimarySaleV4",
+  "AuthorizedAttesterResolverV2",
 ];
 const optional = ["EAS", "SchemaRegistry", "TimelockController"];
 
