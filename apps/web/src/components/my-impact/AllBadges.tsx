@@ -31,7 +31,7 @@ export function AllBadges() {
           As a buyer
         </button>
         <button role="tab" aria-selected={side === "creator"} onClick={() => setSide("creator")}>
-          As a creator
+          As an impact creator
         </button>
       </div>
       {side === "buyer" ? (
@@ -47,7 +47,7 @@ export function AllBadges() {
         </>
       ) : (
         <Group
-          title="Creator badges"
+          title="Impact creator badges"
           note={`${creatorBadges.filter((b) => b.earned).length} of ${creatorBadges.length}`}
           badges={creatorBadges}
           empty={undefined}
@@ -55,7 +55,7 @@ export function AllBadges() {
       )}
       <p className="mi-hint">
         <Icon name="lock" className="ic-sm" />
-        Your buyer badges appear on no public page until you join a board. Creator badges belong to the impacts you delivered, which are public.
+        Your buyer badges appear on no public page until you join a board. Impact creator badges belong to the impacts you delivered, which are public.
       </p>
     </div>
   );

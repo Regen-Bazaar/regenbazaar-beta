@@ -48,7 +48,7 @@ type DecidedFilter = "all" | "verified" | "rejected";
 // The time an impact entered the queue: the creator's resend after a rejection counts as a new send.
 const sentOf = (r: Row) => r.sentAt ?? r.createdAt;
 const sentText = (r: Row) => `${r.sentAgain ? "Sent again " : ""}${shortDate(sentOf(r))}`;
-const creatorLine = (r: Row) => `${r.org?.name ?? "unknown creator"}${r.org && !r.org.verified ? " (not verified)" : ""}, ${historyText(r.history)}`;
+const creatorLine = (r: Row) => `${r.org?.name ?? "unknown impact creator"}${r.org && !r.org.verified ? " (not verified)" : ""}, ${historyText(r.history)}`;
 const ivText = (r: Row) => `${areaName(r.domain)}, IV ${fmt(Number(r.ivValue ?? 0))}${r.methodologyVersion === "v0.2" ? "" : " (earlier method)"}`;
 const levelNumber = (p: string | null) => (p && /^P[1-4]$/.test(p) ? p.slice(1) : null);
 
@@ -215,8 +215,8 @@ export default function Verify() {
               </button>
               <label className="vf-search">
                 <Icon name="search" />
-                <span className="sr-only">Impact or creator</span>
-                <input className="field" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Impact or creator" maxLength={80} />
+                <span className="sr-only">Impact or name</span>
+                <input className="field" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Impact or name" maxLength={80} />
               </label>
             </div>
           )}
@@ -321,7 +321,7 @@ export default function Verify() {
                   </button>
                 }
               >
-                Every impact sent so far has a decision. New ones appear here as creators send them.
+                Every impact sent so far has a decision. New ones appear here as impact creators send them.
               </EmptyCard>
             ) : (
               <EmptyCard icon="search" title="No decisions in this list">
@@ -332,7 +332,7 @@ export default function Verify() {
             <div className="card vf-table vf-cards">
               <div className="vf-thead vf-q" aria-hidden="true">
                 <span />
-                <span>Impact and creator</span>
+                <span>Impact and who did it</span>
                 <span>Things to look at</span>
                 <span>Area, network</span>
                 <span>Sent</span>
@@ -383,7 +383,7 @@ export default function Verify() {
             <div className="card vf-table vf-cards">
               <div className="vf-thead vf-d" aria-hidden="true">
                 <span />
-                <span>Impact and creator</span>
+                <span>Impact and who did it</span>
                 <span>Decision</span>
                 <span>By</span>
                 <span>When</span>
@@ -394,7 +394,7 @@ export default function Verify() {
                   <Emblem seed={r.id} domain={r.domain} sdgs={r.sdgs ?? []} muted={!!r.listing?.withdrawn} />
                   <div className="min-w-0">
                     <div className="vf-title">{r.title}</div>
-                    <div className="vf-sub">{r.org?.name ?? "unknown creator"}</div>
+                    <div className="vf-sub">{r.org?.name ?? "unknown impact creator"}</div>
                     <div className="vf-phone">
                       <div className="vf-marks">{decisionMark(r)}</div>
                       <div className="vf-sub mt-2">

@@ -12,7 +12,7 @@ import "./ranks.css";
 
 export const metadata = {
   title: "Ranks",
-  description: "Creators and buyers by impact area. Each area has its own board; areas are never added together.",
+  description: "Impact creators and buyers by impact area. Each area has its own board; areas are never added together.",
 };
 
 export const dynamic = "force-dynamic";
@@ -54,9 +54,9 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
         ))}
       </nav>
 
-      <nav className="seg w-full max-w-[420px]" aria-label="Creators or buyers">
+      <nav className="seg w-full max-w-[420px]" aria-label="Impact creators or buyers">
         <Link href={`/leaderboard?domain=${area}`} aria-current={side === "creators" ? "page" : undefined}>
-          Creators
+          Impact creators
         </Link>
         <Link href={`/leaderboard?domain=${area}&side=buyers`} aria-current={side === "buyers" ? "page" : undefined}>
           Buyers
@@ -73,7 +73,7 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
               <span className="medal medal-off">
                 <Icon name={AREA_ICON[area]} />
               </span>
-              <h2>No creators in {name} yet</h2>
+              <h2>No impact creators in {name} yet</h2>
               <p>The board opens with the first verified impact in this area. Boards are kept apart: one area is never ranked against another.</p>
               <Link href="/tokenize" className="btn btn-primary">
                 <Icon name="plus" />
@@ -89,7 +89,7 @@ export default async function Ranks({ searchParams }: { searchParams: Promise<{ 
           ) : (
             <>
               <p className="text-label text-subtle">
-                {name}, creators. The ring shows the level and fills on the way to the next one. Areas are never added together.
+                {name}, impact creators. The ring shows the level and fills on the way to the next one. Areas are never added together.
               </p>
               <ol className="card rk-list">
                 {rows.map((r, i) => (

@@ -224,7 +224,7 @@ export default function ImpactPage() {
 
   async function decide(decision: "approve" | "reject" | "request_info") {
     if ((decision === "reject" || decision === "request_info") && draftRef.current.reason.trim().length < MIN_REASON) {
-      setError("Write the public reason first: the creator and buyers will read it.");
+      setError("Write the public reason first: the impact creator and buyers will read it.");
       return;
     }
     if (decision === "approve" && v02 && !draftRef.current.level && !s?.proofLevel) {
@@ -365,7 +365,7 @@ export default function ImpactPage() {
               <Icon name="users" />
               <div>
                 <b>{openedBefore.by} opened this impact {Math.max(1, Math.round((Date.now() - new Date(openedBefore.at).getTime()) / 60_000))} min ago</b>
-                You can both read it. Talk before deciding, so the creator gets one answer.
+                You can both read it. Talk before deciding, so the impact creator gets one answer.
               </div>
             </div>
           )}
@@ -410,7 +410,7 @@ export default function ImpactPage() {
                   </div>
                   {v02 && <FactTiles s={s} />}
                   <p className="vf-quote">{s.description}</p>
-                  <p className="hint !mt-0">Written by the creator, not checked.</p>
+                  <p className="hint !mt-0">Written by the impact creator, not checked.</p>
                   <SdgList goals={sdgNumbers(s.frameworkTags?.sdg)} />
                   {v02 ? <ClaimMarks s={s} /> : <p className="vf-sub">Scored with methodology v0.1: no proof level or price model applies. Approve or reject only.</p>}
                   <a href={`/submission/${s.id}`} target="_blank" rel="noopener noreferrer" className="textlink self-start">
@@ -425,7 +425,7 @@ export default function ImpactPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="vf-title">
-                      {s.org?.name ?? "unknown creator"}
+                      {s.org?.name ?? "unknown impact creator"}
                       {s.org && !s.org.verified ? <span className="vf-sub inline"> (not verified)</span> : null}
                     </div>
                     <div className="vf-sub">
@@ -497,7 +497,7 @@ export default function ImpactPage() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="vf-title">No similar impact found</div>
-                    <div className="vf-sub">Same text anywhere, or the same actions or period from this creator</div>
+                    <div className="vf-sub">Same text anywhere, or the same actions or period from this impact creator</div>
                   </div>
                   <Icon name="check" />
                 </div>
@@ -515,7 +515,7 @@ export default function ImpactPage() {
               />
 
               <section id="photos" className="vf-sec" aria-labelledby="photos-h">
-                <h2 id="photos-h">Photos from the creator{photoCount ? `, ${photoCount}` : ""}</h2>
+                <h2 id="photos-h">Photos from the impact creator{photoCount ? `, ${photoCount}` : ""}</h2>
                 <ReviewPhotos submissionId={s.id} period={{ start: s.context?.periodStart, end: s.context?.periodEnd }} pin={s.location} onCount={setPhotoCount} />
               </section>
 
@@ -574,7 +574,7 @@ export default function ImpactPage() {
                     <b>{result.kind === "reject" ? "Rejected" : "More proof asked"}</b>
                     {result.kind === "reject"
                       ? "The impact is not listed. Your reason shows on its public page."
-                      : "The impact stays in Waiting with a mark. Your reason shows on its public page; the creator is not told by itself."}
+                      : "The impact stays in Waiting with a mark. Your reason shows on its public page; the impact creator is not told by itself."}
                     <div className="mt-2">
                       <Link href="/verify" className="textlink">
                         Back to the queue
@@ -590,7 +590,7 @@ export default function ImpactPage() {
                     <Icon name="alert" />
                     <div>
                       <b>{draftReady.current ? "Not listed. Your decision is saved as a draft" : "Not listed"}</b>
-                      The network did not accept the record. The creator sees no change yet. If it fails again, send the details below to an admin.
+                      The network did not accept the record. The impact creator sees no change yet. If it fails again, send the details below to an admin.
                     </div>
                   </div>
                   <button className="btn btn-primary btn-block" disabled={busy !== ""} onClick={() => (setResult(null), void decide("approve"))}>

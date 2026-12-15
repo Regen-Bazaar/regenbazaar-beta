@@ -104,7 +104,7 @@ export async function POST(req: Request) {
   if (!read.ok) return NextResponse.json({ error: read.error }, { status: read.status });
   const { signed, report, message, signature } = read;
   const { title, description, orgName, domain, context, location, proofLinks, registry, cost, photos, mediaUris, actions } = read.body;
-  if (!orgName) return NextResponse.json({ error: "the creator name is required" }, { status: 422 });
+  if (!orgName) return NextResponse.json({ error: "a name is required: yours or your organisation's" }, { status: 422 });
   const payoutWallet = getAddress(signed.wallet);
   const { claimedPartnerId } = read.body;
   if (claimedPartnerId) {

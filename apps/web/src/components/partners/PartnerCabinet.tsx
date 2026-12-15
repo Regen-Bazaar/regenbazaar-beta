@@ -405,7 +405,7 @@ function Waiting({ data }: { data: Data }) {
   const steps: [string, IconName, string, string][] = [
     ["done", "check", "You signed the terms", s ? `${moment(s.at)}, wallet ${short(s.wallet)}` : ""],
     ["now", "clock", "Regen Bazaar checks your payout wallet", "Usually 2 days"],
-    ["", "store", "Your page opens", "Creators can then name you when they tokenize"],
+    ["", "store", "Your page opens", "Impact creators can then name you when they tokenize"],
   ];
   return (
     <div className="pc-cols">
@@ -529,10 +529,10 @@ function CreatorLink({ path }: { path: string }) {
 }
 
 function NothingYet({ data, link }: { data: Data; link: string | null }) {
-  const named = `When a creator names you, it shows here${data.records ? "" : " and waits for your answer"}.`;
+  const named = `When an impact creator names you, it shows here${data.records ? "" : " and waits for your answer"}.`;
   return (
     <State icon="layers" title="No impact has come through you yet">
-      {link ? <p>Creators pick your name when they tokenize. Send them this link.</p> : data.partner.state === "active" && <p>{named}</p>}
+      {link ? <p>Impact creators pick your name when they tokenize. Send them this link.</p> : data.partner.state === "active" && <p>{named}</p>}
       {link && <CreatorLink path={link} />}
     </State>
   );
@@ -736,7 +736,7 @@ function Impacts({ data, onAnswer }: { data: Data; onAnswer: (c: CabinetClaim) =
         <ul className="pi">
           <li className="pi-h" aria-hidden="true">
             <span />
-            <span>Impact and creator</span>
+            <span>Impact and who did it</span>
             <span>Where it is</span>
             <span>Proof</span>
             <span>Sold</span>

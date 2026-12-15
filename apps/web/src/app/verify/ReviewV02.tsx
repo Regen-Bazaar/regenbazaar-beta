@@ -71,7 +71,7 @@ export function ClaimMarks({ s }: { s: SubmissionV02 }) {
         {c.aiActions && (
           <span className={`mark ${c.submitterEdited ? "mark-warn" : ""} !whitespace-normal`}>
             <Icon name={c.submitterEdited ? "edit" : "check"} />
-            {c.submitterEdited ? "The creator changed the reading of the text" : "The creator confirmed the reading of the text"}
+            {c.submitterEdited ? "The impact creator changed the reading of the text" : "The impact creator confirmed the reading of the text"}
           </span>
         )}
         <span className={`mark ${flags.length ? "mark-warn" : ""}`}>
@@ -96,7 +96,7 @@ export function ClaimMarks({ s }: { s: SubmissionV02 }) {
       {c.aiActions && (
         <details>
           <summary className="textlink cursor-pointer !min-h-0 text-sm">
-            {label.title}: compare with the creator&apos;s final list
+            {label.title}: compare with the impact creator&apos;s final list
           </summary>
           <div className="mt-2 grid gap-3 rounded-xl bg-raised p-3 text-[0.9375rem] sm:grid-cols-2">
             <div>
@@ -106,7 +106,7 @@ export function ClaimMarks({ s }: { s: SubmissionV02 }) {
               ))}
             </div>
             <div>
-              <div className="field-label !mb-1 text-sm">Scored: the creator&apos;s final list</div>
+              <div className="field-label !mb-1 text-sm">Scored: the impact creator&apos;s final list</div>
               {(s.extractedActions ?? []).map((a, i) => (
                 <div key={i}>{actionText(a)}</div>
               ))}
@@ -133,7 +133,7 @@ export function SiteSection({ s, choice, onChoice, environment }: { s: Submissio
             mode="pin"
             zoom={14}
             caption={`exact point: ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`}
-            label="Map: the exact point the creator set"
+            label="Map: the exact point the impact creator set"
             className="h-[220px] lg:h-[280px]"
             fallback={
               <p className="hint">
@@ -172,7 +172,7 @@ export function SiteSection({ s, choice, onChoice, environment }: { s: Submissio
           <Icon name="pin" />
           <div>
             <b>No pin on the map</b>
-            The creator set no place. Country: {c.country ?? "not given"}.
+            The impact creator set no place. Country: {c.country ?? "not given"}.
           </div>
         </div>
       )}

@@ -58,7 +58,7 @@ async function message(a: Account, o: { statement?: string; domain?: string; non
     nonce: o.nonce ?? (await nonce()),
     uri: ORIGIN,
     version: "1",
-    statement: o.statement ?? "Sign in to Regen Bazaar as creator",
+    statement: o.statement ?? "Sign in to Regen Bazaar as impact creator",
     issuedAt: now,
     expirationTime: new Date(now.getTime() + (o.expiresInMs ?? 300_000)),
   });
@@ -116,7 +116,7 @@ test("a message for another site, a used or unknown number, an expired or change
   assert.equal((await post(a, await message(a, { issuedAt: new Date(Date.now() - 20 * 60_000), expiresInMs: 5 * 60_000 }))).status, 401, "expired");
   const signed = await message(a);
   const sig = await a.signMessage({ message: signed });
-  assert.equal((await post(a, signed.replace("Sign in to Regen Bazaar as creator", "Sign in to Regen Bazaar as creator!"), sig)).status, 401, "changed after signing");
+  assert.equal((await post(a, signed.replace("Sign in to Regen Bazaar as impact creator", "Sign in to Regen Bazaar as impact creator!"), sig)).status, 401, "changed after signing");
   const b = fresh();
   const forA = await message(a);
   assert.equal((await post(a, forA, await b.signMessage({ message: forA }))).status, 401, "signed by another wallet");

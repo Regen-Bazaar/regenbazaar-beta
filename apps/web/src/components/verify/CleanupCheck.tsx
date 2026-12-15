@@ -95,7 +95,7 @@ export function CleanupCheck({
           ) : null}
           <ul className="flex flex-col gap-2">
             {view.status === "approved" && line(false, `${view.name}: approved by DeCleanup${view.approvedAt ? `, ${day(view.approvedAt)}` : ""}`)}
-            {view.ownership && line(false, view.ownership === "submitter" ? "Submitted by the creator's wallet" : "Submitted by a Safe the creator owns")}
+            {view.ownership && line(false, view.ownership === "submitter" ? "Submitted by the impact creator's wallet" : "Submitted by a Safe the impact creator owns")}
             {view.flags.map((f) => line(true, f))}
           </ul>
           {(view.reportedWeightKg !== null || view.bags !== null) && (

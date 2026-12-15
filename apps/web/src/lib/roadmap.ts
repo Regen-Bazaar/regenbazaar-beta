@@ -58,7 +58,7 @@ export const DONE: DoneGroup[] = [
     year: "2026",
     items: [
       { icon: "wallet", title: "Price from Impact Value and proof level", note: "Declared costs only as a capped coefficient" },
-      { icon: "share", title: "Partner share", note: "A partner is paid in the same transaction as the creator" },
+      { icon: "share", title: "Partner share", note: "A partner is paid in the same transaction as the impact creator" },
       { icon: "grid", title: "Buyer page, guide, picture for every tRWI", note: "Holdings and retire in one place" },
     ],
   },
@@ -67,7 +67,7 @@ export const DONE: DoneGroup[] = [
     year: "2026",
     items: [
       { icon: "sign", title: "Personal validator accounts", note: "Wallet sign-in, roles, a log of every decision" },
-      { icon: "list", title: "Validator workspace, release 1", note: "Queue, impact page, creator history, private notes" },
+      { icon: "list", title: "Validator workspace, release 1", note: "Queue, impact page, impact creator history, private notes" },
       { icon: "trophy", title: "Ranks per impact area", note: "Buy, own, retire wording; newest first in the marketplace" },
     ],
   },
@@ -75,9 +75,9 @@ export const DONE: DoneGroup[] = [
     when: "Dec",
     year: "2026",
     items: [
-      { icon: "spark", title: "New look for the app and the home site", note: "Marketplace, impact page, tokenize, validator cabinet, profiles, boards, photos from creators" },
-      { icon: "user", title: "My impacts, levels, badges and map", note: "Creator sign-in and drafts, streaks, share pictures, every impact on its place" },
-      { icon: "token", title: "New sale contract on two test networks", note: "Edition limit for new creators, USDC on Arbitrum Sepolia and Celo Sepolia" },
+      { icon: "spark", title: "New look for the app and the home site", note: "Marketplace, impact page, tokenize, validator cabinet, profiles, boards, photos from impact creators" },
+      { icon: "user", title: "My impacts, levels, badges and map", note: "Impact creator sign-in and drafts, streaks, share pictures, every impact on its place" },
+      { icon: "token", title: "New sale contract on two test networks", note: "Edition limit for new impact creators, USDC on Arbitrum Sepolia and Celo Sepolia" },
       { icon: "wallet", title: "Sign in by email or Google", note: "A wallet is made for people who have none" },
       { icon: "shield", title: "Withdrawal of a false claim", note: "Sales pause, a second admin decides; Arbitrum Sepolia and Celo Sepolia" },
       { icon: "seal", title: "Public statement for every retirement", note: "How many editions of which impact, and when, as the chain records it" },
@@ -107,7 +107,7 @@ export const NOW: NowPhase[] = [
       { state: 1, text: "Personal accounts and workspace" },
       { state: 0, text: "AI reading: summary, evidence table, suggested level; the validator decides" },
       { state: 1, text: "Withdrawal of a false claim, on Arbitrum and Celo" },
-      { state: 0, text: "Questions to the creator" },
+      { state: 0, text: "Questions to the impact creator" },
     ],
   },
   {
@@ -116,7 +116,7 @@ export const NOW: NowPhase[] = [
     title: "Contracts and standard stablecoins",
     state: "Live on Arbitrum Sepolia and Celo Sepolia. Robinhood Chain is next.",
     steps: [
-      { state: 1, text: "Edition limit for new creators: 25 of 100 until proof level 2" },
+      { state: 1, text: "Edition limit for new impact creators: 25 of 100 until proof level 2" },
       { state: 1, text: "Payment in USDC on Arbitrum and Celo" },
       { state: 0, text: "Robinhood Chain: decided in December" },
     ],
@@ -143,8 +143,8 @@ export const NEXT: AheadPhase[] = [
   {
     id: "creators",
     icon: "user",
-    title: "Creators: joining without crypto",
-    goal: "Any creator joins in minutes without knowing what a wallet is.",
+    title: "Joining without crypto",
+    goal: "Any organisation, community or person joins in minutes without knowing what a wallet is.",
     preview: 3,
     steps: [
       "Sign in with Telegram",
@@ -167,7 +167,7 @@ export const LATER: AheadPhase[] = [
     steps: [
       "Card payment, gasless checkout, mobile wallets",
       "History as CSV or PDF",
-      "Resale market (2.5% creator, 2.5% platform, 2.5% partner)",
+      "Resale market (2.5% impact creator, 2.5% platform, 2.5% partner)",
       "Purchase API for AI agents",
     ],
   },
@@ -194,7 +194,7 @@ export const LATER: AheadPhase[] = [
     goal: "Real money, with the safeguards it needs.",
     preview: 0,
     steps: [
-      "External security audit",
+      "Our own security review of the final code, with open-source tools",
       "Admin roles on a multisig with a timelock",
       "Legal review, terms and privacy policy",
       "Sanctions screening",
@@ -210,8 +210,8 @@ export const PART2 = {
 };
 
 export const EXPLORING: { icon: IconName; text: string }[] = [
-  { icon: "spark", text: "AI helper for creators and buyers across the site" },
-  { icon: "wallet", text: "Lending to creators, tied to measured impact" },
+  { icon: "spark", text: "AI helper for impact creators and buyers across the site" },
+  { icon: "wallet", text: "Lending to organisations and communities, tied to measured impact" },
   { icon: "link", text: "Working with other on-chain impact registries" },
   { icon: "globe", text: "More networks, where a stablecoin and real demand exist" },
   { icon: "users", text: "Community buying rounds: many buyers, many projects" },

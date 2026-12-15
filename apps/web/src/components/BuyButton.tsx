@@ -415,7 +415,7 @@ export function BuyButton({
                 <span>
                   {step === "allow"
                     ? `Allow lets this sale take ${shown.price} and no more. Nothing is paid yet.`
-                    : "The creator is paid in the same transaction."}
+                    : "The impact creator is paid in the same transaction."}
                 </span>
               </p>
             )}

@@ -17,7 +17,7 @@ interface Own {
 const when = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }) + " UTC";
 
 const OPTIONAL: [keyof Own["switches"], string][] = [
-  ["claims", "A creator named your partner and an impact waits for an answer"],
+  ["claims", "An impact creator named your partner and an impact waits for an answer"],
   ["profile", "Your public page was read: published or refused"],
   ["impacts", "A claimed impact was verified, rejected or withdrawn"],
 ];

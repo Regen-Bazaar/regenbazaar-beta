@@ -89,7 +89,7 @@ export function AskWithdrawSheet({ listing: l, open, onClose, onDone }: { listin
             {error}
           </p>
         )}
-        <p className="hint">The creator reads it. If the impact is withdrawn, everyone does.</p>
+        <p className="hint">The impact creator reads it. If the impact is withdrawn, everyone does.</p>
       </div>
       <div className="card px-4">
         <Fact icon="users" label="An admin decides; you cannot decide your own request" />
@@ -187,7 +187,7 @@ export function DecideWithdrawSheet({
     onDone(decision, l);
   }
 
-  const sales = !l ? "" : l.pausedByCreator ? "stopped by the creator" : l.pausedByRequestAt ? `paused since ${day(l.pausedByRequestAt)}` : l.onSale ? "on sale" : "not on sale";
+  const sales = !l ? "" : l.pausedByCreator ? "stopped by the impact creator" : l.pausedByRequestAt ? `paused since ${day(l.pausedByRequestAt)}` : l.onSale ? "on sale" : "not on sale";
   return (
     <Sheet open={!!view?.request && !signing} onClose={close} title="Withdrawal request">
       {l && r && (
@@ -200,8 +200,8 @@ export function DecideWithdrawSheet({
           <div className="card px-4">
             <Fact icon="pause" label="Sales" value={sales} />
             <Fact icon="grid" label="Editions bought" value={l.sold ? `${l.sold}, by ${people(l.buyers)}` : "none"} />
-            <Fact icon="wallet" label="Paid to the creator" value={l.paid.length ? `${l.paid.map((p) => `${p.amount} ${p.symbol}`).join(", ")}, no refund` : "nothing"} />
-            <Fact icon="trophy" label="Points that go to zero" value={l.buyers ? `creator and ${people(l.buyers)}` : "creator only"} />
+            <Fact icon="wallet" label="Paid to the impact creator" value={l.paid.length ? `${l.paid.map((p) => `${p.amount} ${p.symbol}`).join(", ")}, no refund` : "nothing"} />
+            <Fact icon="trophy" label="Points that go to zero" value={l.buyers ? `impact creator and ${people(l.buyers)}` : "impact creator only"} />
           </div>
           {started && (
             <div className="note">

@@ -181,8 +181,8 @@ test("a rejected or missing cleanup is refused at approval and nothing changes",
 
 test("a wallet that is neither the submitter nor a Safe owner is refused", async () => {
   const id = await impact(STRANGER);
-  await refused(id, await approve(id, celo("10")), 422, /not the creator's wallet and not a Safe/);
-  await refused(id, await approve(id, celo("0")), 422, /not the creator's wallet and not a Safe/);
+  await refused(id, await approve(id, celo("10")), 422, /not the impact creator's wallet and not a Safe/);
+  await refused(id, await approve(id, celo("0")), 422, /not the impact creator's wallet and not a Safe/);
   assert.equal((await registry()).length, 0);
 });
 

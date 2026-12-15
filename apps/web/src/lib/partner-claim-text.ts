@@ -12,5 +12,5 @@ export function answerSentence(a: { answer: PartnerAnswer; partner: string; titl
 
 /** The exact text the member's wallet signs. The nonce is spent once. */
 export function answerText(a: { answer: PartnerAnswer; partner: string; title: string; reason: string; submissionId: string; creator: string; nonce: string }): string {
-  return [answerSentence(a), "", `Impact: ${a.submissionId}`, `Creator: ${a.creator.toLowerCase()}`, `Nonce: ${a.nonce}`].join("\n");
+  return [answerSentence(a), "", `Impact: ${a.submissionId}`, `Impact creator: ${a.creator.toLowerCase()}`, `Nonce: ${a.nonce}`].join("\n");
 }

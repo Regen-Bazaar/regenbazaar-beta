@@ -100,7 +100,7 @@ export function Decision({
           <div className="text-sm text-subtle">Counted for you</div>
           <ul className="flex flex-col gap-2">
             {fact(counted.pagesSaved > 0, false, `${counted.pagesSaved} proof link${counted.pagesSaved === 1 ? "" : "s"} opened and saved`)}
-            {fact(counted.earlierVerified > 0, false, `${counted.earlierVerified} earlier verified impact${counted.earlierVerified === 1 ? "" : "s"} from this creator`)}
+            {fact(counted.earlierVerified > 0, false, `${counted.earlierVerified} earlier verified impact${counted.earlierVerified === 1 ? "" : "s"} from this impact creator`)}
             {fact(counted.warnings === 0, counted.warnings > 0, counted.warnings ? `${counted.warnings} automatic warning${counted.warnings === 1 ? "" : "s"} to look at` : "no automatic warnings")}
           </ul>
           <div className="mt-1 text-sm text-subtle">You tick what you have seen</div>
@@ -139,7 +139,7 @@ export function Decision({
           })}
           <p className="hint">
             <Icon name="wallet" />
-            <span>The level sets the price of all 100 editions and the creator&apos;s points. Choose the level by the evidence alone.</span>
+            <span>The level sets the price of all 100 editions and the impact creator&apos;s points. Choose the level by the evidence alone.</span>
           </p>
           <p className="hint !mt-0">
             <Icon name="grid" />
@@ -173,7 +173,7 @@ export function Decision({
           aria-describedby="reason-hint"
         />
         <span id="reason-hint" className="hint">
-          The creator and buyers read it on the impact page. Required to ask for more proof and to reject.
+          The impact creator and buyers read it on the impact page. Required to ask for more proof and to reject.
         </span>
       </label>
 
@@ -225,7 +225,7 @@ export function Decision({
       </fieldset>
       <p className="hint !mt-0">
         <Icon name="alert" />
-        <span>Asking for proof and rejecting need a reason for the creator. The creator is not notified by itself: the reason shows on the public page.</span>
+        <span>Asking for proof and rejecting need a reason for the impact creator. The impact creator is not notified by itself: the reason shows on the public page.</span>
       </p>
     </section>
   );

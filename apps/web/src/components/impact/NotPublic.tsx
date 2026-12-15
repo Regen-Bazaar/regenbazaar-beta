@@ -19,7 +19,7 @@ export function NotPublic() {
         </Link>
         <Link href="/my-impacts" className="textlink">
           <Icon name="wallet" />
-          Sign in as creator
+          Sign in as impact creator
         </Link>
       </div>
     </main>

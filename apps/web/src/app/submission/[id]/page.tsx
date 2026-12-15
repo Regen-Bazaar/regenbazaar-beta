@@ -190,7 +190,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
   const reportLink = (
     <Link href={`/submission/${s.id}/report`} className="textlink self-start">
       <Icon name="doc" />
-      Creator&apos;s description and score by action
+      Impact creator&apos;s description and score by action
     </Link>
   );
 
@@ -298,14 +298,14 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             {photos.slice(0, 3).map((u, i) => (
               <a key={u} href={u} target="_blank" rel={u.startsWith("/") ? undefined : "noopener noreferrer nofollow ugc"}>
                 {/* eslint-disable-next-line @next/next/no-img-element -- a link the creator gave, shown as it is */}
-                <img src={u} alt={`Photo ${i + 1} from the creator`} loading="lazy" referrerPolicy="no-referrer" />
+                <img src={u} alt={`Photo ${i + 1} from the impact creator`} loading="lazy" referrerPolicy="no-referrer" />
                 {i === 2 && photos.length > 3 && <span className="more">+{photos.length - 3} more</span>}
               </a>
             ))}
           </div>
           <p className="hint mt-2">
             <Icon name="camera" />
-            <span>{uploaded.length > 0 ? "Photos from the creator." : "Photos the creator gave as links. They are hosted elsewhere."}{uploaded.length > 0 && linkPhotos.length > 0 ? " Some are linked and hosted elsewhere." : ""}</span>
+            <span>{uploaded.length > 0 ? "Photos from the impact creator." : "Photos the impact creator gave as links. They are hosted elsewhere."}{uploaded.length > 0 && linkPhotos.length > 0 ? " Some are linked and hosted elsewhere." : ""}</span>
           </p>
         </div>
       )}
@@ -393,7 +393,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
         )}
         {(links.length > 0 || otherMedia.length > 0) && (
           <div className="border-t border-line">
-            {[...otherMedia.map((u) => [u, "camera", "media from the creator"] as const), ...links.map((u) => [u, "link", "public link from the creator"] as const)].map(
+            {[...otherMedia.map((u) => [u, "camera", "media from the impact creator"] as const), ...links.map((u) => [u, "link", "public link from the impact creator"] as const)].map(
               ([u, icon, label]) => (
                 <a key={`${icon}:${u}`} href={u} target="_blank" rel="noopener noreferrer nofollow ugc" className="ev">
                   <span className="icbox">
@@ -502,7 +502,7 @@ export default async function ImpactPage({ params }: { params: Promise<{ id: str
             </span>
             <div>
               <b>Sold out</b>
-              <span className="label">All {max} editions are bought. The creator was paid at each purchase.</span>
+              <span className="label">All {max} editions are bought. The impact creator was paid at each purchase.</span>
               <span className="bar mt-2 block" aria-hidden="true">
                 <i style={{ width: "100%" }} />
               </span>

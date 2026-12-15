@@ -1,7 +1,7 @@
 // Shared by the server and the sign-in screens (no Node imports here).
 import { keccak256, stringToBytes } from "viem";
 
-export const CREATOR_SIGN_IN_STATEMENT = "Sign in to Regen Bazaar as creator";
+export const CREATOR_SIGN_IN_STATEMENT = "Sign in to Regen Bazaar as impact creator";
 
 // Sending a report: the creator's wallet signs a Sign-In with Ethereum message whose only resource is the hash of
 // the exact report text sent. Nothing goes on-chain and it costs nothing; the signature proves that the payout

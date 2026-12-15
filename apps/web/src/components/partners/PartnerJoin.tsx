@@ -352,7 +352,7 @@ function Terms({ token, partner, me, recordWallet, reload }: { token: string; pa
             <h2>Your share: {share} of each sale</h2>
             <div className="card pc-pad">
               <div className="psplit">
-                <span>A creator sells an edition</span>
+                <span>An impact creator sells an edition</span>
                 <SplitBar partner={{ name: "You", feeBps: partner.feeBps }} />
               </div>
               <div className="psplit">
@@ -540,7 +540,7 @@ function Rows({ title, icons, rows }: { title: string; icons: IconName[]; rows: 
 function Resale() {
   const parts: [string, string, number][] = [
     ["Seller", "var(--rb-fg)", 10_000 - RESALE_ROYALTY_BPS - RESALE_PARTNER_BPS - RESALE_FEE_BPS],
-    ["Creator", SPLIT_COLORS.creator, RESALE_ROYALTY_BPS],
+    ["Impact creator", SPLIT_COLORS.creator, RESALE_ROYALTY_BPS],
     ["You", SPLIT_COLORS.partner, RESALE_PARTNER_BPS],
     ["Regen Bazaar", SPLIT_COLORS.platform, RESALE_FEE_BPS],
   ];

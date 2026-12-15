@@ -19,7 +19,9 @@ export const MAX_LINKS = 10;
 export const MAX_OTHER_ACTIONS = 500;
 /** Registries that issue carbon units: only these take a serial number. */
 export const CARBON_STANDARDS: readonly string[] = ["verra", "gold_standard", "plan_vivo"];
-export const OTHER_PREFIX = "Also, in the creator's words: ";
+export const OTHER_PREFIX = "Also, in their own words: ";
+/** The prefix of impacts sent before 15.12.2026: still read when one is opened for editing. */
+export const OLD_OTHER_PREFIX = "Also, in the creator's words: ";
 
 /** The text as it is sent: the creator's description, then the actions they described in their own words. */
 export function fullDescription(f: Pick<TokenizeForm, "description" | "otherActions">): string {
@@ -173,7 +175,7 @@ export function checkForm(f: TokenizeForm): Problem[] {
     add(0, "description", "Add numbers: how many, of what, when. We need at least one action we can count.", "Add numbers to your text");
   }
   if (!f.title.trim()) add(0, "title", "Add a short title.", "Add a title");
-  if (!f.orgName.trim()) add(0, "orgName", "Add your name or the name of your group.", "Add the creator name");
+  if (!f.orgName.trim()) add(0, "orgName", "Add your name or the name of your organisation.", "Add your name or organisation");
   const wallet = f.payoutWallet.trim();
   if (!wallet) add(0, "payoutWallet", "Connect the wallet that receives the payment. You sign the impact with it.", "Connect your payout wallet");
   else if (!WALLET.test(wallet)) add(0, "payoutWallet", "This is not a wallet address. It starts with 0x and has 42 characters.", "Correct the payout wallet");

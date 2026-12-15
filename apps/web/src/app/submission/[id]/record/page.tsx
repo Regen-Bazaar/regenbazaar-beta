@@ -19,7 +19,7 @@ export default async function RecordPage({ params }: { params: Promise<{ id: str
   const level = proofNumber(s.proofLevel);
   const ipfs = listing.metadataUri.startsWith("ipfs://") ? listing.metadataUri.slice("ipfs://".length) : null;
   const history: string[] = [
-    `${dateText(s.createdAt)}, sent by the creator`,
+    `${dateText(s.createdAt)}, sent by the impact creator`,
     ...(lastReview?.decision === "approve" ? [`${dateText(lastReview.createdAt)}, verified${level ? ` at proof level ${level}` : " by a validator"}`] : []),
     `${dateText(listing.createdAt)}, listed, ${listing.maxEditions} editions`,
     ...(counts?.firstBoughtAt ? [`${dateText(counts.firstBoughtAt)}, first edition bought`] : []),

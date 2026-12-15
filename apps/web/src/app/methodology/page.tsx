@@ -73,7 +73,7 @@ const TOC: [string, string][] = [
 
 const STEPS: [IconName, string, string][] = [
   ["text", "Description", "plain words"],
-  ["list", "Actions", "read by AI, checked by the creator"],
+  ["list", "Actions", "read by AI, checked by the impact creator"],
   ["ruler", "Units", "ha, kg, people"],
   ["seal", "Scores", "one per area"],
   ["wallet", "Price", "with proof and costs"],
@@ -212,7 +212,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             <p className="hint">
               <Icon name="check" />
               The same description and the same table version always give the same number. The AI reads the text and lists the actions; it never scores. The
-              creator checks that list, the validator sees both. The description is treated as data, so instructions hidden in it are ignored.
+              impact creator checks that list, the validator sees both. The description is treated as data, so instructions hidden in it are ignored.
             </p>
           </section>
 
@@ -299,7 +299,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
               </div>
               <div className="kv">
                 <Icon name="clock" />
-                <span>Costs the creator declared, up to × 1.5</span>
+                <span>Costs the impact creator declared, up to × 1.5</span>
                 <span className="v">× 1</span>
               </div>
               <div className="kv">
@@ -310,7 +310,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             </div>
             <p className="hint">
               <Icon name="wallet" />
-              Costs can raise the price by half at most and never replace the impact: the creator can declare volunteer hours, the value of an hour and
+              Costs can raise the price by half at most and never replace the impact: the impact creator can declare volunteer hours, the value of an hour and
               money spent on materials, transport, equipment, food and paid services. The minimum wage shown to the validator is a reference. The cap of
               one half belongs to this version and is not calibrated yet.
             </p>
@@ -329,7 +329,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
                   ["DeCleanup", "its verifier looks at the before and after photos and approves the cleanup; the approval is written on Celo, or on Base for cleanups recorded there"],
                   [
                     "Regen Bazaar",
-                    "reads that approval from the chain and checks that the creator's wallet submitted the cleanup, or owns the Safe that did, and that neither the cleanup nor its photos are listed here already",
+                    "reads that approval from the chain and checks that the impact creator's wallet submitted the cleanup, or owns the Safe that did, and that neither the cleanup nor its photos are listed here already",
                   ],
                   ["Kilograms", "the number written down by whoever organised the cleanup; neither DeCleanup nor Regen Bazaar has weighed the waste"],
                   [
@@ -393,7 +393,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
                     "Workshops score 0 when participants are counted; meals and family support for the same families count once.",
                     "Volunteers are an input and score 0. Wildlife releases need justification and monitoring (IUCN/SSC 2013).",
                     `One action is capped at ${MAX_ACTION_QUANTITY_V02.toLocaleString("en-US")} units; carbon at ${MAX_CREDITED_YEARS} monitored years.`,
-                    "Nothing the creator types raises a factor: sensitivity and proof level are set by a validator.",
+                    "Nothing the impact creator types raises a factor: sensitivity and proof level are set by a validator.",
                   ]}
                 />
               </Disc>

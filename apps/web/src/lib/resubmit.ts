@@ -13,7 +13,7 @@ import { createRunRecorder } from "./ai-runs";
 import type { SignedReport } from "./signed-report";
 import { consumeNonce } from "./validator-auth";
 import { DEFAULT_NETWORK_KEY, getNetwork, networkByChainId } from "./networks";
-import { OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
+import { OLD_OTHER_PREFIX, OTHER_PREFIX, type TokenizeForm } from "./tokenize/form";
 import { claimRefusal } from "./partner-claim";
 
 type Sub = typeof impactSubmissions.$inferSelect;
@@ -55,9 +55,10 @@ export function formOf(s: Sub, orgName: string, orgWallet: string): TokenizeForm
   const loc = (s.location ?? null) as { lat?: unknown; lon?: unknown; ecosystem?: unknown } | null;
   const reg = (s.registryDeclaration ?? null) as { standard?: unknown; serial?: unknown } | null;
   const cost = (ctx.cost ?? null) as CostDeclaration | null;
-  const at = s.description.indexOf(`\n\n${OTHER_PREFIX}`);
+  const prefix = s.description.includes(`\n\n${OTHER_PREFIX}`) ? OTHER_PREFIX : OLD_OTHER_PREFIX;
+  const at = s.description.indexOf(`\n\n${prefix}`);
   const description = at >= 0 ? s.description.slice(0, at) : s.description;
-  const otherActions = at >= 0 ? s.description.slice(at + 2 + OTHER_PREFIX.length) : "";
+  const otherActions = at >= 0 ? s.description.slice(at + 2 + prefix.length) : "";
   return {
     description,
     title: s.title,
