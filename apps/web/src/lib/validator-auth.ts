@@ -11,6 +11,7 @@ import { recoverMessageAddress, isAddress } from "viem";
 import { authNonces, users, validatorSessions } from "@rb/db/schema";
 import { getDb } from "./db";
 import { SITE_URL } from "./site";
+import { generation5Deployed } from "./networks";
 import { NONCE_TTL_MS, SIGN_IN_STATEMENT } from "./validator-constants";
 
 export { NONCE_TTL_MS, SIGN_IN_STATEMENT };
@@ -29,7 +30,11 @@ export const SESSION_SECONDS = 7 * 24 * 3600;
 const MAX_MESSAGE_LIFETIME_MS = 10 * 60_000;
 
 export type AuthMode = "shared" | "personal";
-export const authMode = (): AuthMode => (process.env.VALIDATOR_AUTH === "personal" ? "personal" : "shared");
+/**
+ * The mode of this server. "personal" when VALIDATOR_AUTH says so, and always once a network runs contract generation 5:
+ * the shared access code identifies nobody, so it is never accepted next to those contracts, whatever the setting.
+ */
+export const authMode = (generation5 = generation5Deployed()): AuthMode => (process.env.VALIDATOR_AUTH === "personal" || generation5 ? "personal" : "shared");
 
 export const siteHost = () => new URL(SITE_URL).host;
 export const siteOrigin = () => new URL(SITE_URL).origin;

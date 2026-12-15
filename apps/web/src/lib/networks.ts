@@ -281,6 +281,14 @@ export function mainnetNetworks(): Network[] {
 /** A main network is one the chain does not call a test network. */
 export const isMainnet = (net: Pick<Network, "chain">) => !net.chain.testnet;
 
+/**
+ * True when any network (test or main) already runs contract generation 5 with contracts set. From then on the shared
+ * access code is refused everywhere (validator-auth.ts), whatever VALIDATOR_AUTH says.
+ */
+export function generation5Deployed(nets: Pick<Network, "primarySaleVersion" | "primarySale" | "trwi">[] = [...allNetworks(), ...mainnetNetworks()]): boolean {
+  return nets.some((n) => n.primarySaleVersion === 4 && isDeployed(n));
+}
+
 /** Contracts are set (not the zero address). A network that is not deployed can show nothing and sell nothing. */
 export const isDeployed = (net: Pick<Network, "primarySale" | "trwi">) => net.primarySale !== NATIVE && net.trwi !== NATIVE;
 
