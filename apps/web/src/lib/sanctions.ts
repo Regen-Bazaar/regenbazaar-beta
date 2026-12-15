@@ -3,8 +3,8 @@
 // paid; the case is written to the action log. Nobody is banned or frozen automatically.
 // The file is outside input: a size limit, a plain regular expression instead of a parser, every address validated and
 // stored in lower case, and a download that fails or looks wrong never replaces the last good list.
-import { eq, inArray, notInArray, sql } from "drizzle-orm";
-import { sanctionedAddresses, sanctionsMeta } from "@rb/db/schema";
+import { desc, eq, inArray, notInArray } from "drizzle-orm";
+import { actionLog, sanctionedAddresses, sanctionsMeta } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import type { Network } from "./networks";
 import { logAction } from "./action-log";
@@ -113,7 +113,11 @@ export async function sanctionsGate(db: DB, net: Pick<Network, "chain">, parties
   if (!net.chain.testnet) {
     const s = await listStatus(db);
     if (!s.loadedAt || now.getTime() - s.loadedAt.getTime() > STALE_MS) {
-      await logAction(db, null, { action: "sanctions_stale", objectType: "network", objectId: String(net.chain.id), note: s.loadedAt ? `list loaded ${s.loadedAt.toISOString()}` : "list never loaded" });
+      // One line an hour, not one per request.
+      const [last] = await db.select({ at: actionLog.createdAt }).from(actionLog).where(eq(actionLog.action, "sanctions_stale")).orderBy(desc(actionLog.createdAt)).limit(1);
+      if (!last || now.getTime() - last.at.getTime() > 3_600_000) {
+        await logAction(db, null, { action: "sanctions_stale", objectType: "network", objectId: String(net.chain.id), note: s.loadedAt ? `list loaded ${s.loadedAt.toISOString()}` : "list never loaded" });
+      }
       return { status: 503, error: "purchases are paused for a routine check, try again later" };
     }
   }

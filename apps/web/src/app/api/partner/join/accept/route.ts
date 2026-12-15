@@ -59,7 +59,7 @@ export async function POST(req: Request) {
   }
 
   // Sanctions: the partner's sign-in wallet and payout wallet (only the list is checked here, not its age).
-  const sanctioned = await sanctionsGate(db, { chain: { testnet: true } } as never, [{ role: "partner", wallet }, { role: "payout", wallet: payout }]);
+  const sanctioned = await sanctionsGate(db, { chain: { id: 0, testnet: true } } as never, [{ role: "partner", wallet }, { role: "payout", wallet: payout }]);
   if (sanctioned) return refuse(sanctioned.status === 403 ? "this wallet cannot be used" : sanctioned.error, sanctioned.status);
 
   const signed = signedPart(body.signed);
