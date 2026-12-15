@@ -123,3 +123,8 @@ test("the buyers board of a main network lists nobody from the test networks", a
   assert.equal((await buyersBoard(db, "environment")).length, 1);
   assert.deepEqual(await buyersBoard(db, "environment", { chainId: CELO }), []);
 });
+
+test("the sales switch lists the main networks as closed", async () => {
+  const { defaultSalesState } = await import("../src/lib/sales-switch");
+  for (const n of mainnetNetworks()) assert.equal(defaultSalesState(n), "closed");
+});
