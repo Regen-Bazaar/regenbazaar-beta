@@ -269,8 +269,15 @@ export async function attestImpact(
   const uid = logs[0]?.args?.uid;
   if (!uid) throw new Error("attest: no UID in receipt logs");
   // The chain's own time of the record: sales open 24 hours after it (generation 5).
-  const block = await pub.getBlock({ blockNumber: receipt.blockNumber });
-  return { uid, txHash, attestedAt: Number(block.timestamp) };
+  // A failed read here must never lose the UID of a record that is already on the chain: fall back to the site's clock,
+  // which is the same or later, so sales never open early.
+  let attestedAt = Math.floor(Date.now() / 1000);
+  try {
+    attestedAt = Number((await pub.getBlock({ blockNumber: receipt.blockNumber })).timestamp);
+  } catch {
+    /* keep the fallback */
+  }
+  return { uid, txHash, attestedAt };
 }
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */
@@ -406,7 +413,7 @@ const easRevokeAbi = [
 ] as const;
 
 function requireRevision4(net: Network) {
-  if (!isRevision4Family(net)) throw new Error(`${net.chain.name} is not on contract revision 4`);
+  if (!isRevision4Family(net)) throw new Error(`${net.chain.name} is not on contract revision 4 or later`);
 }
 
 const trwiV5SaleTermsAbi = [
