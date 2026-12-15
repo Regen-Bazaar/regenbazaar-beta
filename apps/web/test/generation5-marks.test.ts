@@ -76,7 +76,7 @@ test("a withdrawn mark on the chain withdraws the listing, a later reinstated ma
   assert.equal(w.withdrawnReason, "ipfs://why");
   assert.equal(w.active, false);
   assert.equal((await stateOf(db, other)).withdrawnAt, null, "another impact is untouched");
-  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(TOKEN5, "ImpactReinstated", UID, 250)], 300), { retryDelayMs: 0 });
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(TOKEN5, "ImpactReinstated", UID, 350)], 400), { retryDelayMs: 0 });
   const r = await stateOf(db, id);
   assert.equal(r.withdrawnAt, null);
   assert.equal(r.withdrawnReason, null);
