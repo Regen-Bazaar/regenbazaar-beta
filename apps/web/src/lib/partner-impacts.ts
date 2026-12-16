@@ -1,5 +1,5 @@
 // Server read of the impacts each partner has listed on one network.
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import { listings } from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import type { Network } from "./networks";
@@ -19,7 +19,8 @@ export async function partnerImpacts(db: DB, network: Network, list: PublicPartn
   const attached = await db
     .select()
     .from(listings)
-    .where(and(eq(listings.chainId, network.chain.id), inArray(listings.partnerId, list.map((p) => p.id))));
+    .where(and(eq(listings.chainId, network.chain.id), inArray(listings.partnerId, list.map((p) => p.id))))
+    .orderBy(desc(listings.createdAt));
   if (attached.length === 0) return out;
   const rows = await loadCatalogue(db, network, { ids: attached.map((l) => l.submissionId) });
   const sold = await soldEditions(db, network.chain.id);

@@ -24,7 +24,7 @@ export async function GET(req: Request) {
     ? await db.select({ id: impactSubmissions.id, tags: impactSubmissions.frameworkTags }).from(impactSubmissions).where(inArray(impactSubmissions.id, ids))
     : [];
   const withdrawn = ids.length
-    ? await db.select({ submissionId: listings.submissionId, at: listings.withdrawnAt, reason: listings.withdrawnReason }).from(listings).where(inArray(listings.submissionId, ids))
+    ? await db.select({ chainId: listings.chainId, tokenId: listings.tokenId, at: listings.withdrawnAt, reason: listings.withdrawnReason }).from(listings).where(inArray(listings.submissionId, ids))
     : [];
   const sdgOf = new Map(subs.map((s) => [s.id, sdgNumbers((s.tags as { sdg?: unknown } | null)?.sdg)]));
   return NextResponse.json(
@@ -44,7 +44,7 @@ export async function GET(req: Request) {
       streak: p.streak,
       updatedAt: p.updatedAt,
       collection: p.holdings.map((h) => {
-        const w = withdrawn.find((x) => x.submissionId === h.submissionId && x.at);
+        const w = withdrawn.find((x) => x.chainId === h.chainId && String(x.tokenId) === h.tokenId && x.at);
         return {
           chainId: h.chainId,
           network: h.network,

@@ -12,7 +12,7 @@ process.env.PGLITE_DIR = "memory://";
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
 const { getNetwork, listingPriceUnit } = await import("../src/lib/networks");
-const { recordOrReuse, unlistedAttestation, replacedOnEveryNode } = await import("../src/lib/generation5-register");
+const { recordOrReuse, unlistedAttestation, replacedOnEveryNode, recordableAgain } = await import("../src/lib/generation5-register");
 const { saleGate, tokenIdFromUid, G5_ERRORS, explainSaleError } = await import("../src/lib/generation5");
 const { contractGenerationOf } = await import("../src/lib/revision4");
 const { fileRequest, decideRequest } = await import("../src/lib/withdrawals");
@@ -406,4 +406,26 @@ test("a slot counts as taken only when every node shows it finalized and none ha
   assert.equal(await ask(node(7, false), node(7, true)), false, "our transaction is mined");
   assert.equal(await ask(node(7, false), node(7, "down")), false, "one node cannot answer");
   assert.equal(await ask(), false);
+});
+
+test("only an impact whose newest listing is a withdrawn generation 5 one may be approved again", async () => {
+  const id = await submission();
+  assert.equal(await recordableAgain(db, id), false, "never listed");
+  const row = { submissionId: id, chainId: net.chain.id, totalIvWei: "1", maxEditions: 100, pricePerEdition: "1", currency: zeroAddress, beneficiary: CREATOR, metadataUri: "ipfs://x", contractGeneration: 5 };
+  const [first] = await db.insert(schema.listings).values({ ...row, tokenId: tokenIdFromUid(uidOf(50)), easUid: uidOf(50), createdAt: new Date(Date.now() - 60_000) }).returning();
+  assert.equal(await recordableAgain(db, id), false, "on sale");
+  await db.update(schema.listings).set({ withdrawnAt: new Date() }).where(eq(schema.listings.id, first.id));
+  assert.equal(await recordableAgain(db, id), true);
+  await db.insert(schema.listings).values({ ...row, tokenId: tokenIdFromUid(uidOf(51)), easUid: uidOf(51) });
+  assert.equal(await recordableAgain(db, id), false, "already recorded again");
+});
+
+test("an approval that read the old withdrawn listing stops when a new one appeared meanwhile", async () => {
+  const id = await submission();
+  const c = chain();
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  await db.insert(schema.impactAttestations).values({ submissionId: id, chainId: CHAIN_ID, easUid: uidOf(60), txHash: uidOf(61), attestedAt: hourAgo, terms: storedFor, createdAt: hourAgo });
+  await db.insert(schema.listings).values({ submissionId: id, chainId: CHAIN_ID, tokenId: tokenIdFromUid(uidOf(60)), totalIvWei: "1", maxEditions: 100, pricePerEdition: "10000000", currency: zeroAddress, beneficiary: CREATOR, easUid: uidOf(60), metadataUri: "ipfs://x", contractGeneration: 5 });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /recorded by another approval just now/);
+  assert.equal(c.calls.attest, 0);
 });
