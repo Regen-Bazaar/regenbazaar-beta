@@ -88,6 +88,7 @@ contract WholeSystem {
     AuthorizedAttesterResolverV2 resolver;
     bytes32 schema;
     TRWIV5 trwi;
+    address impl;
     RegenPrimarySaleV4 sale;
     RegenMarketplaceV2 market;
     Coin[2] coins;
@@ -108,21 +109,19 @@ contract WholeSystem {
     Ghost[] g;
     mapping(bytes32 => TRWIV5.Claim) claims;
     mapping(uint256 => uint256) nonces; // ghost of currentNonce
-    uint256 statements;
     uint256 public sales;
     uint256 public resales;
-    bytes32 rolesAtStart;
 
     constructor() {
         SchemaRegistry reg = new SchemaRegistry();
         eas = new EAS(ISchemaRegistry(address(reg)));
         resolver = new AuthorizedAttesterResolverV2(IEAS(address(eas)), address(this));
         schema = reg.register("x", ISchemaResolver(address(resolver)), false);
+        impl = address(new TRWIV5());
         trwi = TRWIV5(
             address(
                 new ERC1967Proxy(
-                    address(new TRWIV5()),
-                    abi.encodeCall(TRWIV5.initialize, (address(this), address(eas), schema))
+                    impl, abi.encodeCall(TRWIV5.initialize, (address(this), address(eas), schema))
                 )
             )
         );
@@ -531,15 +530,37 @@ contract WholeSystem {
         if (ok && !armed) assert(trwi.balanceOf(l.seller, l.tok) == b0 + l.rem);
     }
 
-    /// Anyone calls anything on anything, with the attacker's own bytes, also from inside a delivery.
-    function anything(uint8 t, bytes calldata data, bool later) public {
+    /// Anybody tries every privileged function, with any arguments: none may go through.
+    function usurp(uint8 k, uint256 s, address any, bytes32 role) public {
         address[4] memory ts = [address(trwi), address(sale), address(market), address(resolver)];
-        Actor x = actors[uint256(t >> 4) % 3];
-        bytes4 sel = bytes4(data);
-        if (later || data.length < 4) return;
-        if (sel == trwi.retire.selector || sel == trwi.setApprovalForAll.selector) return; // ghosts are kept by the handlers
-        (bool ok,) = x.go(ts[t % 4], data);
-        ok;
+        Actor who = actors[s % 3];
+        address to = ts[(s >> 8) % 4];
+        bytes32 uid = g[(s >> 16) % g.length].uid;
+        uint256 mine = (s >> 24) % 2; // half of the role calls are about the caller itself
+        address whom = mine == 0 ? address(who) : any;
+        role = s % 2 == 0
+            ? role
+            : [bytes32(0), keccak256("GUARDIAN_ROLE"), keccak256("SIGNER_ROLE")][(s >> 32) % 3];
+        bytes memory data;
+        k = k % 12;
+        if (k == 0) data = abi.encodeCall(trwi.grantRole, (role, whom));
+        if (k == 1) {
+            data = abi.encodeCall(trwi.revokeRole, (role, (s >> 40) % 2 == 0 ? address(this) : GUARD));
+        }
+        if (k == 2) data = abi.encodeCall(trwi.pause, ());
+        if (k == 3) data = abi.encodeCall(trwi.unpause, ());
+        if (k == 4) data = abi.encodeCall(sale.setFeeRecipient, (whom));
+        if (k == 5) data = abi.encodeCall(sale.setCurrencyAllowed, (address(coins[s % 2]), false));
+        if (k == 6) (to, data) = (address(sale), abi.encodeCall(sale.bumpNonce, (uint256(uid))));
+        if (k == 7) (to, data) = (address(trwi), abi.encodeCall(trwi.withdraw, (uid, "x")));
+        if (k == 8) (to, data) = (address(trwi), abi.encodeCall(trwi.reinstate, (uid)));
+        if (k == 9) (to, data) = (address(trwi), abi.encodeCall(trwi.upgradeToAndCall, (impl, "")));
+        if (k == 10) (to, data) = (address(trwi), abi.encodeCall(trwi.mint, (_p(uid), address(who), 1)));
+        if (k == 11) {
+            (to, data) = (address(trwi), abi.encodeCall(trwi.initialize, (whom, address(eas), schema)));
+        }
+        (bool ok,) = who.go(to, data);
+        assert(!ok);
     }
 
     /// Re-enter the marketplace or the sale during the next delivery.
