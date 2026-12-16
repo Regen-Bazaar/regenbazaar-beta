@@ -129,11 +129,20 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
         {proof > 0 && <ProofPips level={proof} />}
       </article>
       <dl className="card mi-facts">
-        {approved && (
+        {l.l.withdrawnAt && (
           <div className="flex items-center justify-between gap-3 py-3">
             <dt className="flex items-center gap-3">
+              <Icon name="clock" />
+              This impact was later withdrawn
+            </dt>
+            <dd>{fmtDate(l.l.withdrawnAt)}</dd>
+          </div>
+        )}
+        {approved && (
+          <div className={`flex items-center justify-between gap-3 py-3${l.l.withdrawnAt ? " border-t border-line" : ""}`}>
+            <dt className="flex items-center gap-3">
               <Icon name="shield" />
-              Verified by a validator
+              {l.l.withdrawnAt ? "Was verified by a validator" : "Verified by a validator"}
             </dt>
             <dd>{fmtDate(approved.at)}</dd>
           </div>
