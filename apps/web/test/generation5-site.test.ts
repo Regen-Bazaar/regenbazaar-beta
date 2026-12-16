@@ -12,7 +12,7 @@ process.env.PGLITE_DIR = "memory://";
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
 const { getNetwork, listingPriceUnit } = await import("../src/lib/networks");
-const { recordOrReuse, unlistedAttestation, replacedOnEveryNode } = await import("../src/lib/generation5-register");
+const { recordOrReuse, unlistedAttestation, replacedOnEveryNode, recordableAgain } = await import("../src/lib/generation5-register");
 const { saleGate, tokenIdFromUid, G5_ERRORS, explainSaleError } = await import("../src/lib/generation5");
 const { contractGenerationOf } = await import("../src/lib/revision4");
 const { fileRequest, decideRequest } = await import("../src/lib/withdrawals");
@@ -406,4 +406,16 @@ test("a slot counts as taken only when every node shows it finalized and none ha
   assert.equal(await ask(node(7, false), node(7, true)), false, "our transaction is mined");
   assert.equal(await ask(node(7, false), node(7, "down")), false, "one node cannot answer");
   assert.equal(await ask(), false);
+});
+
+test("only an impact whose newest listing is a withdrawn generation 5 one may be approved again", async () => {
+  const id = await submission();
+  assert.equal(await recordableAgain(db, id), false, "never listed");
+  const row = { submissionId: id, chainId: net.chain.id, totalIvWei: "1", maxEditions: 100, pricePerEdition: "1", currency: zeroAddress, beneficiary: CREATOR, metadataUri: "ipfs://x", contractGeneration: 5 };
+  const [first] = await db.insert(schema.listings).values({ ...row, tokenId: tokenIdFromUid(uidOf(50)), easUid: uidOf(50), createdAt: new Date(Date.now() - 60_000) }).returning();
+  assert.equal(await recordableAgain(db, id), false, "on sale");
+  await db.update(schema.listings).set({ withdrawnAt: new Date() }).where(eq(schema.listings.id, first.id));
+  assert.equal(await recordableAgain(db, id), true);
+  await db.insert(schema.listings).values({ ...row, tokenId: tokenIdFromUid(uidOf(51)), easUid: uidOf(51) });
+  assert.equal(await recordableAgain(db, id), false, "already recorded again");
 });

@@ -102,6 +102,20 @@ export async function unlistedAttestation(db: DB, chainId: number, submissionId:
 }
 
 /**
+ * A generation 5 impact whose newest listing is marked withdrawn may be approved again, although it is no longer
+ * waiting for review. This only opens the door: the approval still asks the chain whether the old record is withdrawn.
+ */
+export async function recordableAgain(db: DB, submissionId: string): Promise<boolean> {
+  const [l] = await db
+    .select({ withdrawnAt: listings.withdrawnAt, generation: listings.contractGeneration })
+    .from(listings)
+    .where(eq(listings.submissionId, submissionId))
+    .orderBy(desc(listings.createdAt))
+    .limit(1);
+  return !!l && l.generation === 5 && !!l.withdrawnAt;
+}
+
+/**
  * The chain must hold the terms we attested (the token contract reverts when the record is unusable). A mismatch means a
  * record that cannot be sold: it is reported, never listed.
  */

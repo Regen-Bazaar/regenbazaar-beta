@@ -24,7 +24,7 @@ import { pinFile, pinJson } from "../../../lib/ipfs";
 import { sanctionsGate } from "../../../lib/sanctions";
 import { onchainEnabled, attestImpact, signAttestation, broadcastRaw, attestationReceipt, attestationReplaced, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { MAX_EDITIONS_G5, onSaleFromSeconds, tokenIdFromUid } from "../../../lib/generation5";
-import { recordOrReuse, type G5Chain } from "../../../lib/generation5-register";
+import { recordOrReuse, recordableAgain, type G5Chain } from "../../../lib/generation5-register";
 import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, partnerShareError } from "../../../lib/partner-share";
 import { attachCheck } from "../../../lib/partner-claim";
 import { payoutFor } from "../../../lib/partner-wallet";
@@ -286,7 +286,9 @@ export async function POST(req: Request) {
   // A decision (approve, reject, ask for more proof) is made only on an impact that is waiting for one. A rejected impact
   // comes back to this state when its creator sends it again; a tokenized one is already listed and leaves through the
   // withdrawal path, never through a reject. Checked before anything changes, so a refused call leaves no trace.
-  if (target.status !== "pending_verification") {
+  // The one exception: a withdrawn generation 5 impact may be approved (recorded) again.
+  const again = decision === "approve" && target.status === "tokenized" && (await recordableAgain(db, submissionId));
+  if (target.status !== "pending_verification" && !again) {
     return NextResponse.json(
       { error: `this impact is already ${target.status === "tokenized" ? "approved and listed" : target.status === "verified" ? "approved" : target.status === "rejected" ? "rejected" : "in status " + target.status}; a decision can only be made on an impact that is waiting for review`, current: target.status },
       { status: 409 },
