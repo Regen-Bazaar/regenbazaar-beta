@@ -177,6 +177,14 @@ test("recording again is possible only once the old record is marked withdrawn",
   assert.equal(after.calls.attest, 1);
 });
 
+test("an impact with no Impact Value is never recorded: nothing is signed", async () => {
+  const id = await submission();
+  const c = chain();
+  await assert.rejects(() => recordOrReuse(db, net, id, { ...input(10_000_000n), ivDecimal: "0.0000" }, c.ops as never), /Impact Value of zero/);
+  assert.equal((await claimRows(id)).length, 0);
+  assert.equal(await unlistedAttestation(db, CHAIN_ID, id), null);
+});
+
 test("terms the sale contract would refuse are stopped before the chain is touched", async () => {
   const id = await submission();
   const c = chain();
