@@ -126,6 +126,17 @@ test("a reinstated record stays off sale while the impact has a newer live listi
   assert.equal((await stateOf(db, again.id)).active, true);
 });
 
+test("two records of one impact reinstated together: only the newer one goes back on sale", async () => {
+  const { db } = await createTestDb();
+  const id = await listingFor(db, UID);
+  const { id: _id, createdAt: _at, ...copy } = await stateOf(db, id);
+  const [newer] = await db.insert(schema.listings).values({ ...copy, easUid: UID_OTHER, tokenId: BigInt(UID_OTHER).toString(), createdAt: new Date(Date.now() + 60_000) }).returning();
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(TOKEN5, "ImpactWithdrawn", UID_OTHER, 210)], 300), { retryDelayMs: 0 });
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID, 350), mark(TOKEN5, "ImpactReinstated", UID_OTHER, 351)], 400), { retryDelayMs: 0 });
+  assert.equal((await stateOf(db, id)).active, false);
+  assert.equal((await stateOf(db, newer.id)).active, true);
+});
+
 test("a reason with a NUL character is stored without it and does not stop the recorder", async () => {
   const { db } = await createTestDb();
   const id = await listingFor(db, UID);

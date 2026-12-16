@@ -134,7 +134,11 @@ export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids:
        SET withdrawn_at = NULL, withdrawn_reason = NULL,
            active = NOT EXISTS (
              SELECT 1 FROM listings other
-              WHERE other.submission_id = l.submission_id AND other.id <> l.id AND other.withdrawn_at IS NULL
+              WHERE other.submission_id = l.submission_id AND other.id <> l.id
+                AND (other.withdrawn_at IS NULL
+                  -- reinstated in this same step: the newest record wins
+                  OR (other.chain_id = l.chain_id AND (other.created_at, other.id) > (l.created_at, l.id)
+                    AND EXISTS (SELECT 1 FROM latest o WHERE o.eas_uid = lower(other.eas_uid) AND o.kind = 'reinstated')))
            )
       FROM latest
      WHERE l.chain_id = ${chainId} AND lower(l.eas_uid) = latest.eas_uid AND l.contract_generation = 5
