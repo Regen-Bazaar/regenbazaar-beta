@@ -218,6 +218,10 @@ export async function recordOrReuse(
       if (lower(stored.partner) !== lower(input.claim.partner) || stored.terms.partnerFeeBps !== input.terms.partnerFeeBps) {
         throw new Error("the partner of this impact changed since it was recorded; withdraw the earlier record and record the impact again");
       }
+      // The same for what the buyer is told and who is paid: an old proof level or Impact Value must not be listed.
+      if (lower(stored.creator) !== lower(input.creator) || stored.proofLevel !== input.claim.proofLevel || Number(stored.impactValue) !== Number(input.ivDecimal)) {
+        throw new Error("the payout wallet, proof level or Impact Value of this impact changed since it was recorded; withdraw the earlier record and record the impact again");
+      }
       const bad = checkAgainstChain(stored, onchain);
       if (bad) throw new Error(`the earlier record of this impact cannot be used: ${bad}; withdraw it and record the impact again`);
       return { uid: left.easUid as Hex, txHash: left.txHash as Hex, attestedAt: Math.floor(left.attestedAt.getTime() / 1000), stored, reused: true };

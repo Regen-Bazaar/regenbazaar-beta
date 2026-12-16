@@ -153,6 +153,18 @@ test("a reused record refuses an approval whose partner changed since it was rec
   assert.equal(c.calls.attest, 1);
 });
 
+test("a reused record refuses an approval whose proof level, Impact Value or payout wallet changed", async () => {
+  const id = await submission();
+  const c = chain();
+  await recordOrReuse(db, net, id, input(10_000_000n), c.ops as never);
+  const now = input(10_000_000n);
+  for (const changed of [{ ...now, claim: { ...now.claim, proofLevel: 1 } }, { ...now, ivDecimal: "40" }, { ...now, creator: "0x2222222222222222222222222222222222222222" as Hex }]) {
+    await assert.rejects(() => recordOrReuse(db, net, id, changed, c.ops as never), /changed since it was recorded/);
+  }
+  assert.equal((await recordOrReuse(db, net, id, { ...now, ivDecimal: "100.0" }, c.ops as never)).reused, true, "the same value written differently is no change");
+  assert.equal(c.calls.attest, 1);
+});
+
 test("a record the chain holds differently is never listed", async () => {
   const id = await submission();
   const wrongCreator = chain({ creator: "0x2222222222222222222222222222222222222222" });

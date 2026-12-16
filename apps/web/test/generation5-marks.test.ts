@@ -111,3 +111,25 @@ test("decodeMarks keeps the exact UID and skips unknown contracts", () => {
   assert.equal(got[0].easUid, UID);
   assert.equal(got[0].kind, "withdrawn");
 });
+
+test("a reinstated record stays off sale while the impact has a newer live listing", async () => {
+  const { db } = await createTestDb();
+  const id = await listingFor(db, UID);
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200)], 300), { retryDelayMs: 0 });
+  const old = await stateOf(db, id);
+  const { id: _id, createdAt: _at, ...copy } = old;
+  const [again] = await db.insert(schema.listings).values({ ...copy, easUid: UID_OTHER, tokenId: BigInt(UID_OTHER).toString(), active: true, withdrawnAt: null, withdrawnReason: null }).returning();
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID, 350)], 400), { retryDelayMs: 0 });
+  const r = await stateOf(db, id);
+  assert.equal(r.withdrawnAt, null, "the chain no longer marks it withdrawn");
+  assert.equal(r.active, false, "but it is not sold next to the new record");
+  assert.equal((await stateOf(db, again.id)).active, true);
+});
+
+test("a reason with a NUL character is stored without it and does not stop the recorder", async () => {
+  const { db } = await createTestDb();
+  const id = await listingFor(db, UID);
+  const r = await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200, "a\u0000b")], 300), { retryDelayMs: 0 });
+  assert.equal(r.error, undefined);
+  assert.equal((await stateOf(db, id)).withdrawnReason, "a\uFFFDb");
+});

@@ -103,7 +103,9 @@ export async function recomputeHoldings(db: Pick<DB, "execute">, chainId: number
 /**
  * Generation 5 listings follow the token contract's latest mark for their attestation: marked withdrawn on the chain =
  * withdrawn here (a stop made by the Safe never touches our database first), reinstated = on sale again. A listing the
- * site already withdrew keeps its own time and reason. Idempotent: the state comes from the latest stored mark.
+ * site already withdrew keeps its own time and reason. A reinstated record goes back on sale only while it is the only
+ * live listing of its impact: when the impact was recorded again meanwhile, it stays off sale, or the same impact would
+ * be sold twice. Idempotent: the state comes from the latest stored mark.
  */
 export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids: string[]): Promise<void> {
   if (!uids.length) return;
@@ -129,7 +131,11 @@ export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids:
         ORDER BY eas_uid, block_number DESC, log_index DESC
     )
     UPDATE listings l
-       SET withdrawn_at = NULL, withdrawn_reason = NULL, active = true
+       SET withdrawn_at = NULL, withdrawn_reason = NULL,
+           active = NOT EXISTS (
+             SELECT 1 FROM listings other
+              WHERE other.submission_id = l.submission_id AND other.id <> l.id AND other.withdrawn_at IS NULL
+           )
       FROM latest
      WHERE l.chain_id = ${chainId} AND lower(l.eas_uid) = latest.eas_uid AND l.contract_generation = 5
        AND latest.kind = 'reinstated' AND l.withdrawn_at IS NOT NULL

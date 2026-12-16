@@ -248,7 +248,7 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
         } else if (d.eventName === "ImpactRetired") {
           out.push({ ...base, kind: "retired", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.holder) });
         } else {
-          out.push({ ...base, kind: "retired", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.holder), statementId: d.args.statementId.toString(), inNameOf: d.args.inNameOf || null });
+          out.push({ ...base, kind: "retired", tokenId: d.args.tokenId.toString(), amount: d.args.amount.toString(), wallet: lc(d.args.holder), statementId: d.args.statementId.toString(), inNameOf: storable(d.args.inNameOf) });
         }
       } else {
         const d = decodeEventLog({ abi: SALE_EVENTS, topics, data, strict: true });
@@ -268,6 +268,12 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
   }
   return out;
 }
+
+/**
+ * A text anyone may write on the chain, as Postgres can keep it: it refuses the NUL character, and one such text would
+ * stop the recorder at its block for good.
+ */
+export const storable = (text: string): string | null => text.replaceAll("\u0000", "\uFFFD") || null;
 
 /** One row of impact_marks, before the block time is known. */
 export interface DecodedMark {
@@ -300,7 +306,7 @@ export function decodeMarks(chain: Pick<RecordedChain, "chainId" | "contracts">,
         tokenContract: contract.address,
         easUid: lc(d.args.easUID),
         kind: d.eventName === "ImpactWithdrawn" ? "withdrawn" : "reinstated",
-        reasonUri: d.eventName === "ImpactWithdrawn" ? d.args.reasonURI || null : null,
+        reasonUri: d.eventName === "ImpactWithdrawn" ? storable(d.args.reasonURI) : null,
         byAddress: lc(d.args.by),
         blockNumber: Number(log.blockNumber),
         blockTime: log.blockTime ?? null,
