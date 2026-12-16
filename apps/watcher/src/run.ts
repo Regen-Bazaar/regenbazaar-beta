@@ -272,7 +272,7 @@ async function processPending(ctx: Ctx): Promise<void> {
     }
     if (r.listed) {
       const site = r.submissionId ? link(`${ctx.cfg.site}/submission/${r.submissionId}`, "impact page") : link(ctx.cfg.site, "site");
-      await notify(ctx, `impact:${pk}`, msg(lang, "impactListed", { chain: c.name, _tx: tx, _site: site, onSale: r.onSaleFrom ?? "?" }));
+      await notify(ctx, `impact:${pk}`, msg(lang, "impactListed", { chain: c.name, _tx: tx, _site: site, _onSale: r.onSaleFrom ? (lang === "ru" ? `В продаже с ${r.onSaleFrom} UTC.` : `On sale from ${r.onSaleFrom} UTC.`) : "" }));
     } else if (age < ctx.cfg.graceSec) {
       continue; // the site writes the listing right after the record: give it a few minutes
     } else if (r.siteMade) {

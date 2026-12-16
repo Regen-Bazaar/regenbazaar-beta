@@ -6,8 +6,8 @@ type Params = Record<string, unknown>;
 
 const T: Record<string, Record<Lang, string>> = {
   impactListed: {
-    ru: "🟢 <b>Новая запись об эффекте</b> ({chain}). Сайт её знает: {_site}. В продаже с {onSale} UTC.\nЗапись в сети: {_tx}",
-    en: "🟢 <b>New impact record</b> ({chain}). The site lists it: {_site}. On sale from {onSale} UTC.\nOn-chain record: {_tx}",
+    ru: "🟢 <b>Новая запись об эффекте</b> ({chain}). Сайт её знает: {_site}. {_onSale}\nЗапись в сети: {_tx}",
+    en: "🟢 <b>New impact record</b> ({chain}). The site lists it: {_site}. {_onSale}\nOn-chain record: {_tx}",
   },
   impactUnchecked: {
     ru: "🟠 <b>Новая запись об эффекте</b> ({chain}). Сайт не отвечает, листинг проверить не удалось. Проверьте вручную.\nЗапись в сети: {_tx}",
