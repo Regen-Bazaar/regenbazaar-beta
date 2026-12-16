@@ -26,6 +26,8 @@ const PAGE_NAMES: [RegExp, string][] = [
   [/^\/guide/, "Guide"],
   [/^\/methodology/, "How impact is scored"],
   [/^\/roadmap/, "Roadmap"],
+  [/^\/terms/, "Terms of use"],
+  [/^\/privacy/, "Privacy"],
   [/^\/verify/, "Validator cabinet"],
   [/^\/partner(\/|$)/, "Partner cabinet"],
 ];

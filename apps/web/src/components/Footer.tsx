@@ -9,6 +9,10 @@ const LEARN: { href: string; label: string; icon?: IconName }[] = [
   { href: "/partners", label: "Partners" },
   { href: "/my-impacts", label: "Impacts I created", icon: "list" },
 ];
+const LEGAL = [
+  { href: "/terms", label: "Terms" },
+  { href: "/privacy", label: "Privacy" },
+];
 const ELSEWHERE: { href: string; label: string; icon: IconName }[] = [
   { href: "https://www.regenbazaar.com", label: "regenbazaar.com", icon: "globe" },
   { href: "https://x.com/RegenBazaar", label: "X", icon: "link" },
@@ -18,7 +22,7 @@ const ELSEWHERE: { href: string; label: string; icon: IconName }[] = [
 
 const LINK = "inline-flex min-h-11 min-w-11 items-center gap-1.5 text-meta text-muted hover:text-fg";
 
-/** Compact footer: one line on desktop, three on a phone (link icons are dropped there to keep each group on one line). The four main destinations are in the app bar and the tab bar, not here. */
+/** Compact footer: one line on desktop, four on a phone (link icons show from 1440px, so that each group keeps to one line). The four main destinations are in the app bar and the tab bar, not here. */
 export function Footer() {
   return (
     <footer className="mt-16 border-t border-line">
@@ -31,16 +35,21 @@ export function Footer() {
           <nav aria-label="Learn" className="flex flex-wrap gap-x-4">
             {LEARN.map((l) => (
               <Link key={l.href} href={l.href} className={LINK}>
-                {l.icon && <Icon name={l.icon} className="max-sm:hidden" />}
+                {l.icon && <Icon name={l.icon} className="max-[1439px]:hidden" />}
                 {l.label}
               </Link>
             ))}
             <FeedbackButton label="Feedback" className={LINK} icon={null} />
+            {LEGAL.map((l) => (
+              <Link key={l.href} href={l.href} className={LINK}>
+                {l.label}
+              </Link>
+            ))}
           </nav>
           <nav aria-label="Elsewhere" className="flex flex-wrap gap-x-4">
             {ELSEWHERE.map((l) => (
               <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className={LINK}>
-                <Icon name={l.icon} className="max-sm:hidden" />
+                <Icon name={l.icon} className="max-[1439px]:hidden" />
                 {l.label}
               </a>
             ))}

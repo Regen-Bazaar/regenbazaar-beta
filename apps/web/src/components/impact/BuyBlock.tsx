@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { BuyButton, type BuySummary } from "../BuyButton";
 import { TestTokens } from "../TestTokens";
@@ -188,6 +189,11 @@ export function BuyBlock({ listingId, impact, one, symbol, max, bought, cap, lim
           <button type="button" className="btn btn-block hidden lg:inline-flex" disabled>
             No edition is available now
           </button>
+        )}
+        {canBuy && (
+          <Link href="/terms" className="-my-2 inline-flex min-h-11 min-w-11 items-center self-start text-label text-subtle underline underline-offset-4 hover:text-fg">
+            Terms
+          </Link>
         )}
         {testMint && <TestTokens link />}
       </div>

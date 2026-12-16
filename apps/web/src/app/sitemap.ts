@@ -12,7 +12,7 @@ import { siteUrl } from "../lib/site";
 
 export const dynamic = "force-dynamic";
 
-const STATIC = ["/", "/marketplace", "/tokenize", "/methodology", "/leaderboard", "/partners", "/roadmap", "/guide"];
+const STATIC = ["/", "/marketplace", "/tokenize", "/methodology", "/leaderboard", "/partners", "/roadmap", "/guide", "/terms", "/privacy"];
 
 // Every public impact page (verified or tokenized, not a hidden test copy), the creators behind them and public
 // partners. Impacts that are sold out or not on sale are only reachable here and from creator pages.
