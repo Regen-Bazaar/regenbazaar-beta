@@ -1,0 +1,15 @@
+name = "rb-watcher"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# One scheduled job (the free plan allows 5 per account). Everything else runs inside it.
+[triggers]
+crons = ["* * * * *"]
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "2a66a5191d3f49f485a51a877a085823"
+
+# Secrets (wrangler secret put): TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_IDS, TELEGRAM_WEBHOOK_SECRET,
+# and optional RPC_URL_<chainId>, RPC_FALLBACK_URL_<chainId>. Contract addresses live in src/config.ts.
