@@ -240,6 +240,8 @@ async function scanOn(ctx: Ctx, c: ChainConfig, pin: number): Promise<void> {
     ctx.cursorMoved = true;
     if (logs.length) ctx.dirty = true;
   }
+  // Still behind after this run's chunks: save the place now, or the next run would read the same blocks again.
+  if (cursor < safe) ctx.dirty = true;
 }
 
 // ---------- new impact records ----------

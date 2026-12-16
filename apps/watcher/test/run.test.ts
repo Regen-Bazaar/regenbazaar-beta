@@ -375,3 +375,15 @@ test("a record the site cannot be asked about for two days is dropped once, with
   assert.equal(Object.keys(state(env).pending).length, 0);
   assert.equal(w.textsTo(PAUL).filter((x) => /листинг проверить не удалось/.test(x)).length, 1);
 });
+
+test("while catching up the place is saved every run, so each run reads new blocks", async () => {
+  const w = new World();
+  const env = mkEnv();
+  await run(w, env);
+  w.advance(3600, 600);
+  await run(w, env);
+  const first = state(env).cursors[String(CHAIN.chainId)];
+  w.advance(60, 1);
+  await run(w, env);
+  assert.ok(state(env).cursors[String(CHAIN.chainId)] > first, "the saved cursor moved on the next run");
+});
