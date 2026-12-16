@@ -237,7 +237,7 @@ test("a node on the wrong chain is skipped", async () => {
   w.logs.push(mkLog(TOKEN, EV.Paused, { account: ADDR(7) }, 993, 0));
   await run(w, env);
   assert.equal(w.textsTo(PAUL).length, 1);
-  assert.ok(w.calls.some((u) => u.startsWith("https://rpc2.test")));
+  assert.ok(w.calls.some((u) => new URL(u).origin === "https://rpc2.test"));
 });
 
 test("after a missed stretch the range per request is capped and catching up takes several runs without losing events", async () => {
