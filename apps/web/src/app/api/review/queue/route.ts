@@ -102,7 +102,8 @@ export async function GET(req: Request) {
       .select({ submissionId: listings.submissionId, tokenId: listings.tokenId, withdrawnAt: listings.withdrawnAt, feeBps: partners.feeBps })
       .from(listings)
       .leftJoin(partners, eq(listings.partnerId, partners.id))
-      .where(inArray(listings.submissionId, rowIds));
+      .where(inArray(listings.submissionId, rowIds))
+      .orderBy(listings.createdAt); // newest last wins
     for (const l of ls) listingOf.set(l.submissionId, { tokenId: String(l.tokenId), partnerFeeBps: l.feeBps ?? null, withdrawn: !!l.withdrawnAt });
   }
   const lastRequest = new Map<string, Date>();

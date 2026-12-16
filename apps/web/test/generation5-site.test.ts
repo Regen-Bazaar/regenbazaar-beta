@@ -419,3 +419,13 @@ test("only an impact whose newest listing is a withdrawn generation 5 one may be
   await db.insert(schema.listings).values({ ...row, tokenId: tokenIdFromUid(uidOf(51)), easUid: uidOf(51) });
   assert.equal(await recordableAgain(db, id), false, "already recorded again");
 });
+
+test("an approval that read the old withdrawn listing stops when a new one appeared meanwhile", async () => {
+  const id = await submission();
+  const c = chain();
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  await db.insert(schema.impactAttestations).values({ submissionId: id, chainId: CHAIN_ID, easUid: uidOf(60), txHash: uidOf(61), attestedAt: hourAgo, terms: storedFor, createdAt: hourAgo });
+  await db.insert(schema.listings).values({ submissionId: id, chainId: CHAIN_ID, tokenId: tokenIdFromUid(uidOf(60)), totalIvWei: "1", maxEditions: 100, pricePerEdition: "10000000", currency: zeroAddress, beneficiary: CREATOR, easUid: uidOf(60), metadataUri: "ipfs://x", contractGeneration: 5 });
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /recorded by another approval just now/);
+  assert.equal(c.calls.attest, 0);
+});

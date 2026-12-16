@@ -2,7 +2,7 @@
 // The attestation is written to impact_attestations the moment it exists and BEFORE its listing, so a retry never makes
 // a second record for the same impact; recording an impact again is allowed only after the old record is marked
 // withdrawn on the chain. The chain calls are passed in so the rules are tested without a network.
-import { and, desc, eq, gte, inArray, lt, notExists } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull, lt, notExists } from "drizzle-orm";
 import type { DB } from "@rb/db";
 import { attestationClaims, impactAttestations, listings } from "@rb/db/schema";
 import type { Hex } from "viem";
@@ -253,7 +253,9 @@ export async function recordOrReuse(
   // Another approval may have recorded (and even listed) this impact between the first look and the claim: look again
   // before signing anything. Any record made since this call began means someone else just did the work.
   const [fresher] = await db.select({ id: impactAttestations.id }).from(impactAttestations).where(and(eq(impactAttestations.submissionId, submissionId), eq(impactAttestations.chainId, net.chain.id), gte(impactAttestations.createdAt, startedAt))).limit(1);
-  if (fresher) {
+  // A listing that is not withdrawn means another approval finished after this one read the old, withdrawn listing.
+  const [live] = await db.select({ id: listings.id }).from(listings).where(and(eq(listings.submissionId, submissionId), eq(listings.chainId, net.chain.id), isNull(listings.withdrawnAt))).limit(1);
+  if (fresher || live) {
     await closeClaim(db, claim.id, "failed");
     throw new Error("this impact was recorded by another approval just now");
   }

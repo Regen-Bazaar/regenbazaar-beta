@@ -238,7 +238,16 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
   } else {
     // The registry row and the listing exist together or not at all.
     await db.transaction(async (tx) => {
-      await reserveCleanup(tx as unknown as DB, { ...reservationOf(cleanup), impactId: submissionId }, "listed");
+      // An impact recorded again already holds its cleanup: the row goes back to "listed".
+      const { source, submissionId: cleanupId } = cleanup.cleanup;
+      const held = recordAgain
+        ? await tx
+            .update(externalCleanups)
+            .set({ state: "listed", updatedAt: new Date() })
+            .where(and(eq(externalCleanups.impactId, submissionId), eq(externalCleanups.source, source), eq(externalCleanups.submissionId, cleanupId)))
+            .returning({ id: externalCleanups.id })
+        : [];
+      if (!held.length) await reserveCleanup(tx as unknown as DB, { ...reservationOf(cleanup), impactId: submissionId }, "listed");
       await tx.insert(listings).values(listing);
     });
   }
@@ -288,6 +297,8 @@ export async function POST(req: Request) {
   // withdrawal path, never through a reject. Checked before anything changes, so a refused call leaves no trace.
   // The one exception: a withdrawn generation 5 impact may be approved (recorded) again.
   const again = decision === "approve" && target.status === "tokenized" && (await recordableAgain(db, submissionId));
+  // An admin approved the withdrawal, so only an admin may undo it by recording the impact again.
+  if (again && actor.role !== "admin") return NextResponse.json({ error: "this impact was withdrawn; only an admin can approve it again" }, { status: 403 });
   if (target.status !== "pending_verification" && !again) {
     return NextResponse.json(
       { error: `this impact is already ${target.status === "tokenized" ? "approved and listed" : target.status === "verified" ? "approved" : target.status === "rejected" ? "rejected" : "in status " + target.status}; a decision can only be made on an impact that is waiting for review`, current: target.status },

@@ -42,7 +42,8 @@ export async function loadCatalogue(db: DB, network: Network, opts: { ids?: stri
       partnerId: listings.partnerId,
     })
     .from(listings)
-    .where(eq(listings.chainId, network.chain.id));
+    .where(eq(listings.chainId, network.chain.id))
+    .orderBy(listings.createdAt); // the map keeps the last one: an impact recorded again shows its newest listing
   const listingBySubmission = new Map(listingRows.map((r) => [r.submissionId, r]));
   // Only public partners: any other gives no mark and no filter value.
   const partnerById = new Map((await publicPartners(db)).map((p) => [p.id, { slug: p.slug, name: p.name, logoPath: p.logoPath }]));

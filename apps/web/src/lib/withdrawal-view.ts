@@ -109,7 +109,7 @@ async function views(db: DB, ls: (typeof listings.$inferSelect)[], resolve: Reso
 
 /** The listing of one impact (the one under a request, if there are several), or null when it is not listed. */
 export async function withdrawViewOf(db: DB, submissionId: string, resolve: Resolve = networkByChainId): Promise<WithdrawView | null> {
-  const all = await views(db, await db.select().from(listings).where(eq(listings.submissionId, submissionId)), resolve);
+  const all = await views(db, await db.select().from(listings).where(eq(listings.submissionId, submissionId)).orderBy(desc(listings.createdAt)), resolve);
   return all.find((v) => v.request) ?? all[0] ?? null;
 }
 
