@@ -5,7 +5,7 @@ import {
   OWN_TOPICS, ROLE_NAMES, SELECTOR_SIGNATURE, TOPIC, addrOf, decodeCallScheduled, decodeReason, describeCall, numOf, word, type CallInfo, type RawLog,
 } from "./events.ts";
 import { link, msg } from "./messages.ts";
-import { balanceOf, blockNumber, blockTime, getLogs, type Fetch } from "./rpc.ts";
+import { balanceOf, blockNumber, blockTime, getLogs, rpcUrls, type Fetch } from "./rpc.ts";
 import { nameServers, siteListing, siteStatus } from "./site.ts";
 import { loadState, saveState, type State } from "./state.ts";
 import { chatIds, sendAll } from "./telegram.ts";
@@ -33,9 +33,33 @@ const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const utc = (sec: number) => new Date(sec * 1000).toISOString().slice(0, 16).replace("T", " ");
 const txLink = (c: ChainConfig, tx: string) => link(`${c.explorer}/tx/${tx}`, short(tx));
 
+/** Send to every approved chat; a chat that missed it is queued for a retry so no one is silently left out. */
+async function deliver(ctx: Ctx, html: string): Promise<void> {
+  const d = await sendAll(ctx.f, ctx.env, html);
+  if (d.failed.length) {
+    ctx.state.retry.push({ chats: d.failed, html, since: ctx.nowSec });
+    ctx.dirty = true;
+  }
+}
+
+async function retryMissed(ctx: Ctx): Promise<void> {
+  const keep: typeof ctx.state.retry = [];
+  for (const r of ctx.state.retry) {
+    if (ctx.nowSec - r.since > 6 * 3600) continue; // give up quietly; the daily message shows a chat that keeps failing
+    try {
+      const d = await sendAll(ctx.f, ctx.env, r.html, undefined, r.chats);
+      if (d.failed.length) keep.push({ ...r, chats: d.failed });
+    } catch {
+      keep.push(r);
+    }
+  }
+  if (keep.length !== ctx.state.retry.length || keep.some((k, i) => k.chats.length !== ctx.state.retry[i]?.chats.length)) ctx.dirty = true;
+  ctx.state.retry = keep;
+}
+
 async function notify(ctx: Ctx, key: string, html: string): Promise<void> {
   if (ctx.state.sent[key]) return;
-  await sendAll(ctx.f, ctx.env, html);
+  await deliver(ctx, html);
   ctx.state.sent[key] = ctx.nowSec;
   ctx.dirty = true;
   ctx.sentCount++;
@@ -102,7 +126,7 @@ async function track(ctx: Ctx, name: string, bad: boolean, threshold: number, on
 
 // ---------- chain scan ----------
 
-async function handleLog(ctx: Ctx, c: ChainConfig, log: RawLog, names: Map<string, string>): Promise<void> {
+async function handleLog(ctx: Ctx, c: ChainConfig, log: RawLog, names: Map<string, string>, pin: number): Promise<void> {
   const lang = ctx.cfg.lang;
   const t0 = log.topics[0]?.toLowerCase();
   const key = `${c.chainId}:${log.transactionHash}:${parseInt(log.logIndex, 16)}`;
@@ -131,7 +155,7 @@ async function handleLog(ctx: Ctx, c: ChainConfig, log: RawLog, names: Map<strin
   } else if (t0 === TOPIC.CallScheduled) {
     const s = decodeCallScheduled(log);
     if (!s) return;
-    const bt = await blockTime(ctx.f, ctx.env, c, block);
+    const bt = await blockTime(ctx.f, ctx.env, c, block, pin);
     const what = describe(s.call);
     await notify(ctx, key, msg(lang, "scheduled", { ...base, what, target: names.get(s.target) ?? short(s.target), ready: utc(bt + Number(s.delay)), id: short(s.id) }));
   } else if (t0 === TOPIC.CallExecuted) {
@@ -168,8 +192,27 @@ function describe(call: CallInfo): string {
   return parts.length ? `${name} [${parts.join(", ")}]` : name;
 }
 
+/**
+ * One node answers the head and every log request of an attempt, so a node that is a few blocks behind can never be
+ * asked for blocks past what it knows. If it fails, the next node starts the same range again from the saved cursor.
+ */
 async function scanChain(ctx: Ctx, c: ChainConfig): Promise<void> {
-  const head = await blockNumber(ctx.f, ctx.env, c);
+  const nodes = rpcUrls(ctx.env, c).length || 1;
+  let last: Error = new Error("node: none configured");
+  for (let pin = 0; pin < nodes; pin++) {
+    try {
+      await scanOn(ctx, c, pin);
+      return;
+    } catch (e) {
+      if (!(e as Error).message.startsWith("node")) throw e; // Telegram or our own errors are not a reason to switch nodes
+      last = e as Error;
+    }
+  }
+  throw last;
+}
+
+async function scanOn(ctx: Ctx, c: ChainConfig, pin: number): Promise<void> {
+  const head = await blockNumber(ctx.f, ctx.env, c, pin);
   const safe = head - c.confirmations;
   const id = String(c.chainId);
   let cursor = ctx.state.cursors[id];
@@ -188,10 +231,10 @@ async function scanChain(ctx: Ctx, c: ChainConfig): Promise<void> {
     const from = cursor + 1;
     const to = Math.min(safe, from + c.maxRange - 1);
     const range = { fromBlock: "0x" + from.toString(16), toBlock: "0x" + to.toString(16) };
-    const own = await getLogs(ctx.f, ctx.env, c, { ...range, address: addresses, topics: [OWN_TOPICS] });
-    const eas = await getLogs(ctx.f, ctx.env, c, { ...range, address: c.eas, topics: [TOPIC.Attested, null, null, c.schemaUID] });
+    const own = await getLogs(ctx.f, ctx.env, c, { ...range, address: addresses, topics: [OWN_TOPICS] }, pin);
+    const eas = await getLogs(ctx.f, ctx.env, c, { ...range, address: c.eas, topics: [TOPIC.Attested, null, null, c.schemaUID] }, pin);
     const logs = [...own, ...eas].sort((a, b) => parseInt(a.blockNumber, 16) - parseInt(b.blockNumber, 16) || parseInt(a.logIndex, 16) - parseInt(b.logIndex, 16));
-    for (const log of logs) await handleLog(ctx, c, log, names);
+    for (const log of logs) await handleLog(ctx, c, log, names, pin);
     cursor = to;
     ctx.state.cursors[id] = cursor;
     ctx.cursorMoved = true;
@@ -206,9 +249,15 @@ async function processPending(ctx: Ctx): Promise<void> {
   let asked = 0;
   for (const [pk, p] of Object.entries(ctx.state.pending)) {
     const c = ctx.cfg.chains.find((x) => x.chainId === p.chainId);
-    if (!c) continue;
-    if (asked++ >= 10) break;
     const age = ctx.nowSec - p.seenAt;
+    if (!c || age > 48 * 3600) {
+      // Too old to be a short gap: say once that it was never checked, then stop asking.
+      if (c && !p.unchecked) await notify(ctx, `impact-unchecked:${pk}`, msg(lang, "impactUnchecked", { chain: c.name, _tx: txLink(c, p.tx) }));
+      delete ctx.state.pending[pk];
+      ctx.dirty = true;
+      continue;
+    }
+    if (asked++ >= 10) break;
     const r = await siteListing(ctx.f, ctx.cfg.site, p.chainId, p.uid);
     const tx = txLink(c, p.tx);
     if (!r.ok) {
@@ -291,7 +340,7 @@ async function healthChecks(ctx: Ctx): Promise<void> {
 }
 
 async function notifyNow(ctx: Ctx, html: string): Promise<void> {
-  await sendAll(ctx.f, ctx.env, html);
+  await deliver(ctx, html);
   ctx.sentCount++;
 }
 
@@ -301,7 +350,8 @@ async function dailyAlive(ctx: Ctx): Promise<void> {
   if (d.getUTCHours() < ctx.cfg.dailyHourUtc || ctx.state.lastAliveDay === today) return;
   const open = Object.keys(ctx.state.alerts).length;
   const lines = [...ctx.lines, `open forged alerts: ${open}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
-  await sendAll(ctx.f, ctx.env, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
+  if (ctx.state.retry.length) lines.push(`messages a chat has not received yet: ${ctx.state.retry.length}`);
+  await deliver(ctx, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
   ctx.state.lastAliveDay = today;
   ctx.dirty = true;
   ctx.sentCount++;
@@ -350,6 +400,7 @@ export async function runOnce(env: Env, deps: Deps, cfg: WatcherConfig = CONFIG)
   }
   await step("pending", () => processPending(ctx));
   await step("alerts", () => repeatAlerts(ctx));
+  await step("retry", () => retryMissed(ctx));
   await step("health", () => healthChecks(ctx));
   await step("daily", () => dailyAlive(ctx));
 

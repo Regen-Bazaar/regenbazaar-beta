@@ -76,6 +76,8 @@ export class World {
   recorderAge: number | null = 30;
   ns: string[] = ["james.ns.cloudflare.com.", "tara.ns.cloudflare.com."];
   telegram: "ok" | "fail" = "ok";
+  blockedChats = new Set<string>();
+  lag: Record<string, number> = {}; // blocks a node is behind
   sends: { chat: string; text: string; markup?: unknown }[] = [];
   edits: unknown[] = [];
   logRequests: { from: number; to: number; url: string }[] = [];
@@ -92,6 +94,7 @@ export class World {
       if (this.telegram === "fail") return json({ ok: false }, 500);
       const body = JSON.parse(String(init?.body ?? "{}"));
       const method = url.split("/").pop()!;
+      if (method === "sendMessage" && this.blockedChats.has(String(body.chat_id))) return json({ ok: false }, 403);
       if (method === "sendMessage") {
         this.sends.push({ chat: String(body.chat_id), text: body.text, markup: body.reply_markup });
         return json({ ok: true, result: { message_id: ++this.msgId } });
@@ -115,7 +118,7 @@ export class World {
       const { method, params } = JSON.parse(String(init?.body));
       const ok = (result: unknown) => json({ jsonrpc: "2.0", id: 1, result });
       if (method === "eth_chainId") return ok(mode === "wrongchain" ? "0x1" : "0x" + CHAIN.chainId.toString(16));
-      if (method === "eth_blockNumber") return ok("0x" + this.head.toString(16));
+      if (method === "eth_blockNumber") return ok("0x" + (this.head - (this.lag[url] ?? 0)).toString(16));
       if (method === "eth_getBalance") return ok("0x" + (this.balances.get(params[0].toLowerCase()) ?? 10n ** 18n).toString(16));
       if (method === "eth_getBlockByNumber") return ok({ timestamp: "0x" + this.blockTs.toString(16) });
       if (method === "eth_getLogs") {
@@ -125,7 +128,7 @@ export class World {
         const addrs = (Array.isArray(f.address) ? f.address : [f.address]).map((a: string) => a.toLowerCase());
         const out = this.logs.filter((l) => {
           const b = parseInt(l.blockNumber, 16);
-          if (b < from || b > to || !addrs.includes(l.address.toLowerCase())) return false;
+          if (b < from || b > to || b > this.head - (this.lag[url] ?? 0) || !addrs.includes(l.address.toLowerCase())) return false;
           return (f.topics as (string | string[] | null)[]).every((t, i) => t === null || (Array.isArray(t) ? t : [t]).map((x) => x.toLowerCase()).includes(l.topics[i]?.toLowerCase()));
         });
         return ok(out);

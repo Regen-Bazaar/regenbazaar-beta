@@ -326,3 +326,52 @@ test("storage writes stay far below the free plan's 1000 a day on a quiet day", 
   for (let i = 0; i < 1440; i++) { w.advance(60, 60); await run(w, env); }
   assert.ok(kv.writes < 300, `writes: ${kv.writes}`);
 });
+
+test("a chat that cannot receive does not silence the others, and gets the message when it can again", async () => {
+  const w = new World();
+  const env = mkEnv();
+  w.blockedChats.add(ANASTASIA);
+  w.logs.push(mkLog(TOKEN, EV.Paused, { account: ADDR(7) }, 993, 0));
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 1);
+  assert.equal(w.textsTo(ANASTASIA).length, 0);
+  assert.equal(state(env).retry.length, 1);
+  w.blockedChats.clear();
+  w.advance(60, 1);
+  await run(w, env);
+  assert.equal(w.textsTo(ANASTASIA).length, 1);
+  assert.equal(w.textsTo(PAUL).length, 1, "the first chat is not sent it twice");
+  assert.equal(state(env).retry.length, 0);
+});
+
+test("a node that is behind is never asked for blocks past its own head", async () => {
+  const w = new World();
+  const env = mkEnv();
+  await run(w, env);
+  // node 1 answers the head, then fails on logs; node 2 is 4 blocks behind: its range must stop at its own head
+  w.node["https://rpc1.test"] = "fail";
+  w.lag["https://rpc2.test"] = 4;
+  w.logs.push(mkLog(TOKEN, EV.Paused, { account: ADDR(7) }, 1008, 0));
+  w.advance(60, 15); // head 1015, node 2 sees 1011
+  w.logRequests = [];
+  await run(w, env);
+  assert.ok(w.logRequests.every((r) => r.url === "https://rpc2.test" && r.to <= 1011 - 2), JSON.stringify(w.logRequests));
+  // node 2 catches up, node 1 is back: the event at 1008 is still found
+  w.lag["https://rpc2.test"] = 0;
+  w.node["https://rpc1.test"] = "ok";
+  w.advance(60, 5);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 1);
+});
+
+test("a record the site cannot be asked about for two days is dropped once, with a last message", async () => {
+  const w = new World();
+  const env = mkEnv();
+  w.logs.push(attested());
+  w.site = "down";
+  await run(w, env);
+  w.advance(49 * 3600, 100);
+  await run(w, env);
+  assert.equal(Object.keys(state(env).pending).length, 0);
+  assert.equal(w.textsTo(PAUL).filter((x) => /листинг проверить не удалось/.test(x)).length, 1);
+});

@@ -43,10 +43,10 @@ async function call(f: Fetch, url: string, method: string, params: unknown[]): P
 }
 
 /** Ask the first node that answers on the right chain; the second one takes over when the first fails. */
-export async function rpc(f: Fetch, env: Env, c: ChainConfig, method: string, params: unknown[]): Promise<unknown> {
+export async function rpc(f: Fetch, env: Env, c: ChainConfig, method: string, params: unknown[], pin?: number): Promise<unknown> {
   const urls = rpcUrls(env, c);
   let last = "no node configured";
-  for (let i = 0; i < urls.length; i++) {
+  for (let i = pin ?? 0; i < (pin === undefined ? urls.length : pin + 1); i++) {
     try {
       const tag = `${c.chainId}:${urls[i]}`;
       if (!verified.has(tag)) {
@@ -62,14 +62,14 @@ export async function rpc(f: Fetch, env: Env, c: ChainConfig, method: string, pa
   throw new Error(last);
 }
 
-export async function blockNumber(f: Fetch, env: Env, c: ChainConfig): Promise<number> {
-  const r = await rpc(f, env, c, "eth_blockNumber", []);
+export async function blockNumber(f: Fetch, env: Env, c: ChainConfig, pin?: number): Promise<number> {
+  const r = await rpc(f, env, c, "eth_blockNumber", [], pin);
   if (!isHex(r)) throw new Error("bad block number");
   return parseInt(r, 16);
 }
 
-export async function getLogs(f: Fetch, env: Env, c: ChainConfig, filter: Record<string, unknown>): Promise<RawLog[]> {
-  const r = await rpc(f, env, c, "eth_getLogs", [filter]);
+export async function getLogs(f: Fetch, env: Env, c: ChainConfig, filter: Record<string, unknown>, pin?: number): Promise<RawLog[]> {
+  const r = await rpc(f, env, c, "eth_getLogs", [filter], pin);
   if (!Array.isArray(r)) throw new Error("bad logs answer");
   return r.filter(
     (l): l is RawLog =>
@@ -78,8 +78,8 @@ export async function getLogs(f: Fetch, env: Env, c: ChainConfig, filter: Record
   );
 }
 
-export async function blockTime(f: Fetch, env: Env, c: ChainConfig, block: number): Promise<number> {
-  const r = (await rpc(f, env, c, "eth_getBlockByNumber", ["0x" + block.toString(16), false])) as { timestamp?: string } | null;
+export async function blockTime(f: Fetch, env: Env, c: ChainConfig, block: number, pin?: number): Promise<number> {
+  const r = (await rpc(f, env, c, "eth_getBlockByNumber", ["0x" + block.toString(16), false], pin)) as { timestamp?: string } | null;
   if (!r || !isHex(r.timestamp)) throw new Error("bad block");
   return parseInt(r.timestamp, 16);
 }

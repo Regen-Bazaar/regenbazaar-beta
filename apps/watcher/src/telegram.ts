@@ -35,10 +35,13 @@ export interface Sent {
 }
 
 /** Send one message to every approved chat. Succeeds when at least one chat got it. */
-export async function sendAll(f: Fetch, env: Env, html: string, ackId?: string): Promise<Sent[]> {
-  const out: Sent[] = [];
+export type Delivery = Sent[] & { failed: string[] }; // failed = chats that did not get the message
+
+export async function sendAll(f: Fetch, env: Env, html: string, ackId?: string, only?: string[]): Promise<Delivery> {
+  const out = [] as unknown as Delivery;
+  out.failed = [];
   let lastErr = "no chat configured";
-  for (const chat of chatIds(env)) {
+  for (const chat of only ?? chatIds(env)) {
     try {
       const r = await tg(f, env, "sendMessage", {
         chat_id: chat,
@@ -50,6 +53,7 @@ export async function sendAll(f: Fetch, env: Env, html: string, ackId?: string):
       out.push({ chat, messageId: (r as { message_id: number }).message_id });
     } catch (e) {
       lastErr = (e as Error).message;
+      out.failed.push(chat);
       console.error("send failed", lastErr);
     }
   }
