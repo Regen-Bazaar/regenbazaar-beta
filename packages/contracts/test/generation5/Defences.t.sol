@@ -404,6 +404,18 @@ contract DefencesTest is Generation5Base {
         market.cancel(id);
     }
 
+    /// Sent back to the marketplace itself, the editions would belong to no listing and stay there for good.
+    function test_Escrow_CannotBeReturnedToTheMarketplaceItself() public {
+        bytes32 uid = _issue(partner, 2);
+        uint256 id = _list(uid, 2);
+        vm.startPrank(buyer);
+        vm.expectRevert(RegenMarketplaceV2.UnexpectedTransfer.selector);
+        market.cancelTo(id, address(market));
+        market.cancelTo(id, address(0xB0B));
+        vm.stopPrank();
+        assertEq(trwi.balanceOf(address(0xB0B), uint256(uid)), 2);
+    }
+
     function test_Escrow_AcceptsOnlyListings() public {
         bytes32 uid = _issue(partner, 2);
         uint256 id = uint256(uid);
