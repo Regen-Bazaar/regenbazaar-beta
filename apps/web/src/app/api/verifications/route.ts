@@ -22,7 +22,7 @@ import { parseUnits, zeroAddress } from "viem";
 import { getDb } from "../../../lib/db";
 import { pinFile, pinJson } from "../../../lib/ipfs";
 import { sanctionsGate } from "../../../lib/sanctions";
-import { onchainEnabled, attestImpact, signAttestation, broadcastRaw, attestationReceipt, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
+import { onchainEnabled, attestImpact, signAttestation, broadcastRaw, attestationReceipt, attestationReplaced, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { MAX_EDITIONS_G5, onSaleFromSeconds, tokenIdFromUid } from "../../../lib/generation5";
 import { recordOrReuse, type G5Chain } from "../../../lib/generation5-register";
 import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, partnerShareError } from "../../../lib/partner-share";
@@ -183,7 +183,7 @@ async function registerListing(db: DB, net: Network, submissionId: string, partn
         },
         terms: { maxEditions: MAX_EDITIONS_G5, partnerFeeBps, royaltyBps: RESALE_ROYALTY_BPS, resaleFeeBps: RESALE_FEE_BPS, resalePartnerBps: partnerRow ? RESALE_PARTNER_BPS : 0 },
       },
-      { sign: signAttestation, broadcast: broadcastRaw, receipt: attestationReceipt, saleTerms: saleTermsOnChain } satisfies G5Chain,
+      { sign: signAttestation, broadcast: broadcastRaw, receipt: attestationReceipt, saleTerms: saleTermsOnChain, replaced: attestationReplaced } satisfies G5Chain,
     );
     uid = rec.uid;
     txHash = rec.txHash;

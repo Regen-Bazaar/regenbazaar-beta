@@ -17,13 +17,19 @@ import {
   zeroAddress,
   zeroHash,
   toHex,
+  http,
+  parseTransaction,
+  recoverTransactionAddress,
+  TransactionReceiptNotFoundError,
   type Hex,
+  type TransactionSerialized,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 
 import { NotSentError } from "./chain-errors";
-import { rpcTransport } from "./rpc";
+import { onChain, rpcTransport, rpcUrls } from "./rpc";
 import type { Network } from "./networks";
+import { replacedOnEveryNode, type NodeView } from "./generation5-register";
 import { encodeImpactClaimV3, type ImpactClaimV3Extra } from "./generation5";
 
 // Provider RPC per chain (RPC_URL_<chainId>), a second provider (RPC_FALLBACK_URL_<chainId>), then the network's public RPC.
@@ -338,6 +344,29 @@ export async function attestationReceipt(net: Network, txHash: Hex, wait: boolea
     /* keep the fallback */
   }
   return { state: "mined", uid, attestedAt };
+}
+
+/** True only when a signed attestation can never be mined, checked on each node connection by itself (no fallback). */
+export async function attestationReplaced(net: Network, rawTx: Hex): Promise<boolean> {
+  const tx = parseTransaction(rawTx);
+  const from = await recoverTransactionAddress({ serializedTransaction: rawTx as TransactionSerialized });
+  const nodes: NodeView[] = rpcUrls(net.chain.id, net.chain.rpcUrls.default.http[0]).map((url) => {
+    const pub = createPublicClient({ chain: net.chain, transport: onChain(net.chain.id, http(url)) });
+    return {
+      finalizedNonce: (address) => pub.getTransactionCount({ address, blockTag: "finalized" }),
+      hasReceipt: async (hash) => {
+        try {
+          await pub.getTransactionReceipt({ hash });
+          return true;
+        } catch (e) {
+          if (e instanceof TransactionReceiptNotFoundError) return false;
+          throw e;
+        }
+      },
+    };
+  });
+  if (tx.nonce === undefined) return false;
+  return replacedOnEveryNode(nodes, keccak256(rawTx), from, tx.nonce);
 }
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */
