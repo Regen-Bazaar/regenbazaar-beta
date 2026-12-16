@@ -7,7 +7,7 @@ export function LegalPage({ title, sections, other }: { title: string; sections:
     <main className="page-wrap py-5 lg:py-10">
       <article className="mx-auto flex max-w-2xl flex-col gap-6">
         <header>
-          <h1>{title}</h1>
+          <h1 className="text-[1.875rem] lg:text-[clamp(2.5rem,4vw,3.5rem)]">{title}</h1>
           <p className="mt-2 text-label text-subtle">Updated {LEGAL_UPDATED}</p>
         </header>
         {sections.map((s) => (
