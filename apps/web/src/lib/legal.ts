@@ -1,5 +1,6 @@
 // The words of /terms and /privacy. They are promises made in the project's name: change them only with the
-// owner's yes, and keep the privacy part equal to what the code does.
+// owner's yes, and keep the privacy part equal to what the code does and to the services production is set up with
+// (DEEPSEEK_BASE_URL points at OpenRouter there).
 
 export const SUPPORT_EMAIL = "info@regenbazaar.com";
 export const LEGAL_UPDATED = "16 December 2026";
@@ -53,11 +54,11 @@ export const TERMS: LegalSection[] = [
 export const PRIVACY: LegalSection[] = [
   {
     title: "What everyone can see",
-    text: "After an impact is approved, everyone can see the impact creator's name and wallet, the description, the links and costs given in the report, the location to within about 1 km, and the photos with camera data removed.",
+    text: "After an impact is approved, everyone can see the impact creator's name and wallet, the description, the links and costs given in the report, the location to within about 1 km, and uploaded photos with camera data removed. Photos added as a link stay on the site they came from, as they are there.",
   },
   {
     title: "What only validators see",
-    text: "The exact location and the original photos.",
+    text: "The exact location and the originals of uploaded photos.",
   },
   {
     title: "Services we use",
