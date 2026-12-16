@@ -1,3 +1,5 @@
 packages:
   - "apps/*"
   - "packages/*"
+  # The watcher is a Cloudflare Worker with its own dependencies and lockfile: it stays out of the site's dependency graph.
+  - "!apps/watcher"
