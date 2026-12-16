@@ -12,7 +12,7 @@ process.env.PGLITE_DIR = "memory://";
 const { getDb, getDemoOrgId } = await import("../src/lib/db");
 const schema = await import("@rb/db/schema");
 const { getNetwork, listingPriceUnit } = await import("../src/lib/networks");
-const { recordOrReuse, unlistedAttestation } = await import("../src/lib/generation5-register");
+const { recordOrReuse, unlistedAttestation, replacedOnEveryNode } = await import("../src/lib/generation5-register");
 const { saleGate, tokenIdFromUid, G5_ERRORS, explainSaleError } = await import("../src/lib/generation5");
 const { contractGenerationOf } = await import("../src/lib/revision4");
 const { fileRequest, decideRequest } = await import("../src/lib/withdrawals");
@@ -71,6 +71,8 @@ function chain(o: { withdrawn?: boolean; creator?: Hex; minPriceUsd?: bigint; sl
         const uid = sent.get(txHash);
         return uid ? { state: "mined" as const, uid, attestedAt: 1_800_000_000 } : { state: "unknown" as const };
       },
+      // the slot really is used by another transaction on every node, unless a test says otherwise
+      replaced: async () => true,
       saleTerms: async (_n: unknown, uid: Hex): Promise<SaleTermsOnChain> => {
         calls.saleTerms++;
         const m = made.find((x) => x.uid === uid);
@@ -360,4 +362,48 @@ test("a record made by another approval after the first look stops this one befo
   await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), c.ops as never), /recorded by another approval just now/);
   assert.equal(c.calls.attest, 0, "nothing new signed");
   assert.equal((await claimRows(id)).filter((r) => r.status === "intent" || r.status === "sent").length, 0, "the claim is released");
+});
+
+test("a lagging second node: 'nonce too low' keeps the claim, and the record found later is the only one", async () => {
+  const id = await submission();
+  const c = chain();
+  let mined: Hex | null = null;
+  let lagging = true; // the second node has no receipt yet
+  const nonceOf = 6;
+  const nodes = [
+    { finalizedNonce: async () => nonceOf + 1, hasReceipt: async () => false },
+    { finalizedNonce: async () => (lagging ? nonceOf : nonceOf + 1), hasReceipt: async () => !lagging },
+  ];
+  const ops = {
+    ...c.ops,
+    broadcast: async (n: unknown, rawTx: Hex) => {
+      await c.ops.broadcast(n, rawTx); // our transaction did reach the chain
+      mined = ("0x" + rawTx.slice(2, 66)) as Hex;
+      throw new Error("nonce too low: next nonce 7, tx nonce 6");
+    },
+    receipt: async (n: unknown, txHash: Hex) => (lagging ? { state: "unknown" as const } : c.ops.receipt(n, txHash)),
+    replaced: async () => replacedOnEveryNode(nodes, mined!, CREATOR, nonceOf),
+  };
+  await assert.rejects(() => recordOrReuse(db, net, id, input(10_000_000n), ops as never), /result is not known yet/);
+  assert.equal((await claimRows(id))[0].status, "sent");
+  lagging = false;
+  const rec = await recordOrReuse(db, net, id, input(10_000_000n), ops as never);
+  assert.equal(rec.reused, true);
+  assert.equal(c.calls.attest, 1, "exactly one attestation");
+});
+
+test("a slot counts as taken only when every node shows it finalized and none has the receipt", async () => {
+  const node = (nonce: number, has: boolean | "down") => ({
+    finalizedNonce: async () => nonce,
+    hasReceipt: async () => {
+      if (has === "down") throw new Error("node down");
+      return has;
+    },
+  });
+  const ask = (...nodes: ReturnType<typeof node>[]) => replacedOnEveryNode(nodes, uidOf(1), CREATOR, 6);
+  assert.equal(await ask(node(7, false), node(7, false)), true);
+  assert.equal(await ask(node(7, false), node(6, false)), false, "not finalized on one node");
+  assert.equal(await ask(node(7, false), node(7, true)), false, "our transaction is mined");
+  assert.equal(await ask(node(7, false), node(7, "down")), false, "one node cannot answer");
+  assert.equal(await ask(), false);
 });

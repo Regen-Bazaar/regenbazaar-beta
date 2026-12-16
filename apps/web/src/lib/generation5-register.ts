@@ -31,6 +31,34 @@ export interface G5Chain {
   /** The outcome of a transaction; with `wait` it waits for it to be mined. */
   receipt(net: Network, txHash: Hex, wait: boolean): Promise<AttestReceipt>;
   saleTerms(net: Network, uid: Hex): Promise<SaleTermsOnChain>;
+  /** True only when the signed bytes can never be mined: see `replacedOnEveryNode`. */
+  replaced(net: Network, rawTx: Hex): Promise<boolean>;
+}
+
+/** What one node connection is asked before a saved transaction is given up. */
+export interface NodeView {
+  /** How many transactions of the address are finalized. */
+  finalizedNonce(address: Hex): Promise<number>;
+  /** True when the node knows a receipt; false when it says it knows none. A failed read throws. */
+  hasReceipt(txHash: Hex): Promise<boolean>;
+}
+
+/**
+ * True only when EVERY node shows the sender's finalized nonce above the transaction's nonce and none knows a receipt
+ * for it: another transaction has used the slot for good. One lagging or unreachable node means "not proven". Each node
+ * is asked for the nonce first: a node that has finalized that block also has the receipt of whatever filled the slot.
+ */
+export async function replacedOnEveryNode(nodes: NodeView[], txHash: Hex, from: Hex, nonce: number): Promise<boolean> {
+  if (!nodes.length) return false;
+  try {
+    for (const n of nodes) {
+      if ((await n.finalizedNonce(from)) <= nonce) return false;
+      if (await n.hasReceipt(txHash)) return false;
+    }
+  } catch {
+    return false;
+  }
+  return true;
 }
 
 export interface Recorded {
@@ -121,20 +149,20 @@ async function takeClaim(db: DB, chainId: number, submissionId: string, stored: 
 }
 
 /**
- * Sends the saved bytes. When the node refuses them because another transaction already used their slot, they can never
- * land: the claim is closed (unless the transaction itself turns out to be mined) and the approval can be retried.
+ * Sends the saved bytes. A node may refuse them because another transaction used their slot. The claim is closed only
+ * when that is proven on every node; one node's word is not enough, because a lagging one may not show our own mined
+ * transaction yet, and a second attestation would follow. Otherwise the claim stays "sent" and the result is unknown.
  * Any other failure leaves the claim as it is, so the retry sends the same bytes again.
  */
-async function sendSaved(db: DB, net: Network, c: Pick<Claim, "id" | "txHash">, rawTx: Hex, chain: G5Chain): Promise<void> {
+async function sendSaved(db: DB, net: Network, c: Pick<Claim, "id">, rawTx: Hex, chain: G5Chain): Promise<void> {
   try {
     await chain.broadcast(net, rawTx);
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
-    if (/nonce too low|nonce has already been used|replacement transaction underpriced|already been used/i.test(msg) && (await chain.receipt(net, c.txHash as Hex, false)).state !== "mined") {
-      await closeClaim(db, c.id, "failed");
-      throw new Error("another transaction of the server took the place of this record; nothing was recorded, approve again to retry");
-    }
-    throw e;
+    if (!/nonce too low|nonce has already been used|replacement transaction underpriced|already been used/i.test(msg)) throw e;
+    if (!(await chain.replaced(net, rawTx))) throw new Error(UNKNOWN);
+    await closeClaim(db, c.id, "failed");
+    throw new Error("another transaction of the server took the place of this record; nothing was recorded, approve again to retry");
   }
 }
 
