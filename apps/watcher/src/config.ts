@@ -38,8 +38,15 @@ export interface WatcherConfig {
   siteFailsBeforeAlert: number;
 }
 
+/** Where the watcher keeps its place and open alerts: one strongly consistent store (a Durable Object in production). */
+export interface Store {
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string, opts?: { expirationTtl?: number }): Promise<void>;
+  delete(key: string): Promise<void>;
+}
+
 export interface Env {
-  STATE: KVNamespace;
+  STATE: Store;
   TELEGRAM_BOT_TOKEN: string;
   TELEGRAM_CHAT_IDS: string; // comma separated, the approved chats (also the only ones that may confirm)
   TELEGRAM_WEBHOOK_SECRET: string;
@@ -54,7 +61,7 @@ const CELO_SEPOLIA: ChainConfig = {
   rpc: ["https://forno.celo-sepolia.celo-testnet.org"],
   confirmations: 3,
   maxRange: 5000,
-  maxChunks: 4,
+  maxChunks: 2,
   eas: "0x82448c9c9b95Da5dCe9905F9C59CcCA0DF346df8",
   // Revision 4 schema, the contracts live on Celo Sepolia today (deployments/celo-sepolia.json "revision4").
   schemaUID: "0x6541ad9934badc173556aa02ee62b0a5823cdd6605c9786d4e1e326817425a6b",
