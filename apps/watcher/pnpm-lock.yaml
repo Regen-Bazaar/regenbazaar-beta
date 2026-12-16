@@ -14,6 +14,9 @@ importers:
       '@types/node':
         specifier: 20.19.43
         version: 20.19.43
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
       tsx:
         specifier: ^4.22.4
         version: 4.23.16
