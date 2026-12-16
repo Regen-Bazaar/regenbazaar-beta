@@ -365,8 +365,7 @@ export async function attestationReplaced(net: Network, rawTx: Hex): Promise<boo
       },
     };
   });
-  if (tx.nonce === undefined) return false;
-  return replacedOnEveryNode(nodes, keccak256(rawTx), from, tx.nonce);
+  return replacedOnEveryNode(nodes, keccak256(rawTx), from, tx.nonce ?? 0); // a first transaction's nonce is 0
 }
 
 /** True when `addr` is a contract on this network (a contract partner may reject native payouts). */
