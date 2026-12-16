@@ -24,7 +24,7 @@ import { pinFile, pinJson } from "../../../lib/ipfs";
 import { sanctionsGate } from "../../../lib/sanctions";
 import { onchainEnabled, attestImpact, signAttestation, broadcastRaw, attestationReceipt, attestationReplaced, hasCode, ivToWei, saleTermsOnChain, type ImpactClaimV2Extra } from "../../../lib/onchain";
 import { MAX_EDITIONS_G5, onSaleFromSeconds, tokenIdFromUid } from "../../../lib/generation5";
-import { recordOrReuse, recordableAgain, type G5Chain } from "../../../lib/generation5-register";
+import { recordOrReuse, recordableAgain, type G5Chain, NO_IV } from "../../../lib/generation5-register";
 import { RESALE_FEE_BPS, RESALE_PARTNER_BPS, RESALE_ROYALTY_BPS, partnerShareError } from "../../../lib/partner-share";
 import { attachCheck } from "../../../lib/partner-claim";
 import { payoutFor } from "../../../lib/partner-wallet";
@@ -317,6 +317,8 @@ export async function POST(req: Request) {
     const self = selfApprovalError(actor, { submittedBy: target.submittedBy, orgWallet: org?.wallet ?? null, payoutWallet: org?.wallet ?? null });
     if (self) return NextResponse.json({ error: self }, { status: 403 });
     if (generation5) {
+      // Refused before the decision is recorded: a generation 5 record without an Impact Value could never be sold.
+      if (!(Number(target.ivValue) > 0)) return NextResponse.json({ error: NO_IV }, { status: 422 });
       const unsigned = payoutConfirmError({ submitSignature: target.submitSignature, submittedBy: target.submittedBy, payoutWallet: org?.wallet ?? null });
       if (unsigned) return NextResponse.json({ error: unsigned }, { status: 422 });
     }

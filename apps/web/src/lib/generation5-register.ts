@@ -136,6 +136,8 @@ export const CLAIM_LEASE_MS = 2 * 60_000;
 const BUSY = "this impact is being recorded by another approval right now; wait a minute and try again";
 const UNKNOWN = "a record of this impact was sent to the chain but its result is not known yet; it is not recorded again. Wait a few minutes and approve again, or ask the developer to check the transaction";
 
+export const NO_IV = "this impact has an Impact Value of zero and cannot be listed; the report needs amounts that can be counted";
+
 type Claim = typeof attestationClaims.$inferSelect;
 
 /**
@@ -199,6 +201,9 @@ export async function recordOrReuse(
   input: { creator: Hex; ivDecimal: string; metadataURI: string; priceUsd6: bigint; claim: Omit<ImpactClaimV3Extra, "terms">; terms: Omit<SaleTermsV3, "minPriceUsd"> },
   chain: G5Chain,
 ): Promise<Recorded> {
+  // The token contract refuses a record with no Impact Value only at the sale, so it must never be written: it could
+  // not be sold, and reading its terms back would fail on every later try.
+  if (!(Number(input.ivDecimal) > 0)) throw new Error(NO_IV);
   const startedAt = new Date();
   const left = await unlistedAttestation(db, net.chain.id, submissionId);
   if (left) {
