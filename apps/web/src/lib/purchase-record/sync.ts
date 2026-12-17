@@ -103,7 +103,9 @@ export async function recomputeHoldings(db: Pick<DB, "execute">, chainId: number
 /**
  * Generation 5 listings follow the token contract's latest mark for their attestation: marked withdrawn on the chain =
  * withdrawn here (a stop made by the Safe never touches our database first), reinstated = on sale again. A listing the
- * site already withdrew keeps its own time and reason. Idempotent: the state comes from the latest stored mark.
+ * site already withdrew keeps its own time and reason. One impact sells from one record: the newest one not withdrawn,
+ * which is also the one its page shows, in whatever order the marks arrive. A reinstated record stays off sale while a
+ * newer one stands, and takes older ones off sale. Idempotent: the state comes from the latest stored mark.
  */
 export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids: string[]): Promise<void> {
   if (!uids.length) return;
@@ -129,10 +131,32 @@ export async function applyMarks(db: Pick<DB, "execute">, chainId: number, uids:
         ORDER BY eas_uid, block_number DESC, log_index DESC
     )
     UPDATE listings l
-       SET withdrawn_at = NULL, withdrawn_reason = NULL, active = true
+       SET withdrawn_at = NULL, withdrawn_reason = NULL,
+           active = NOT EXISTS (
+             SELECT 1 FROM listings newer
+              WHERE newer.submission_id = l.submission_id AND (newer.created_at, newer.id) > (l.created_at, l.id)
+                AND (newer.withdrawn_at IS NULL
+                  -- reinstated in this same step
+                  OR (newer.chain_id = l.chain_id AND EXISTS (SELECT 1 FROM latest o WHERE o.eas_uid = lower(newer.eas_uid) AND o.kind = 'reinstated')))
+           )
       FROM latest
      WHERE l.chain_id = ${chainId} AND lower(l.eas_uid) = latest.eas_uid AND l.contract_generation = 5
        AND latest.kind = 'reinstated' AND l.withdrawn_at IS NOT NULL
+  `);
+  // The pause stamps go too, or the creator's Resume would put the older record back on sale.
+  await db.execute(sql`
+    WITH latest AS (
+      SELECT DISTINCT ON (eas_uid) eas_uid, kind
+        FROM impact_marks WHERE chain_id = ${chainId} AND eas_uid IN (${list})
+        ORDER BY eas_uid, block_number DESC, log_index DESC
+    )
+    UPDATE listings older
+       SET active = false, paused_by_creator_at = NULL, paused_by_request_at = NULL
+      FROM latest, listings newer
+     WHERE newer.chain_id = ${chainId} AND lower(newer.eas_uid) = latest.eas_uid AND newer.contract_generation = 5
+       AND latest.kind = 'reinstated' AND newer.withdrawn_at IS NULL
+       AND older.submission_id = newer.submission_id AND older.chain_id = newer.chain_id AND older.contract_generation = 5
+       AND (older.created_at, older.id) < (newer.created_at, newer.id) AND older.withdrawn_at IS NULL
   `);
 }
 

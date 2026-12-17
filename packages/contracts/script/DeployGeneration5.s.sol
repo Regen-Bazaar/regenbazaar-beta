@@ -49,6 +49,7 @@ contract DeployGeneration5 is Script {
     uint256 internal constant ARBITRUM_SEPOLIA = 421614;
 
     uint256 public constant MIN_TIMELOCK_DELAY = 24 hours;
+    uint256 public constant MAINNET_TIMELOCK_DELAY = 48 hours; // the promised delay, exactly
     uint256 public constant MAX_TIMELOCK_DELAY = 7 days; // a longer delay is a typing mistake
     uint256 public constant SAFE_THRESHOLD = 3;
     uint256 public constant SAFE_OWNERS = 4;
@@ -134,6 +135,9 @@ contract DeployGeneration5 is Script {
         if (block.chainid != LOCAL_CHAIN && delay < MIN_TIMELOCK_DELAY) {
             revert BadConfig("G5_TIMELOCK_DELAY is under 24 hours");
         }
+        if (isMainnet(block.chainid) && delay != MAINNET_TIMELOCK_DELAY) {
+            revert BadConfig("G5_TIMELOCK_DELAY is not 48 hours");
+        }
         if (delay > MAX_TIMELOCK_DELAY) revert BadConfig("G5_TIMELOCK_DELAY is over 7 days");
     }
 
@@ -169,6 +173,10 @@ contract DeployGeneration5 is Script {
         }
         (address[] memory modules,) = ISafe(safe).getModulesPaginated(SAFE_LIST_START, 1);
         if (modules.length != 0) revert BadConfig("Safe has a module enabled");
+        // A transaction guard can refuse every transaction of the owners; Safe keeps it in a fixed slot.
+        if (vm.load(safe, keccak256("guard_manager.guard.address")) != bytes32(0)) {
+            revert BadConfig("Safe has a guard enabled");
+        }
         for (uint256 i = 0; i < owners.length; ++i) {
             address o = owners[i];
             if (isDevelopmentWallet(o)) revert BadConfig("Safe owner is a development wallet");
@@ -240,9 +248,7 @@ contract DeployGeneration5 is Script {
         d.timelock = address(new TimelockController(c.timelockDelay, admins, admins, address(0)));
 
         d.resolver = address(new AuthorizedAttesterResolverV2(IEAS(c.eas), deployer));
-        // Not revocable: EAS itself refuses a revocation, besides the resolver.
-        d.schemaUID = ISchemaRegistry(c.schemaRegistry)
-            .register(IMPACT_CLAIM_V3_SCHEMA, ISchemaResolver(d.resolver), false);
+        d.schemaUID = _schema(ISchemaRegistry(c.schemaRegistry), d.resolver);
 
         d.trwiImpl = address(new TRWIV5());
         d.trwi = address(
@@ -258,6 +264,16 @@ contract DeployGeneration5 is Script {
 
         _grantOperational(c, d);
         _handOver(d, deployer);
+    }
+
+    /// @dev Not revocable: EAS itself refuses a revocation, besides the resolver. Anyone can register a schema, and
+    ///      the resolver's address can be known before it is deployed, so our schema may already be there. Its UID
+    ///      is the hash of exactly these three values, so an existing one is ours whoever registered it.
+    function _schema(ISchemaRegistry registry, address resolver) internal returns (bytes32 uid) {
+        uid = keccak256(abi.encodePacked(IMPACT_CLAIM_V3_SCHEMA, resolver, false));
+        if (registry.getSchema(uid).uid == bytes32(0)) {
+            registry.register(IMPACT_CLAIM_V3_SCHEMA, ISchemaResolver(resolver), false);
+        }
     }
 
     function _grantOperational(Config memory c, Deployed memory d) internal {

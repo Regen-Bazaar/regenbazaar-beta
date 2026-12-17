@@ -6,6 +6,7 @@ import { TimelockController } from "@openzeppelin/contracts/governance/TimelockC
 import { IAccessControl } from "@openzeppelin/contracts/access/IAccessControl.sol";
 import { SchemaRegistry } from "@ethereum-attestation-service/eas-contracts/SchemaRegistry.sol";
 import { SchemaRecord } from "@ethereum-attestation-service/eas-contracts/ISchemaRegistry.sol";
+import { ISchemaResolver } from "@ethereum-attestation-service/eas-contracts/resolver/ISchemaResolver.sol";
 
 import { DeployGeneration5 } from "../../script/DeployGeneration5.s.sol";
 import { AuthorizedAttesterResolverV2 } from "../../src/generation5/AuthorizedAttesterResolverV2.sol";
@@ -299,6 +300,18 @@ contract DeployGeneration5Test is Generation5Base {
         _rejected(c, "G5_TIMELOCK_DELAY is over 7 days");
     }
 
+    /// @dev The schema text and the future resolver address are public, so anyone can register the schema first.
+    function test_Deploy_SchemaAlreadyRegisteredBySomeoneElse() public {
+        address resolver = vm.computeCreateAddress(deployer, vm.getNonce(deployer) + 1);
+        string memory text = script.IMPACT_CLAIM_V3_SCHEMA();
+        vm.prank(stranger);
+        bytes32 uid = registry.register(text, ISchemaResolver(resolver), false);
+        DeployGeneration5.Deployed memory d = script.deployAs(_config(), deployer);
+        assertEq(d.resolver, resolver);
+        assertEq(d.schemaUID, uid);
+        assertEq(TRWIV5(d.trwi).impactClaimSchema(), uid);
+    }
+
     // ---- refusals on real networks ----
 
     /// @dev A valid config under the chain id of a real network, with mocks at the official addresses.
@@ -322,10 +335,11 @@ contract DeployGeneration5Test is Generation5Base {
             _rejected(c, "G5_TIMELOCK_DELAY is under 24 hours");
             c.timelockDelay = 300;
             _rejected(c, "G5_TIMELOCK_DELAY is under 24 hours");
-            c.timelockDelay = 24 hours;
-            script.validate(c, deployer);
             c.timelockDelay = 172_800;
             script.validate(c, deployer);
+            c.timelockDelay = 24 hours;
+            if (script.isMainnet(ids[i])) _rejected(c, "G5_TIMELOCK_DELAY is not 48 hours");
+            else script.validate(c, deployer);
         }
     }
 
@@ -370,6 +384,10 @@ contract DeployGeneration5Test is Generation5Base {
             withModule.enableModule(stranger);
             c.admin = address(withModule);
             _rejected(c, "Safe has a module enabled");
+            MockSafe guarded = new MockSafe(3, owners);
+            vm.store(address(guarded), keccak256("guard_manager.guard.address"), bytes32(uint256(1)));
+            c.admin = address(guarded);
+            _rejected(c, "Safe has a guard enabled");
 
             address[] memory o = owners;
             address[6] memory taken = [deployer, signer, attester, withdrawer, guardian, guardian2];
