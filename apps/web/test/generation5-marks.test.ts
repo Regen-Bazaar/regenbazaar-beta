@@ -186,7 +186,9 @@ test("a reason with a NUL character is stored without it and does not stop the r
 });
 
 test("a name written into a statement is shown without control and text-direction characters", () => {
-  assert.equal(plainName("  Wo\u202Erld\u200B O'Brien \"&\" \\ \n "), "World O'Brien \"&\" \\");
+  assert.equal(plainName("  Wo\u202Erld\uFEFF\u200B O'Brien \"&\" \\ \n "), "World O'Brien \"&\" \\");
+  assert.equal(plainName("\u0645\u06CC\u200C\u0646\u0627"), "\u0645\u06CC\u200C\u0646\u0627");
   assert.equal(plainName("\u202E\u2066"), null);
+  assert.equal(plainName("\u200D \u200C"), null);
   assert.equal(plainName(null), null);
 });

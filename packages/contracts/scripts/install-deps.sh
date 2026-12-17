@@ -13,13 +13,14 @@ clone() { # url dir version commit
     git -C "lib/$2" checkout --quiet --detach "$4"
   fi
   # A tag can be moved, a full commit id cannot. Checked for a lib/ that was already here as well.
-  local got=""
+  local got="" changed
   if [ -e "lib/$2/.git" ]; then got="$(git -C "lib/$2" rev-parse HEAD)"; fi
   if [ "$got" != "$4" ]; then
     echo "lib/$2 is at '${got:-no git data}', expected $4 ($3). Delete lib/$2 and run this again." >&2
     exit 1
   fi
-  if [ -n "$(git -C "lib/$2" status --porcelain)" ]; then
+  changed="$(git -C "lib/$2" status --porcelain)" # on its own line: a failed check stops the script
+  if [ -n "$changed" ]; then
     echo "lib/$2 has changed files. Delete lib/$2 and run this again." >&2
     exit 1
   fi
