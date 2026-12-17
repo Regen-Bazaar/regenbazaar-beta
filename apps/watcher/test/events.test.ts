@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keccak256, toBytes, toFunctionSelector } from "viem";
-import { ROLE_NAMES, SELECTORS, SELECTOR_SIGNATURE, SIGNATURE, TOPIC } from "../src/events.ts";
+import { GET_ATTESTATION, ROLE_NAMES, SELECTORS, SELECTOR_SIGNATURE, SIGNATURE, TOPIC } from "../src/events.ts";
 
 test("every event topic is the keccak of its signature", () => {
   for (const [name, sig] of Object.entries(SIGNATURE)) assert.equal(TOPIC[name as keyof typeof TOPIC], keccak256(toBytes(sig)), name);
@@ -17,4 +17,7 @@ test("every selector is the selector of its signature", () => {
     assert.equal(toFunctionSelector(sig), sel, sig);
     assert.equal(SELECTORS[sel], sig.split("(")[0]);
   }
+});
+test("a record is read with EAS getAttestation", () => {
+  assert.equal(GET_ATTESTATION, toFunctionSelector("getAttestation(bytes32)"));
 });

@@ -3,8 +3,11 @@
 A Cloudflare Worker that runs outside our server. Every minute it reads the chains in `src/config.ts`, asks the site two
 read-only questions, and sends Telegram alerts to the approved chats. It holds no wallet key and sends no transactions.
 
-- New impact record under our schema: message with a link; no listing on the site after a short grace time raises an alert
-  that repeats until an approved chat presses the button.
+- New impact record under our schema: message with a link and the facts read from the chain, sent again every 4 hours until
+  an approved chat confirms it; no listing on the site after a short grace time raises an alert that repeats every 5
+  minutes until the button is pressed.
+- A generation 5 sale at another price than the approved one.
+- Changes of a Safe (owners, threshold, modules, guards): put the Safe's address in `contracts`.
 - Pause, unpause, role changes, changes waiting in the timelock, withdrawn and reinstated impacts, upgrades.
 - Stopped recorder, silent site, low gas on the server wallets, changed name servers, daily "I am alive".
 

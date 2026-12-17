@@ -1,4 +1,4 @@
-import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, keccak256, parseAbiItem, toBytes, type AbiEvent } from "viem";
+import { encodeAbiParameters, encodeEventTopics, encodeFunctionData, keccak256, parseAbi, parseAbiItem, parseAbiParameters, toBytes, type AbiEvent } from "viem";
 import { CONFIG, type Env, type WatcherConfig } from "../src/config.ts";
 import type { RawLog } from "../src/events.ts";
 import { resetVerified } from "../src/rpc.ts";
@@ -42,6 +42,13 @@ export const EV = {
   Upgraded: abi("Upgraded(address indexed implementation)"),
   FeeRecipientUpdated: abi("FeeRecipientUpdated(address feeRecipient)"),
   CurrencyAllowed: abi("CurrencyAllowed(address indexed currency, bool allowed)"),
+  AddedOwner: abi("AddedOwner(address indexed owner)"),
+  AddedOwnerOld: abi("AddedOwner(address owner)"),
+  ChangedThreshold: abi("ChangedThreshold(uint256 threshold)"),
+  Sold: parseAbi([
+    "event Sold(uint256 indexed tokenId, address indexed payer, address indexed recipient, uint256 amount, address currency, Payout payout)",
+    "struct Payout { uint256 total; uint256 creatorPaid; uint256 platformPaid; uint256 partnerPaid; address beneficiary; address partner; }",
+  ])[0] as AbiEvent,
 };
 
 export function mkLog(address: string, ev: AbiEvent, args: Record<string, unknown>, block: number, logIndex = 0, tx?: string): RawLog {
@@ -55,6 +62,18 @@ export function mkLog(address: string, ev: AbiEvent, args: Record<string, unknow
     transactionHash: tx ?? keccak256(toBytes(`${ev.name}:${block}:${logIndex}`)),
     logIndex: "0x" + logIndex.toString(16),
   };
+}
+
+/** getAttestation(uid) as EAS answers it, with a generation 5 claim (or a revision 4 one, without sale terms). */
+export function attestation(uid: string, c: { creator: string; iv: bigint; proof?: number; partner?: string; editions?: bigint; min?: bigint }, gen5 = true, schema: string = CHAIN.schemaUID): string {
+  const first = [c.creator, c.iv, "ipfs://metadata", c.proof ?? 3, "v0.2", ADDR(5), c.partner ?? ADDR(0), true];
+  const v2 = "address, uint256, string, uint8, string, address, address, bool";
+  const data = gen5
+    ? encodeAbiParameters(parseAbiParameters(`${v2}, uint256, uint256, uint96, uint96, uint96, uint96`), [...first, c.editions ?? 100n, c.min ?? 5_000_000n, 0n, 500n, 250n, 0n] as never)
+    : encodeAbiParameters(parseAbiParameters(v2), first as never);
+  return encodeAbiParameters(parseAbiParameters("(bytes32, bytes32, uint64, uint64, uint64, bytes32, address, address, bool, bytes)"), [
+    [uid, schema, 1n, 0n, 0n, "0x" + "0".repeat(64), c.creator, ADDR(2), false, data],
+  ] as never);
 }
 
 export const hash = (s: string) => keccak256(toBytes(s));
@@ -73,6 +92,8 @@ export class World {
   blockTs = 1_799_982_000;
   site: "ok" | "down" = "ok";
   listings = new Map<string, Listing>();
+  claims = new Map<string, string>(); // uid -> what getAttestation answers
+  callsFail = false;
   recorderAge: number | null = 30;
   ns: string[] = ["james.ns.cloudflare.com.", "tara.ns.cloudflare.com."];
   telegram: "ok" | "fail" = "ok";
@@ -119,6 +140,10 @@ export class World {
       const ok = (result: unknown) => json({ jsonrpc: "2.0", id: 1, result });
       if (method === "eth_chainId") return ok(mode === "wrongchain" ? "0x1" : "0x" + CHAIN.chainId.toString(16));
       if (method === "eth_blockNumber") return ok("0x" + (this.head - (this.lag[url] ?? 0)).toString(16));
+      if (method === "eth_call") {
+        if (this.callsFail) return json({}, 503);
+        return ok(this.claims.get("0x" + params[0].data.slice(10).toLowerCase()) ?? "0x");
+      }
       if (method === "eth_getBalance") return ok("0x" + (this.balances.get(params[0].toLowerCase()) ?? 10n ** 18n).toString(16));
       if (method === "eth_getBlockByNumber") return ok({ timestamp: "0x" + this.blockTs.toString(16) });
       if (method === "eth_getLogs") {

@@ -13,6 +13,7 @@ export interface AlertRec {
   chats: { chat: string; messageId: number }[];
   lastSent: number;
   count: number;
+  every?: number; // seconds between repeats, when it is not the usual interval
 }
 export interface Health {
   bad: number;
@@ -29,7 +30,7 @@ export interface State {
   sent: Record<string, number>; // notification key -> unix seconds, so a re-read block never repeats a message
   pending: Record<string, Pending>;
   retry: Retry[]; // one-shot messages a chat missed; sent again for a few hours
-  alerts: Record<string, AlertRec>; // open "forged" alerts, repeated until someone confirms
+  alerts: Record<string, AlertRec>; // open alerts and unconfirmed records, repeated until someone confirms
   health: Record<string, Health>;
   lastAliveDay: string;
   lastFlush: number;

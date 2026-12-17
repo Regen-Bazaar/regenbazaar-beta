@@ -1,5 +1,5 @@
 import type { ChainConfig, Env } from "./config.ts";
-import { isHex, type RawLog } from "./events.ts";
+import { GET_ATTESTATION, decodeClaim, isHex, type Claim, type RawLog } from "./events.ts";
 
 export type Fetch = typeof fetch;
 const TIMEOUT_MS = 8000;
@@ -82,6 +82,12 @@ export async function blockTime(f: Fetch, env: Env, c: ChainConfig, block: numbe
   const r = (await rpc(f, env, c, "eth_getBlockByNumber", ["0x" + block.toString(16), false], pin)) as { timestamp?: string } | null;
   if (!r || !isHex(r.timestamp)) throw new Error("bad block");
   return parseInt(r.timestamp, 16);
+}
+
+/** The record as the chain holds it. Throws when no node answers; null = not a record we can read. */
+export async function readClaim(f: Fetch, env: Env, c: ChainConfig, uid: string, pin?: number): Promise<Claim | null> {
+  const r = await rpc(f, env, c, "eth_call", [{ to: c.eas, data: GET_ATTESTATION + uid.slice(2) }, "latest"], pin);
+  return isHex(r) ? decodeClaim(r, c.schemaUID) : null;
 }
 
 export async function balanceOf(f: Fetch, env: Env, c: ChainConfig, address: string): Promise<bigint> {
