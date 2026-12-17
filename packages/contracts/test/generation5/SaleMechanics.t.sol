@@ -83,8 +83,8 @@ contract SaleMechanicsTest is Generation5Base {
         RegenPrimarySaleV4.Voucher memory v = _voucher(uid, partner);
         v.recipient = buyer2;
         bytes memory sig = _signWith(v, signerPk);
-        _fund(buyer, v, 1);
-        vm.prank(buyer);
+        _fund(buyer2, v, 1);
+        vm.prank(buyer2);
         sale.redeem(v, 1, sig);
         assertEq(trwi.balanceOf(buyer2, uint256(uid)), 1);
         v.recipient = buyer;

@@ -107,6 +107,7 @@ export const G5_ERRORS: Record<string, string> = {
   ZeroMinPrice: "this impact has no usable minimum price and cannot be sold",
   PayeeNotCreator: "the payout wallet does not match the impact creator",
   PartnerTermsMismatch: "the partner terms do not match the record",
+  PayerNotAllowed: "pay from the same wallet you asked to buy with",
   BelowMinPrice: "the price is below this impact's minimum",
   Mismatch: "the sale terms differ from what was recorded",
   ImpactIsWithdrawn: "this impact was withdrawn",

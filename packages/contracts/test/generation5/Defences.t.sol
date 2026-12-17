@@ -92,7 +92,10 @@ contract DefencesTest is Generation5Base {
         RegenPrimarySaleV4.Voucher memory v = _voucher(uid, partner);
         v.recipient = address(h);
         h.prepare(address(trwi), abi.encodeCall(trwi.retire, (id, 2, "")));
-        _redeem(buyer, v, 3);
+        bytes memory sig = _signWith(v, signerPk);
+        usd.mint(address(h), 3 * PRICE);
+        h.run(address(usd), abi.encodeCall(usd.approve, (address(sale), type(uint256).max)));
+        h.run(address(sale), abi.encodeCall(sale.redeem, (v, 3, sig)));
         assertTrue(h.ok());
         assertEq(trwi.balanceOf(address(h), id), 1);
         assertEq(trwi.totalSupply(id), 1);
@@ -223,6 +226,61 @@ contract DefencesTest is Generation5Base {
         vm.expectRevert();
         sale.redeem(v, 1, sig);
         assertEq(usd.balanceOf(buyer), 100 * PRICE);
+    }
+
+    /// A voucher made out to one wallet is paid for by that wallet, so the site's check of the buyer covers the payer.
+    function test_Voucher_IsPaidOnlyByTheWalletItNames() public {
+        bytes32 uid = _attest(partner);
+        RegenPrimarySaleV4.Voucher memory v = _voucher(uid, partner);
+        v.recipient = stranger;
+        vm.warp(block.timestamp + 1 days + 1);
+        v.deadline = block.timestamp + 600;
+        bytes memory sig = _signWith(v, signerPk);
+        _fund(buyer, v, 1);
+        vm.prank(buyer);
+        vm.expectRevert(bytes4(keccak256("PayerNotAllowed()")));
+        sale.redeem(v, 1, sig);
+        _fund(stranger, v, 1);
+        vm.prank(stranger);
+        sale.redeem(v, 1, sig);
+        assertEq(trwi.balanceOf(stranger, v.tokenId), 1);
+    }
+
+    /// A payment provider may pay for a named wallet once the timelock gave it the role, and not a moment longer.
+    function test_Payer_RoleMayPayForAnotherWallet_OnlyWhileItHoldsIt() public {
+        bytes32 uid = _attest(partner);
+        vm.warp(block.timestamp + 1 days + 1);
+        RegenPrimarySaleV4.Voucher memory v = _voucher(uid, partner);
+        address provider = makeAddr("card provider");
+        bytes32 role = sale.PAYER_ROLE();
+        address[6] memory others = [signer, attester, withdrawer, guardian, creator, provider];
+        bytes memory sig = _signWith(v, signerPk);
+        for (uint256 i = 0; i < others.length; ++i) {
+            assertFalse(sale.hasRole(role, others[i]));
+            vm.prank(others[i]);
+            vm.expectRevert(RegenPrimarySaleV4.PayerNotAllowed.selector);
+            sale.redeem(v, 1, sig);
+        }
+        vm.prank(admin);
+        sale.grantRole(role, provider);
+        _fund(provider, v, 2);
+        vm.prank(provider);
+        sale.redeem(v, 1, sig);
+        assertEq(trwi.balanceOf(buyer, uint256(uid)), 1);
+        assertEq(trwi.balanceOf(provider, uint256(uid)), 0);
+
+        RegenPrimarySaleV4.Voucher memory z = _voucher(uid, partner);
+        z.recipient = address(0);
+        bytes memory zsig = _signWith(z, signerPk);
+        vm.prank(provider);
+        vm.expectRevert(RegenPrimarySaleV4.BadParams.selector); // nobody named: refused for the provider as well
+        sale.redeem(z, 1, zsig);
+
+        vm.prank(admin);
+        sale.revokeRole(role, provider);
+        vm.prank(provider);
+        vm.expectRevert(RegenPrimarySaleV4.PayerNotAllowed.selector);
+        sale.redeem(v, 1, sig);
     }
 
     // ---- what every role cannot do ----
