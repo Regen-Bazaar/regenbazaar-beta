@@ -50,7 +50,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   }
   if (l.withdrawnAt) return NextResponse.json({ error: "this impact was withdrawn" }, { status: 409 });
   // The network's sales switch (closed, team only, open), read from the database on every call. When it is not open the
-  // permission is made out to the asking wallet: the editions can only go there, whoever pays.
+  // permission is made out to the asking wallet: the editions can only go there. Generation 5 also takes the
+  // money only from that wallet, so the sanctions check below covers the payer.
   if (!isDeployed(net)) return NextResponse.json({ error: "this network has no contracts yet" }, { status: 503 });
   const asked = buyerFromQuery(new URL(req.url).searchParams.get("buyer"));
   const sales = await salesCheck(db, net, asked, isRevision4Family(net));
@@ -61,8 +62,8 @@ export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }
   let g5: SaleTermsOnChain | null = null;
   let buyer: `0x${string}` | null = null;
   if (generation5) {
-    // The permission is made out to the wallet that asks, so nobody else can get the editions (a public mempool shows
-    // pending redeems). The contract does not check who pays.
+    // The permission is made out to the wallet that asks: only it can pay and get the editions (a public mempool shows
+    // pending redeems).
     buyer = asked;
     if (!buyer) return NextResponse.json({ error: "connect your wallet to buy" }, { status: 422 });
     try {
