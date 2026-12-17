@@ -8,7 +8,7 @@ import { createTestDb } from "@rb/db/testing";
 import * as schema from "@rb/db/schema";
 import type { DB } from "@rb/db";
 import type { RecordedChain } from "../src/lib/purchase-record/contracts";
-import { decodeMarks, RECORD_EVENTS, type RawLog } from "../src/lib/purchase-record/events";
+import { decodeMarks, plainName, RECORD_EVENTS, type RawLog } from "../src/lib/purchase-record/events";
 import { syncChain, type ChainReader } from "../src/lib/purchase-record/sync";
 
 const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
@@ -183,4 +183,12 @@ test("a reason with a NUL character is stored without it and does not stop the r
   const r = await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200, "a\u0000b")], 300), { retryDelayMs: 0 });
   assert.equal(r.error, undefined);
   assert.equal((await stateOf(db, id)).withdrawnReason, "a\uFFFDb");
+});
+
+test("a name written into a statement is shown without control and text-direction characters", () => {
+  assert.equal(plainName("  Wo\u202Erld\uFEFF\u200B O'Brien \"&\" \\ \n "), "World O'Brien \"&\" \\");
+  assert.equal(plainName("\u0645\u06CC\u200C\u0646\u0627"), "\u0645\u06CC\u200C\u0646\u0627");
+  assert.equal(plainName("\u202E\u2066"), null);
+  assert.equal(plainName("\u200D \u200C"), null);
+  assert.equal(plainName(null), null);
 });
