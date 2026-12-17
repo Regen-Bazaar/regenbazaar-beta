@@ -42,7 +42,7 @@ export const TERMS: LegalSection[] = [
   },
   {
     title: "Sanctions",
-    text: "Wallets on the US sanctions list cannot buy or sell here.",
+    text: "Wallets on the US sanctions list may not buy or sell here.",
   },
   {
     title: "If something goes wrong",

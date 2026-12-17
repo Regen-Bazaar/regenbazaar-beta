@@ -126,7 +126,9 @@ contract AttestedTermsTest is Generation5Base {
         // withdrawing the copies does not touch the real one, which still sells out on its own terms
         _withdraw(copyUid);
         _withdraw(changedUid);
-        _redeem(buyer2, _voucher(realUid, partner), EDITIONS);
+        v = _voucher(realUid, partner);
+        v.recipient = buyer2;
+        _redeem(buyer2, v, EDITIONS);
         TRWIV5.Collection memory c = trwi.collection(uint256(realUid));
         assertEq(c.creator, creator);
         assertEq(c.maxEditions, EDITIONS);

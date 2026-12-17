@@ -183,7 +183,7 @@ abstract contract Generation5Base is Test {
             pricePerEdition: PRICE,
             currency: address(usd),
             beneficiary: cl.creator,
-            recipient: address(0),
+            recipient: buyer,
             easUID: uid,
             metadataURI: cl.metadataURI,
             royaltyBps: cl.royaltyBps,

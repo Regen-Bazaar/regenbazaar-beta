@@ -239,7 +239,9 @@ test("sale gate: no sale before the 24 hours, none when withdrawn on the chain, 
 
 test("contract errors are translated for the buyer", () => {
   assert.match(explainSaleError("execution reverted: NotOnSaleYet()"), /24 hours/);
+  assert.match(explainSaleError('reverted with the following signature: "0x1fe7da08"'), /same wallet/, "only the code of PayerNotAllowed()");
   assert.equal(explainSaleError("user rejected the request"), "user rejected the request");
+  assert.equal(explainSaleError("chain mismatch"), "chain mismatch");
 });
 
 test("withdrawing a generation 5 impact marks it withdrawn and sends no EAS revoke", async () => {

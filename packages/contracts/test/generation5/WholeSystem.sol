@@ -218,10 +218,12 @@ contract WholeSystem {
     function buy(uint256 s, uint96 price, uint8[3] memory b, uint256 x) public {
         if (g.length == 0) return;
         RegenPrimarySaleV4.Voucher memory v = _voucher(g[s % g.length], coins[(s >> 8) % 2], price);
+        Actor who = actors[(s >> 16) % 3];
+        v.recipient = address(who);
         _twist(v, b[0], x);
         _twist(v, b[1], x >> 7);
         (bool known, uint256 at) = _find(v.easUID);
-        _redeem(known, g[known ? at : 0], claims[v.easUID], v, _small(b[2], 105), actors[(s >> 16) % 3]);
+        _redeem(known, g[known ? at : 0], claims[v.easUID], v, _small(b[2], 105), who);
     }
 
     /// Mostly a handful of editions, sometimes anything up to `max`.
@@ -270,7 +272,7 @@ contract WholeSystem {
         if (f == 4) v.pricePerEdition = x % (v.pricePerEdition + 2);
         if (f == 5) v.currency = address(uint160(x));
         if (f == 6) v.beneficiary = address(uint160(x));
-        if (f == 7) v.recipient = address(uint160(x));
+        if (f == 7) v.recipient = x % 2 == 0 ? address(uint160(x >> 1)) : address(actors[(x >> 1) % 3]);
         if (f == 8) v.easUID = x % 2 == 0 ? bytes32(x) : g[x % g.length].uid;
         if (f == 9) v.metadataURI = "other";
         if (f == 10) v.royaltyBps = uint96(x % 1100);
@@ -311,10 +313,11 @@ contract WholeSystem {
             // I4: an untouched voucher within the caps is refused only for a reason we know
             assert(
                 h.out || block.timestamp < h.at + 24 hours || sale.paused() || trwi.paused()
-                    || !_good(h, cl, v, amount)
+                    || v.recipient != address(who) || !_good(h, cl, v, amount)
             );
             return;
         }
+        assert(v.recipient == address(who)); // I16: nobody pays for a wallet other than its own
         ++sales;
         h.sold += amount;
         _terms(h, cl, v, amount);
@@ -392,7 +395,7 @@ contract WholeSystem {
         if (uint256(c.royaltyBps) + c.resaleFeeBps + c.resalePartnerBps > 1500) return false;
         if (c.partner == address(0) && (c.partnerFeeBps != 0 || c.resalePartnerBps != 0)) return false;
         if (v.feeBps > 1000 || uint256(v.feeBps) + v.partnerFeeBps > 1500) return false;
-        if (v.recipient != address(0) || n == 0 || h.sold + n > c.maxEditions || h.sold + n > v.mintCap) {
+        if (n == 0 || h.sold + n > c.maxEditions || h.sold + n > v.mintCap) {
             return false;
         }
         if (

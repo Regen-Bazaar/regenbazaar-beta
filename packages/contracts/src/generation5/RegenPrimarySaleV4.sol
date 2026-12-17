@@ -15,20 +15,22 @@ import { TRWIV5 } from "./TRWIV5.sol";
 /// @title  RegenPrimarySale version 4: first sale of tRWI (contract generation 5) through signed EIP-712 vouchers
 /// @notice The voucher signer (SIGNER_ROLE) signs a voucher for one impact. The payer redeems it: in one
 ///         transaction Regen Bazaar gets `feeBps`, the partner its attested share, the attested creator the rest,
-///         and `amount` editions are minted to `recipient` (or to the payer when `recipient` is zero). Payment
-///         goes straight from the payer to each payee: the contract never holds money. USD stablecoins on the
-///         admin allowlist only; the network's own coin is not accepted.
+///         and `amount` editions are minted to `recipient`. The payer must be that same wallet (the site checks it
+///         before signing) or hold PAYER_ROLE. Payment goes straight from the payer to each payee: the contract
+///         never holds money. USD stablecoins on the admin allowlist only; the network's own coin is not accepted.
 ///         The commercial terms live in the impact's attestation (ImpactClaim v3): the payee is its creator, the
 ///         partner's share is its `partnerFeeBps`, and no edition is sold below its `minPriceUsd`. TRWIV5 compares
 ///         the edition count, the token number, the metadata link and the resale shares.
 /// @dev    The voucher has the same fields as version 3; only the EIP-712 domain version differs
 ///         ("RegenPrimarySale", "4"). `mintCap` bounds the editions that may exist after the purchase.
-///         Roles: DEFAULT_ADMIN_ROLE = timelock; SIGNER_ROLE = voucher signer key; GUARDIAN_ROLE pauses only.
+///         Roles: DEFAULT_ADMIN_ROLE = timelock; SIGNER_ROLE = voucher signer key; GUARDIAN_ROLE pauses only;
+///         PAYER_ROLE = may pay for another wallet (a card payment provider). Nobody holds it at launch.
 contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 {
     using SafeERC20 for IERC20;
 
     bytes32 public constant SIGNER_ROLE = keccak256("SIGNER_ROLE");
     bytes32 public constant GUARDIAN_ROLE = keccak256("GUARDIAN_ROLE");
+    bytes32 public constant PAYER_ROLE = keccak256("PAYER_ROLE");
     uint96 public constant MAX_FEE_BPS = 1000; // 10%, platform
     uint96 public constant MAX_PARTNER_FEE_BPS = 1000; // 10%, partner
     uint96 public constant MAX_TOTAL_FEE_BPS = 1500; // 15%, platform + partner
@@ -57,7 +59,7 @@ contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 
         uint256 pricePerEdition; // at least the attested minimum price
         address currency; // allowlisted stablecoin
         address beneficiary; // == attestation.creator
-        address recipient; // wallet that receives the editions; address(0) = the payer
+        address recipient; // receives the editions and pays for them (or a PAYER_ROLE holder pays); never zero
         bytes32 easUID; // tokenId read as bytes32
         string metadataURI;
         uint96 royaltyBps; // == attestation.royaltyBps
@@ -98,6 +100,7 @@ contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 
     error Expired();
     error StaleVoucher();
     error BadSignature();
+    error PayerNotAllowed();
     error BadCurrency();
     error ExceedsMintCap();
     error PayeeNotCreator();
@@ -121,6 +124,9 @@ contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 
         if (!allowedCurrency[v.currency]) revert BadCurrency();
         address signer = ECDSA.recover(_hashTypedDataV4(_voucherStructHash(v)), sig);
         if (!hasRole(SIGNER_ROLE, signer)) revert BadSignature();
+        // The site checked the wallet the voucher names. The money must come from it too.
+        if (v.recipient != msg.sender && !hasRole(PAYER_ROLE, msg.sender)) revert PayerNotAllowed();
+        if (v.recipient == address(0)) revert BadParams();
 
         // The attestation decides who is paid, the partner's share and the lowest price.
         TRWIV5.SaleTerms memory t = trwi.saleTerms(v.easUID);
@@ -131,7 +137,6 @@ contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 
         // its lifetime, or one signed before others were sold, can never push the total above its cap.
         if (t.minted + amount > v.mintCap) revert ExceedsMintCap();
 
-        address to = v.recipient == address(0) ? msg.sender : v.recipient;
         Payout memory p = _payout(v, amount);
 
         // ---- interactions: payer -> payees directly, then mint (nonReentrant guards the mint callback) ----
@@ -153,11 +158,11 @@ contract RegenPrimarySaleV4 is AccessControl, ReentrancyGuard, Pausable, EIP712 
                 resaleFeeBps: v.resaleFeeBps,
                 resalePartnerBps: v.resalePartnerBps
             }),
-            to,
+            v.recipient,
             amount
         );
 
-        emit Sold(v.tokenId, msg.sender, to, amount, v.currency, p);
+        emit Sold(v.tokenId, msg.sender, v.recipient, amount, v.currency, p);
     }
 
     /// @dev Both shares round down; the remainder goes to the creator, so the payouts always sum to `total`.
