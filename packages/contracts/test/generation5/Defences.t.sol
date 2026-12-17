@@ -119,7 +119,9 @@ contract DefencesTest is Generation5Base {
         uint256 own = market.nextListingId() - 1;
         h.prepare(address(market), abi.encodeCall(market.cancel, (own)));
         h.run(address(market), abi.encodeCall(market.cancel, (own)));
+        assertTrue(h.called());
         assertFalse(h.ok());
+        assertEq(bytes4(h.answer()), ReentrancyGuard.ReentrancyGuardReentrantCall.selector);
         assertEq(trwi.balanceOf(address(h), uint256(uid)), 2, "returned once");
         assertEq(trwi.balanceOf(address(market), uint256(uid)), 4, "the other listing is untouched");
     }

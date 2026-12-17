@@ -305,7 +305,7 @@ contract WholeSystem {
         Coin coin = Coin(v.currency);
         if (v.pricePerEdition < 1e30) coin.give(address(who), amount * v.pricePerEdition);
         B memory b0 = _snap(coin, address(who), cl);
-        bool armed = who.t() != address(0); // a nested call moves the buyer's own money too
+        bool armed = who.t() != address(0) || _armed(v.recipient); // a nested call moves money too
         (bool ok,) = who.go(address(sale), abi.encodeCall(sale.redeem, (v, amount, sig)));
         if (!ok) {
             // I4: an untouched voucher within the caps is refused only for a reason we know
@@ -318,7 +318,16 @@ contract WholeSystem {
         ++sales;
         h.sold += amount;
         _terms(h, cl, v, amount);
-        if (!armed) _money(cl, amount * v.pricePerEdition, b0, _snap(coin, address(who), cl));
+        if (!armed) {
+            _money(cl, amount * v.pricePerEdition, v.feeBps, b0, _snap(coin, address(who), cl));
+        }
+    }
+
+    function _armed(address a) internal view returns (bool) {
+        for (uint256 i; i < 3; ++i) {
+            if (address(actors[i]) == a) return actors[i].t() != address(0);
+        }
+        return false;
     }
 
     function _terms(
@@ -355,12 +364,16 @@ contract WholeSystem {
         assert(v.feeBps <= 1000 && v.partnerFeeBps <= 1000 && uint256(v.feeBps) + v.partnerFeeBps <= 1500);
     }
 
-    function _money(TRWIV5.Claim memory cl, uint256 total, B memory b0, B memory b1) internal pure {
+    function _money(TRWIV5.Claim memory cl, uint256 total, uint256 feeBps, B memory b0, B memory b1)
+        internal
+        pure
+    {
         uint256 p = cl.partner == address(0) ? 0 : b1.partner - b0.partner;
         assert(b0.payer - b1.payer == total);
         assert((b1.creator - b0.creator) + (b1.fee - b0.fee) + p == total); // I3
         assert((b1.creator - b0.creator) * 10_000 >= total * 8_500); // the creator keeps at least 85%
         assert(p == total * cl.partnerFeeBps / 10_000);
+        assert(b1.fee - b0.fee == total * feeBps / 10_000);
     }
 
     function _good(Ghost storage h, TRWIV5.Claim memory c, RegenPrimarySaleV4.Voucher memory v, uint256 n)
@@ -534,6 +547,8 @@ contract WholeSystem {
         assert(got + (b1.creator - b0.creator) + (b1.fee - b0.fee) + p == total);
         assert(got * 10_000 >= total * 8_500);
         assert(b1.creator - b0.creator == total * cl.royaltyBps / 10_000);
+        assert(b1.fee - b0.fee == total * cl.resaleFeeBps / 10_000);
+        assert(p == (cl.partner == address(0) ? 0 : total * cl.resalePartnerBps / 10_000));
     }
 
     function cancel(uint256 s, bool other) public {
