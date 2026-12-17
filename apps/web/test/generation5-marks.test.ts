@@ -137,6 +137,46 @@ test("two records of one impact reinstated together: only the newer one goes bac
   assert.equal((await stateOf(db, newer.id)).active, true);
 });
 
+/** An older and a newer record of one impact, both withdrawn on the chain (blocks 200 and 210, read up to 300). */
+async function twoWithdrawn() {
+  const { db } = await createTestDb();
+  const older = await listingFor(db, UID);
+  const { id: _id, createdAt: _at, ...copy } = await stateOf(db, older);
+  const [n] = await db.insert(schema.listings).values({ ...copy, easUid: UID_OTHER, tokenId: BigInt(UID_OTHER).toString(), createdAt: new Date(Date.now() + 60_000) }).returning();
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID, 200), mark(TOKEN5, "ImpactWithdrawn", UID_OTHER, 210)], 300), { retryDelayMs: 0 });
+  const onSale = async () => [(await stateOf(db, older)).active, (await stateOf(db, n.id)).active];
+  return { db, older, newer: n.id, onSale };
+}
+
+test("two records reinstated at different times: the newer one sells, whichever comes first", async () => {
+  for (const [first, second, between] of [[UID, UID_OTHER, [true, false]], [UID_OTHER, UID, [false, true]]] as const) {
+    const { db, onSale } = await twoWithdrawn();
+    assert.deepEqual(await onSale(), [false, false]);
+    await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", first, 350)], 400), { retryDelayMs: 0 });
+    assert.deepEqual(await onSale(), between);
+    await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", second, 450)], 500), { retryDelayMs: 0 });
+    assert.deepEqual(await onSale(), [false, true]);
+  }
+});
+
+test("a record kept off sale never blocks the newer one from coming back", async () => {
+  const { db, onSale } = await twoWithdrawn();
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID, 350), mark(TOKEN5, "ImpactReinstated", UID_OTHER, 351)], 400), { retryDelayMs: 0 });
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactWithdrawn", UID_OTHER, 450)], 500), { retryDelayMs: 0 });
+  assert.deepEqual(await onSale(), [false, false], "the older record does not sell in its place");
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID_OTHER, 550)], 600), { retryDelayMs: 0 });
+  assert.deepEqual(await onSale(), [false, true]);
+});
+
+test("an older record stopped by its creator cannot be resumed next to the newer one", async () => {
+  const { db, older, onSale } = await twoWithdrawn();
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID, 350)], 400), { retryDelayMs: 0 });
+  await db.update(schema.listings).set({ active: false, pausedByCreatorAt: new Date() }).where(eq(schema.listings.id, older));
+  await syncChain(db, CHAIN, new Fake([mark(TOKEN5, "ImpactReinstated", UID_OTHER, 450)], 500), { retryDelayMs: 0 });
+  assert.deepEqual(await onSale(), [false, true]);
+  assert.equal((await stateOf(db, older)).pausedByCreatorAt, null);
+});
+
 test("a reason with a NUL character is stored without it and does not stop the recorder", async () => {
   const { db } = await createTestDb();
   const id = await listingFor(db, UID);
