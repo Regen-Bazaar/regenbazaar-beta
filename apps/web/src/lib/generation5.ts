@@ -1,7 +1,7 @@
 // Contract generation 5 (TRWIV5, RegenPrimarySaleV4, AuthorizedAttesterResolverV2): what the site must get exactly
 // right, kept free of database and network code so it is unit-tested directly. The attestation holds every sale
 // term; the token number is the attestation's UID, and it is TEXT everywhere on the site (78 digits do not fit a Number).
-import { encodeAbiParameters, isHex, size, type Hex } from "viem";
+import { encodeAbiParameters, isHex, size, toFunctionSelector, type Hex } from "viem";
 import { PLATFORM_FEE_BPS } from "./partner-share";
 
 /** ImpactClaim v3 attestation format, registered by DeployGeneration5. */
@@ -113,9 +113,14 @@ export const G5_ERRORS: Record<string, string> = {
   ImpactIsWithdrawn: "this impact was withdrawn",
 };
 
-/** A wallet or node message that names one of the generation 5 contract errors, in plain words; else the message as it came. */
+/**
+ * A wallet or node message that carries one of the generation 5 contract errors, in plain words; else the message as it
+ * came. Wallets often pass on only the error's four-byte code, so the code is recognised as well as the name.
+ */
 export function explainSaleError(message: string): string {
-  for (const [name, words] of Object.entries(G5_ERRORS)) if (new RegExp(`\\b${name}\\b`).test(message)) return words;
+  for (const [name, words] of Object.entries(G5_ERRORS)) {
+    if (new RegExp(`\\b${name}\\b|${toFunctionSelector(`${name}()`)}`).test(message)) return words;
+  }
   return message;
 }
 
