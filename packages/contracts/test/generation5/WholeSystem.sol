@@ -318,9 +318,7 @@ contract WholeSystem {
         ++sales;
         h.sold += amount;
         _terms(h, cl, v, amount);
-        if (!armed) {
-            _money(cl, amount * v.pricePerEdition, v.feeBps, b0, _snap(coin, address(who), cl));
-        }
+        if (!armed) _money(cl, v, amount, b0, address(who));
     }
 
     function _armed(address a) internal view returns (bool) {
@@ -364,16 +362,21 @@ contract WholeSystem {
         assert(v.feeBps <= 1000 && v.partnerFeeBps <= 1000 && uint256(v.feeBps) + v.partnerFeeBps <= 1500);
     }
 
-    function _money(TRWIV5.Claim memory cl, uint256 total, uint256 feeBps, B memory b0, B memory b1)
-        internal
-        pure
-    {
+    function _money(
+        TRWIV5.Claim memory cl,
+        RegenPrimarySaleV4.Voucher memory v,
+        uint256 amount,
+        B memory b0,
+        address payer
+    ) internal view {
+        B memory b1 = _snap(Coin(v.currency), payer, cl);
+        uint256 total = amount * v.pricePerEdition;
         uint256 p = cl.partner == address(0) ? 0 : b1.partner - b0.partner;
         assert(b0.payer - b1.payer == total);
         assert((b1.creator - b0.creator) + (b1.fee - b0.fee) + p == total); // I3
         assert((b1.creator - b0.creator) * 10_000 >= total * 8_500); // the creator keeps at least 85%
         assert(p == total * cl.partnerFeeBps / 10_000);
-        assert(b1.fee - b0.fee == total * feeBps / 10_000);
+        assert(b1.fee - b0.fee == total * v.feeBps / 10_000);
     }
 
     function _good(Ghost storage h, TRWIV5.Claim memory c, RegenPrimarySaleV4.Voucher memory v, uint256 n)
