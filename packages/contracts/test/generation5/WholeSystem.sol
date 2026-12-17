@@ -335,6 +335,24 @@ contract WholeSystem {
         assert(!h.out); // I15
         assert(h.sold <= cl.maxEditions && h.sold <= 100 && h.sold <= v.mintCap); // I5 I13
         assert(v.nonce == nonces[v.tokenId] && block.timestamp <= v.deadline);
+        _attested(cl, v);
+    }
+
+    /// What was sold is what was recorded, and no share is above its cap.
+    function _attested(TRWIV5.Claim memory cl, RegenPrimarySaleV4.Voucher memory v) internal pure {
+        assert(v.creator == cl.creator && v.beneficiary == cl.creator && v.totalIV == cl.impactValue);
+        assert(
+            v.maxEditions == cl.maxEditions
+                && keccak256(bytes(v.metadataURI)) == keccak256(bytes(cl.metadataURI))
+        );
+        assert(
+            v.partner == cl.partner && v.partnerFeeBps == cl.partnerFeeBps && v.royaltyBps == cl.royaltyBps
+        );
+        assert(v.resaleFeeBps == cl.resaleFeeBps && v.resalePartnerBps == cl.resalePartnerBps);
+        assert(cl.proofLevel <= 4 && cl.impactValue != 0);
+        assert(cl.royaltyBps <= 1000 && cl.resaleFeeBps <= 1000 && cl.resalePartnerBps <= 1000);
+        assert(uint256(cl.royaltyBps) + cl.resaleFeeBps + cl.resalePartnerBps <= 1500);
+        assert(v.feeBps <= 1000 && v.partnerFeeBps <= 1000 && uint256(v.feeBps) + v.partnerFeeBps <= 1500);
     }
 
     function _money(TRWIV5.Claim memory cl, uint256 total, B memory b0, B memory b1) internal pure {
