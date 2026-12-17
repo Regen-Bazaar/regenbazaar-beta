@@ -275,6 +275,9 @@ export function decodeLogs(chain: Pick<RecordedChain, "chainId" | "contracts">, 
  */
 export const storable = (text: string): string | null => text.replaceAll("\u0000", "\uFFFD") || null;
 
+/** A name anyone can write into a statement, for display: no control or text-direction characters. */
+export const plainName = (text: string | null): string | null => text?.replace(/[\p{Cc}\p{Cf}]/gu, "").trim() || null;
+
 /** One row of impact_marks, before the block time is known. */
 export interface DecodedMark {
   chainId: number;

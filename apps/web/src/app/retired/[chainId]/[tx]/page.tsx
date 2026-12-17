@@ -7,6 +7,7 @@ import { shareUnits, sumUnits } from "@rb/impact-engine";
 import { getDb } from "../../../../lib/db";
 import { networkByChainId } from "../../../../lib/networks";
 import { tokenGeneration } from "../../../../lib/purchase-record/contracts";
+import { plainName } from "../../../../lib/purchase-record/events";
 import { retirementFromChain } from "../../../../lib/purchase-record/retirement-live";
 import { AutoRefresh } from "../../../../components/AutoRefresh";
 import { countryName, proofNumber } from "../../../../lib/impact-facts";
@@ -22,8 +23,8 @@ export const dynamic = "force-dynamic";
 export const metadata = { title: "Retirement statement", description: "Editions of a tRWI retired for good, as the chain records them." };
 
 // Public statement of one retirement, read from the purchase record by its transaction. It shows what the chain
-// records (how many editions of which impact, when) and no wallet address. Names on statements and a statement
-// number come with contract revision 4.
+// records (how many editions of which impact, when) and no wallet address. The name on a statement is free text that
+// any holder can write into the contract, so it never stands as a fact.
 export default async function RetiredPage({ params }: { params: Promise<{ chainId: string; tx: string }> }) {
   const { chainId: c, tx } = await params;
   const chainId = Number(c);
@@ -80,6 +81,7 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
   const pct = (100 * editions) / l.l.maxEditions;
   const place = countryName(s.context);
   const proof = proofNumber(view.proofLevel);
+  const name = plainName(r.inNameOf);
 
   return (
     <main className="page-wrap flex max-w-[720px] flex-col gap-5 py-8 md:py-12">
@@ -90,11 +92,16 @@ export default async function RetiredPage({ params }: { params: Promise<{ chainI
         </span>
         <div className="grid grid-cols-[96px_minmax(0,1fr)] items-center gap-4">
           <Emblem seed={s.id} domain={s.domain} sdgs={sdgNumbers((s.frameworkTags as { sdg?: unknown } | null)?.sdg)} muted={!!l.l.withdrawnAt} />
-          <h1 className="text-[clamp(1.75rem,4vw,2.5rem)] leading-tight">{r.inNameOf ? `${r.inNameOf} retired ${plural(editions, "edition")}` : `${plural(editions, "edition")} retired for good`}</h1>
+          <h1 className="text-[clamp(1.75rem,4vw,2.5rem)] leading-tight">{`${plural(editions, "edition")} retired for good`}</h1>
         </div>
         <p className="text-meta">
           of “{s.title}” by {l.orgName}
         </p>
+        {name && (
+          <p className="text-meta break-words">
+            In the name of “<bdi>{name}</bdi>”, as written by the holder
+          </p>
+        )}
         <div className="tiles">
           {units[0] && (
             <div className="tile">
