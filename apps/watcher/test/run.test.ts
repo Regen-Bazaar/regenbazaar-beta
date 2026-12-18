@@ -431,15 +431,15 @@ test("when no node can read the record, the message goes out after the grace tim
 const sold = (amount: bigint, total: bigint) =>
   mkLog(SALE, EV.Sold, { tokenId: BigInt(UID), payer: ADDR(1), recipient: ADDR(1), amount, currency: ADDR(0xc0), payout: { total, creatorPaid: total, platformPaid: 0n, partnerPaid: 0n, beneficiary: ADDR(3), partner: ADDR(0) } }, 995);
 
-test("a sale at the approved price is silent, any other price raises a repeating alert", async () => {
-  for (const [amount, total, alarm] of [[3n, 30_000_000n, false], [3n, 30_000_003n, false], [3n, 15_000_000n, true], [1n, 10_000_002n, true]] as const) {
+test("a sale at or above the approved price is silent, a cheaper one raises a repeating alert", async () => {
+  for (const [amount, total, alarm] of [[3n, 30_000_000n, false], [3n, 30_000_003n, false], [3n, 15_000_000n, true], [1n, 12_000_000n, false], [1n, 9_999_999n, true]] as const) {
     const w = new World();
     const env = mkEnv();
     w.claims.set(UID.toLowerCase(), attestation(UID, { creator: CREATOR, iv: 1n, min: 5_000_000n }));
     w.logs.push(sold(amount, total));
     await run(w, env);
     assert.equal(w.textsTo(PAUL).length, alarm ? 1 : 0, String(total));
-    if (alarm) assert.match(w.textsTo(PAUL)[0], /не по цене одобрения/);
+    if (alarm) assert.match(w.textsTo(PAUL)[0], /дешевле одобренной цены/);
     w.advance(310, 5);
     await run(w, env);
     assert.equal(w.textsTo(PAUL).length, alarm ? 2 : 0);
@@ -465,7 +465,7 @@ test("a sale whose record no node can read now is looked at again, not skipped",
   w.callsFail = false;
   w.advance(60, 1);
   await run(w, env);
-  assert.equal(w.textsTo(PAUL).filter((x) => /не по цене одобрения/.test(x)).length, 1);
+  assert.equal(w.textsTo(PAUL).filter((x) => /дешевле одобренной цены/.test(x)).length, 1);
 });
 
 test("a change of a Safe's owners or threshold reaches Telegram, whatever the Safe version", async () => {

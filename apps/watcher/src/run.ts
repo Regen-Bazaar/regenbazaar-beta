@@ -77,6 +77,7 @@ async function openAlert(ctx: Ctx, key: string, html: string, every?: number): P
   if (ctx.state.alerts[id] || ctx.state.sent[key]) return;
   const sent = await sendAll(ctx.f, ctx.env, html, id);
   ctx.state.alerts[id] = { key, html, chats: sent.map((s) => ({ chat: s.chat, messageId: s.messageId })), lastSent: ctx.nowSec, count: 1, ...(every ? { every } : {}) };
+  if (sent.failed.length) ctx.state.retry.push({ chats: sent.failed, html, since: ctx.nowSec }); // the button comes with the next repeat
   ctx.state.sent[key] = ctx.nowSec;
   ctx.dirty = true;
   ctx.sentCount++;
@@ -391,14 +392,18 @@ async function dailyAlive(ctx: Ctx): Promise<void> {
   if (d.getUTCHours() < ctx.cfg.dailyHourUtc || ctx.state.lastAliveDay === today) return;
   const alerts = Object.values(ctx.state.alerts);
   const down = Object.entries(ctx.state.health).filter(([, h]) => h.down).map(([k]) => k);
-  ctx.state.lastAliveDay = today;
-  ctx.dirty = true;
   // Paul (18.12.2026): no daily message when all is well; a reminder only while something is still wrong.
-  if (!alerts.length && !down.length && !ctx.state.retry.length) return;
+  if (!alerts.length && !down.length && !ctx.state.retry.length) {
+    ctx.state.lastAliveDay = today;
+    ctx.dirty = true;
+    return;
+  }
   const red = alerts.filter((a) => !a.every).length;
   const lines = [...ctx.lines, ...(down.length ? [`still failing: ${down.join(", ")}`] : []), `open red alerts: ${red}`, `records nobody confirmed: ${alerts.length - red}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
   if (ctx.state.retry.length) lines.push(`messages a chat has not received yet: ${ctx.state.retry.length}`);
   await deliver(ctx, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
+  ctx.state.lastAliveDay = today; // only after it went out: a failed send is tried again next run
+  ctx.dirty = true;
   ctx.sentCount++;
 }
 

@@ -186,15 +186,16 @@ export function decodeClaim(answer: string, schemaUID: string): Claim | null {
 }
 
 /**
- * The recorded minimum is half of the approved price, rounded down, and a listing's price never changes. So a sale at
- * any other price was not made by the site.
+ * The recorded minimum is half of the first approved price, rounded down. A record reused after a failed listing may be
+ * listed higher (never lower), so only a sale below twice the minimum was not made by the site: that is what a stolen
+ * signer key would do.
  */
 export function soldAtApprovedPrice(total: bigint, amount: bigint, coinDecimals: number, minPriceUsd: bigint): boolean {
   if (amount === 0n || coinDecimals < 6) return false;
   const unit = amount * 10n ** BigInt(coinDecimals - 6);
   if (total % unit) return false;
   const price = total / unit;
-  return price === 2n * minPriceUsd || price === 2n * minPriceUsd + 1n || (minPriceUsd === 1n && price === 1n);
+  return price >= 2n * minPriceUsd || (minPriceUsd === 1n && price === 1n);
 }
 
 /** A number with `decimals` decimals as short text: 12.5, never 12.500000. */

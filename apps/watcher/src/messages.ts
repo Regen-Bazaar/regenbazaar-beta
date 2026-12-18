@@ -20,8 +20,8 @@ const T: Record<string, Record<Lang, string>> = {
     en: "The record could not be read from the chain: open the on-chain record and check the wallet.",
   },
   soldPrice: {
-    ru: "🔴🔴 <b>Продажа не по цене одобрения</b> ({chain}). Куплено {n} шт. за {paid} USD. Одобренная цена около {expected} USD за штуку, минимум в записи {min} USD. Возможно, украден ключ подписи: страж должен поставить паузу. Сообщение повторяется, пока кто-то не нажмёт кнопку.\nНомер: <code>{uid}</code> {_tx}",
-    en: "🔴🔴 <b>Sold at another price than approved</b> ({chain}). {n} editions for {paid} USD. The approved price is about {expected} USD each, the recorded minimum {min} USD. The signer key may be stolen: a guardian should pause. This repeats until someone presses the button.\nId: <code>{uid}</code> {_tx}",
+    ru: "🔴🔴 <b>Продажа дешевле одобренной цены</b> ({chain}). Куплено {n} шт. за {paid} USD. Одобренная цена около {expected} USD за штуку, минимум в записи {min} USD. Возможно, украден ключ подписи: страж должен поставить паузу. Сообщение повторяется, пока кто-то не нажмёт кнопку.\nНомер: <code>{uid}</code> {_tx}",
+    en: "🔴🔴 <b>Sold below the approved price</b> ({chain}). {n} editions for {paid} USD. The approved price is about {expected} USD each, the recorded minimum {min} USD. The signer key may be stolen: a guardian should pause. This repeats until someone presses the button.\nId: <code>{uid}</code> {_tx}",
   },
   safeChanged: {
     ru: "🔴 <b>Изменён состав или настройка Safe</b> ({chain}): {contract}, {what}: {value}. {_tx}",

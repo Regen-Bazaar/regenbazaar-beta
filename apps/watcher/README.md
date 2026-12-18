@@ -6,7 +6,7 @@ read-only questions, and sends Telegram alerts to the approved chats. It holds n
 - New impact record under our schema: message with a link and the facts read from the chain, sent again every 4 hours until
   an approved chat confirms it; no listing on the site after a short grace time raises an alert that repeats every 5
   minutes until the button is pressed.
-- A generation 5 sale at another price than the approved one.
+- A generation 5 sale below the approved price (a reused record may be listed higher, never lower).
 - Changes of a Safe (owners, threshold, modules, guards): put the Safe's address in `contracts`.
 - Pause, unpause, role changes, changes waiting in the timelock, withdrawn and reinstated impacts, upgrades.
 - Stopped recorder, silent site, low gas on the server wallets, changed name servers; once a day a reminder while any of these is still open (silent when all is well).
