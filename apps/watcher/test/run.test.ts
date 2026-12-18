@@ -97,6 +97,15 @@ test("site made the record but did not list it: warning, not a forged alert", as
   await run(w, env);
   assert.match(w.textsTo(PAUL)[0], /листинга нет/);
   assert.ok(!w.texts().some((x) => x.includes("ПОДДЕЛКУ")));
+  // the approval is repeated and reuses the record: the confirmation request still comes, the warning does not repeat
+  w.advance(600, 10);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 1);
+  w.listings.set(UID.toLowerCase(), { listed: true, siteMade: true });
+  w.advance(60, 1);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 2);
+  assert.match(w.textsTo(PAUL)[1], /подтвердите/);
 });
 
 test("site unreachable: the alert still goes out and says the listing could not be checked; later it resolves", async () => {

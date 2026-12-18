@@ -316,7 +316,13 @@ async function processPending(ctx: Ctx): Promise<void> {
     } else if (age < ctx.cfg.graceSec) {
       continue; // the site writes the listing right after the record: give it a few minutes
     } else if (r.siteMade) {
-      await notify(ctx, `impact:${pk}`, msg(lang, "impactNoListing", { chain: c.name, _tx: tx }));
+      // A repeated approval reuses this record without a new chain event: keep watching, so the confirmation still comes.
+      await notify(ctx, `impact-nolisting:${pk}`, msg(lang, "impactNoListing", { chain: c.name, _tx: tx }));
+      if (!p.unchecked) {
+        p.unchecked = true; // already told: no "never checked" message when it is finally dropped
+        ctx.dirty = true;
+      }
+      continue;
     } else {
       await openAlert(ctx, `impact:${pk}`, msg(lang, "forged", { chain: c.name, _tx: tx, uid: p.uid }));
     }
