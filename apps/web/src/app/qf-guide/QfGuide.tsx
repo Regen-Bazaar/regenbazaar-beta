@@ -23,6 +23,10 @@ function Line({ parts }: { parts: Part[] }) {
       {parts.map((p, i) =>
         typeof p === "string" ? (
           <span key={i}>{p}</span>
+        ) : "href" in p ? (
+          <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="link">
+            {p.link}
+          </a>
         ) : (
           <span key={i} className="qf-btn">
             {p.btn}
@@ -86,6 +90,17 @@ export function QfGuide({ lang }: { lang: Lang }) {
               </li>
             ))}
           </ol>
+
+          <section className="sec" id="passport">
+            <h2>{t.passportTitle}</h2>
+            <ol className="card qf-pp">
+              {t.passport.map((b, j) => (
+                <li key={j}>
+                  <Line parts={b} />
+                </li>
+              ))}
+            </ol>
+          </section>
 
           <div className="card qf-tip">
             <span className="icbox">

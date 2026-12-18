@@ -4,7 +4,7 @@
 export type Lang = "en" | "ru";
 
 // A step line: plain text, or a Giveth button name (shown as a button chip).
-export type Part = string | { btn: string };
+export type Part = string | { btn: string } | { link: string; href: string };
 // A picture of Giveth's own interface shown inside a step (a screenshot, not a logo).
 export type Inset = { img: string; alt: string; width: number; height: number };
 
@@ -16,6 +16,8 @@ export type GuideText = {
   h1: string;
   lead: string;
   steps: { title: string; flag?: string; body: (Part[] | Inset)[]; small: string[] }[];
+  passportTitle: string;
+  passport: Part[][];
   tipTitle: string;
   tip: string;
   footnote: string;
@@ -34,6 +36,7 @@ export type GuideText = {
 export const GIVETH_QF = "https://giveth.io/qf";
 export const GIVETH_DONOR_GUIDE = "https://giveth.notion.site/For-Donors-4083ab28d48c80baa9cdffb2e5d20fa3";
 const STRIP = "/qf-guide/giveth-strip.png";
+const PASSPORT = "https://app.passport.xyz";
 export const RB_ON_GIVETH = "https://www.giveth.io/project/regen-bazaar-tokenize-and-buy-real-world-impact";
 
 // Guide pictures in /public/qf-guide. Empty until the final picture is approved: the picture block is hidden.
@@ -81,6 +84,16 @@ export const TEXT: Record<Lang, GuideText> = {
         ],
         small: ["Once per round, before Jan 10. Works after you give too.", "One wallet per account is enough."],
       },
+    ],
+    passportTitle: "What to do on Passport",
+    passport: [
+      ["Go to ", { link: "app.passport.xyz", href: PASSPORT }, ", click ", { btn: "Sign in With Ethereum" }, " with the same wallet you support from, and sign the message."],
+      [
+        "Your score is the sum of the Stamps you verify. Points differ a lot: wallet history (ETH Activity) 22.5, NFT 22, Government ID 16, Identity Staking 12.5, GitHub 6, Biometrics 6. Socials add little: Discord 2.8, LinkedIn 1.5, Google 0.5.",
+      ],
+      ["New wallet with no history? Government ID is the biggest single Stamp; Passport offers a free path with an NFC passport."],
+      ["Passport's home page talks about 20+. Giveth needs 15+."],
+      ["Back on giveth.io/qf click ", { btn: "Refresh Score" }, ". Done when the strip says your donations are eligible."],
     ],
     tipTitle: "Back 2–3 projects",
     tip: "A supporter who backs only one counts for less.",
@@ -134,6 +147,16 @@ export const TEXT: Record<Lang, GuideText> = {
         ],
         small: ["Один раз за раунд, до 10 января. Можно и после поддержки.", "Хватает одного кошелька аккаунта."],
       },
+    ],
+    passportTitle: "Что делать на Passport",
+    passport: [
+      ["Откройте ", { link: "app.passport.xyz", href: PASSPORT }, ", нажмите ", { btn: "Sign in With Ethereum" }, " тем же кошельком, которым поддерживаете, и подпишите сообщение."],
+      [
+        "Счёт складывается из подтверждённых Stamps (штампов). Баллы сильно различаются: история кошелька (ETH Activity) 22,5, NFT 22, Government ID 16, Identity Staking 12,5, GitHub 6, Biometrics 6. Соцсети дают мало: Discord 2,8, LinkedIn 1,5, Google 0,5.",
+      ],
+      ["Новый кошелёк без истории? Самый весомый штамп для него Government ID; у Passport есть бесплатный путь через паспорт с NFC-чипом."],
+      ["На главной странице Passport говорится про 20+. Giveth нужно 15+."],
+      ["Вернитесь на giveth.io/qf и нажмите ", { btn: "Refresh Score" }, ". Готово, когда полоса пишет, что поддержка засчитывается в QF."],
     ],
     tipTitle: "Поддержите 2–3 проекта",
     tip: "Тот, кто поддержал только один, весит меньше.",
