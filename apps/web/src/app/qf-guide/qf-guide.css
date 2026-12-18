@@ -1,0 +1,470 @@
+/* Giveth Winter QF donor guide. Visual first: the shareable card at the top, then three steps, each in its own
+   colour (1 gold, 2 green and strongest, 3 dark), each told by real Giveth screenshots with one-line captions. */
+.qf {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1160px;
+  padding-block: 20px 32px;
+}
+.qf-c1 {
+  --qf: var(--rb-accent);
+  --qf-on: #fffbef;
+  --qf-tint: var(--rb-accent-tint);
+}
+.qf-c2 {
+  --qf: var(--rb-primary);
+  --qf-on: var(--rb-on-primary);
+  --qf-tint: var(--rb-ok-tint);
+}
+.qf-c3 {
+  --qf: var(--rb-fg);
+  --qf-on: var(--rb-bg);
+  --qf-tint: var(--rb-raised);
+}
+.qf-num {
+  display: inline-grid;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--qf);
+  color: var(--qf-on);
+  font-family: var(--font-display);
+  font-size: 1.375rem;
+  line-height: 1;
+}
+
+/* --- hero: text and step chips, the card beside (stacked on phones) --- */
+.qf-hero {
+  display: grid;
+  gap: 20px;
+}
+.qf-hero-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 14px;
+}
+.qf-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.qf-round {
+  font-size: 1rem;
+  color: var(--rb-subtle);
+}
+.qf-lang {
+  width: 112px;
+}
+.qf h1 {
+  max-width: 22ch;
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+}
+.qf-lead {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  color: var(--rb-muted);
+}
+.qf-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qf-chip {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 16px 4px 4px;
+  border: 1px solid var(--qf);
+  border-radius: 999px;
+  background: var(--qf-tint);
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.qf-chip .qf-num {
+  width: 38px;
+  height: 38px;
+  font-size: 1.25rem;
+}
+.qf-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qf-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+/* --- steps --- */
+.qf-step {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 20px 16px;
+  border: 1px solid var(--rb-line);
+  border-top: 6px solid var(--qf);
+  border-radius: var(--rb-r-card);
+  background: linear-gradient(var(--qf-tint), var(--qf-tint)), var(--rb-surface);
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}
+.qf-c2.qf-step {
+  border: 2px solid var(--qf);
+  border-top-width: 6px;
+}
+.qf-step h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+}
+.qf-tag {
+  align-self: flex-start;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: var(--qf);
+  color: var(--qf-on);
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+.qf-line {
+  max-width: 62ch;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.qf-step h3 {
+  margin-top: 10px;
+  font-size: 1.375rem;
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}
+.qf-btn {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rb-line-strong);
+  border-radius: 8px;
+  background: var(--rb-surface);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+/* --- screenshots --- */
+.qf-figs {
+  display: grid;
+  gap: 16px;
+}
+.qf-fig {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 8px;
+}
+.qf-frame {
+  overflow: hidden;
+  border: 1px solid var(--rb-line-strong);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 24px -16px rgb(37 21 13 / 0.45);
+}
+.qf-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+/* A screenshot is never shown wider than it was taken (no blur); wide ones have a phone crop. */
+.qf-frame {
+  align-self: flex-start;
+  max-width: 100%;
+}
+.qf-frame picture {
+  display: block;
+}
+.qf-fig figcaption {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.qf-fn {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--qf);
+  color: var(--qf-on);
+  font-size: 0.9375rem;
+  font-weight: 700;
+}
+.qf-notes {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 1rem;
+  color: var(--rb-muted);
+}
+.qf-notes li {
+  display: flex;
+  gap: 8px;
+}
+.qf-notes .ic {
+  margin-top: 4px;
+}
+
+/* --- the strip: drawn like Giveth's lavender strip, then what to do --- */
+.qf-strips {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.qf-strips li {
+  display: grid;
+  gap: 6px;
+}
+.qf-strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #ece8fd;
+  color: #2b2470;
+  font-family: ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.45;
+}
+.qf-strip .ic {
+  margin-top: 3px;
+  color: #c27c0e;
+}
+.qf-strip b {
+  color: #5326ec;
+}
+.qf-strip-done .qf-strip {
+  background: var(--rb-ok-tint);
+  color: var(--rb-ok);
+}
+.qf-strip-done .qf-strip .ic {
+  color: var(--rb-ok);
+}
+.qf-todo {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  font-size: 1.0625rem;
+  line-height: 1.45;
+}
+.qf-todo .ic {
+  margin-top: 5px;
+  color: var(--qf);
+}
+
+/* --- Passport --- */
+.qf-pp {
+  display: grid;
+  gap: 16px;
+}
+.qf-pp .qf-fig .qf-frame {
+  max-width: 420px;
+}
+.qf-pp-lines {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-left: 24px;
+  list-style: decimal;
+  font-size: 1.0625rem;
+  line-height: 1.5;
+}
+.qf-pp-lines li::marker {
+  color: var(--qf);
+  font-weight: 700;
+}
+.qf-stamps {
+  max-width: 560px;
+  padding: 14px 16px;
+  border: 1px solid var(--rb-line);
+  border-radius: 12px;
+  background: var(--rb-surface);
+}
+.qf-stamps h4 {
+  margin-bottom: 8px;
+  font-size: 1.0625rem;
+  font-weight: 600;
+}
+.qf-stamps li {
+  display: grid;
+  grid-template-columns: 9.5rem minmax(0, 1fr) 3rem;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  font-size: 0.9375rem;
+}
+.qf-bar {
+  height: 12px;
+  border-radius: 999px;
+  background: var(--rb-raised);
+}
+.qf-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--rb-primary);
+}
+.qf-stamp-pts {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- good to know, links, footer --- */
+.qf-know {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.qf-know h2 {
+  font-size: 1.5rem;
+}
+.qf-know ul {
+  display: grid;
+  gap: 10px;
+}
+.qf-know li {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  font-size: 1.0625rem;
+  line-height: 1.4;
+}
+.qf-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.qf-links .btn {
+  white-space: normal;
+  text-align: center;
+}
+.qf-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rb-line);
+  font-size: 0.9375rem;
+  color: var(--rb-subtle);
+}
+.qf-rb {
+  margin-top: 8px;
+}
+
+@media (min-width: 640px) {
+  .qf-figs-seq {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qf-figs-seq .qf-fig-wide {
+    grid-column: 1 / -1;
+  }
+  .qf-know ul {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qf-strips li {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 14px;
+  }
+}
+@media (min-width: 1024px) {
+  .qf-hero {
+    grid-template-columns: minmax(0, 1fr) 340px;
+    align-items: start;
+    gap: 40px;
+  }
+  .qf-step {
+    padding: 28px 32px;
+  }
+  .qf-pp {
+    grid-template-columns: 420px minmax(0, 1fr);
+    align-items: start;
+  }
+}
+@media (max-width: 1023px) {
+  .qf-card {
+    max-width: 420px;
+  }
+}
+
+/* --- critic round: the donor's action on top, the if/then of the strip, the wallet warning, folded strip list --- */
+.qf-go {
+  align-self: flex-start;
+  white-space: normal;
+  text-align: center;
+}
+.qf-ifs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.qf-ifs li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.qf-ifs .ic {
+  flex: none;
+  margin-top: 6px;
+  color: var(--qf);
+}
+.qf-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 62ch;
+  padding: 12px 14px;
+  border-left: 4px solid var(--qf);
+  border-radius: 8px;
+  background: var(--rb-surface);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.qf-warn .ic {
+  flex: none;
+  margin-top: 3px;
+  color: var(--qf);
+}
+.qf-more {
+  border: 1px solid var(--rb-line);
+  border-radius: 12px;
+  background: var(--rb-surface);
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}
+.qf-more > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 0 16px;
+  cursor: pointer;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.qf-more[open] > summary {
+  border-bottom: 1px solid var(--rb-line);
+}
+.qf-more > .qf-strips {
+  padding: 14px 16px;
+}
