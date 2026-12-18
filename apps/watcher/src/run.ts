@@ -465,6 +465,13 @@ export async function runOnce(env: Env, deps: Deps, cfg: WatcherConfig = CONFIG)
     await saveState(env, state, ctx.nowSec);
     saved = true;
   }
+  // The server's uptime check reads GET /alive: the later of the state's lastFlush and "beat". A run that reached the
+  // end and saved nothing for 10 minutes writes "beat", so quiet hours cost almost no extra writes (free plan).
+  if (!saved) {
+    await step("beat", async () => {
+      if (ctx.nowSec - Math.max(state.lastFlush, Number((await env.STATE.get("beat")) ?? 0)) >= 600) await env.STATE.put("beat", String(ctx.nowSec));
+    });
+  }
   if (ctx.errors.length) console.error("run errors:", ctx.errors.join(" | ").slice(0, 600));
   return { sent: ctx.sentCount, errors: ctx.errors, saved };
 }
