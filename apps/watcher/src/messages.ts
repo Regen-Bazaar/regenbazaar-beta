@@ -117,8 +117,8 @@ const T: Record<string, Record<Lang, string>> = {
   },
   rpcUp: { ru: "🟢 Сеть {chain} снова читается.", en: "🟢 {chain} is readable again." },
   daily: {
-    ru: "🟢 <b>Я жив.</b> Наблюдатель Regen Bazaar работает.\n{lines}",
-    en: "🟢 <b>I am alive.</b> The Regen Bazaar watcher is running.\n{lines}",
+    ru: "🟠 <b>Не всё исправлено.</b> Ежедневное напоминание наблюдателя Regen Bazaar.\n{lines}",
+    en: "🟠 <b>Not everything is fixed.</b> Daily reminder from the Regen Bazaar watcher.\n{lines}",
   },
   acked: { ru: "✅ Принято: {who}", en: "✅ Seen by {who}" },
 };

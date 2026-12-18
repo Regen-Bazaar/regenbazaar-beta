@@ -282,22 +282,23 @@ test("Telegram down: the event is kept and sent on a later run, once", async () 
   assert.equal(w.textsTo(ANASTASIA).length, 1);
 });
 
-test("the daily 'I am alive' message arrives once a day, after the set hour", async () => {
+test("no daily message while all is well; a daily reminder while something is still wrong", async () => {
   const w = new World();
   const env = mkEnv();
   await run(w, env);
   assert.equal(w.sends.length, 0);
   w.advance(3.5 * 3600, 100); // 06:30 UTC
   await run(w, env);
-  const alive = () => w.textsTo(PAUL).filter((x) => /Я жив/.test(x));
-  assert.equal(alive().length, 1);
-  assert.match(alive()[0], /Celo Sepolia: head/);
-  w.advance(600, 10);
-  await run(w, env);
-  assert.equal(alive().length, 1);
+  assert.equal(w.sends.length, 0, "silent when all is well");
+  const reminders = () => w.textsTo(PAUL).filter((x) => /Не всё исправлено/.test(x));
+  w.balances.set(cfg.chains[0].gasWallets[1].address.toLowerCase(), 1000n);
   w.advance(86400, 1000);
   await run(w, env);
-  assert.equal(alive().length, 2);
+  assert.equal(reminders().length, 1);
+  assert.match(reminders()[0], /still failing: gas:/);
+  w.advance(600, 10);
+  await run(w, env);
+  assert.equal(reminders().length, 1, "once a day");
 });
 
 test("the bot token and node urls never appear in a message, a log line or a thrown error", async () => {

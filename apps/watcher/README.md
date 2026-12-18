@@ -9,7 +9,7 @@ read-only questions, and sends Telegram alerts to the approved chats. It holds n
 - A generation 5 sale at another price than the approved one.
 - Changes of a Safe (owners, threshold, modules, guards): put the Safe's address in `contracts`.
 - Pause, unpause, role changes, changes waiting in the timelock, withdrawn and reinstated impacts, upgrades.
-- Stopped recorder, silent site, low gas on the server wallets, changed name servers, daily "I am alive".
+- Stopped recorder, silent site, low gas on the server wallets, changed name servers; once a day a reminder while any of these is still open (silent when all is well).
 
 Secrets (`wrangler secret put`): `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_IDS` (comma separated), `TELEGRAM_WEBHOOK_SECRET`;
 optional `RPC_URL_<chainId>`, `RPC_FALLBACK_URL_<chainId>`. Addresses live in `src/config.ts`; switching a network to

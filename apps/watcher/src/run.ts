@@ -390,12 +390,15 @@ async function dailyAlive(ctx: Ctx): Promise<void> {
   const today = d.toISOString().slice(0, 10);
   if (d.getUTCHours() < ctx.cfg.dailyHourUtc || ctx.state.lastAliveDay === today) return;
   const alerts = Object.values(ctx.state.alerts);
-  const red = alerts.filter((a) => !a.every).length;
-  const lines = [...ctx.lines, `open red alerts: ${red}`, `records nobody confirmed: ${alerts.length - red}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
-  if (ctx.state.retry.length) lines.push(`messages a chat has not received yet: ${ctx.state.retry.length}`);
-  await deliver(ctx, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
+  const down = Object.entries(ctx.state.health).filter(([, h]) => h.down).map(([k]) => k);
   ctx.state.lastAliveDay = today;
   ctx.dirty = true;
+  // Paul (18.12.2026): no daily message when all is well; a reminder only while something is still wrong.
+  if (!alerts.length && !down.length && !ctx.state.retry.length) return;
+  const red = alerts.filter((a) => !a.every).length;
+  const lines = [...ctx.lines, ...(down.length ? [`still failing: ${down.join(", ")}`] : []), `open red alerts: ${red}`, `records nobody confirmed: ${alerts.length - red}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
+  if (ctx.state.retry.length) lines.push(`messages a chat has not received yet: ${ctx.state.retry.length}`);
+  await deliver(ctx, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
   ctx.sentCount++;
 }
 
