@@ -42,8 +42,11 @@ function Shot({ fig, n }: { fig: Fig; n?: number }) {
   return (
     <figure className={`qf-fig${fig.wide ? " qf-fig-wide" : ""}`}>
       <div className="qf-frame">
-        {/* eslint-disable-next-line @next/next/no-img-element -- static screenshot */}
-        <img src={fig.img} alt={fig.alt} width={fig.w} height={fig.h} loading="lazy" style={{ maxWidth: fig.w }} />
+        <picture>
+          {fig.m && <source media="(max-width: 639px)" srcSet={fig.m.img} width={fig.m.w} height={fig.m.h} />}
+          {/* eslint-disable-next-line @next/next/no-img-element -- static screenshot */}
+          <img src={fig.img} alt={fig.alt} width={fig.w} height={fig.h} loading="lazy" />
+        </picture>
       </div>
       <figcaption>
         {n !== undefined && (
@@ -56,6 +59,22 @@ function Shot({ fig, n }: { fig: Fig; n?: number }) {
         </span>
       </figcaption>
     </figure>
+  );
+}
+
+function Ifs({ ifs }: { ifs?: Part[][] }) {
+  if (!ifs?.length) return null;
+  return (
+    <ul className="qf-ifs">
+      {ifs.map((l, j) => (
+        <li key={j}>
+          <Icon name={j === ifs.length - 1 ? "check" : "chev"} className="ic-sm" />
+          <span>
+            <Parts parts={l} />
+          </span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -97,6 +116,9 @@ export function QfGuide({ lang }: { lang: Lang }) {
           </div>
           <h1>{t.h1}</h1>
           <p className="qf-lead">{t.lead}</p>
+          <a href={GIVETH_QF} target="_blank" rel="noopener noreferrer" className="btn btn-primary qf-go">
+            {t.qfLink}
+          </a>
           <ol className="qf-jump">
             {t.steps.map((s, i) => (
               <li key={s.title}>
@@ -113,7 +135,7 @@ export function QfGuide({ lang }: { lang: Lang }) {
             {/* eslint-disable-next-line @next/next/no-img-element -- static picture; the downloads are the original files */}
             <img src={IMAGE.show} alt={t.imageAlt} className="art" width={1080} height={1350} />
           </a>
-          <a href={IMAGE.tall.src} download={IMAGE.tall.file} className="btn btn-primary btn-block">
+          <a href={IMAGE.tall.src} download={IMAGE.tall.file} className="btn btn-secondary btn-block">
             <Icon name="download" />
             {t.download}
           </a>
@@ -138,7 +160,14 @@ export function QfGuide({ lang }: { lang: Lang }) {
             <Shot key={f.img} fig={f} />
           ))}
         </div>
-        <Notes notes={s1.notes} />
+        {s1.warn && (
+          <p className="qf-warn">
+            <Icon name="alert" />
+            <span>
+              <Parts parts={s1.warn} />
+            </span>
+          </p>
+        )}
       </section>
 
       <section className="qf-step qf-c2" id="step-2">
@@ -155,8 +184,10 @@ export function QfGuide({ lang }: { lang: Lang }) {
             <Shot key={f.img} fig={f} />
           ))}
         </div>
+        <Ifs ifs={s2.ifs} />
 
-        <h3 id="strip">{t.stripTitle}</h3>
+        <details className="qf-more" id="strip">
+          <summary>{t.stripTitle}</summary>
         <ul className="qf-strips">
           {t.strip.map((st) => (
             <li key={st.says} className={st.done ? "qf-strip-done" : undefined}>
@@ -179,6 +210,7 @@ export function QfGuide({ lang }: { lang: Lang }) {
             </li>
           ))}
         </ul>
+        </details>
 
         <h3 id="passport">{t.passportTitle}</h3>
         <div className="qf-pp">
@@ -241,7 +273,7 @@ export function QfGuide({ lang }: { lang: Lang }) {
           ))}
         </ul>
         <div className="qf-links">
-          <a href={GIVETH_QF} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+          <a href={GIVETH_QF} target="_blank" rel="noopener noreferrer" className="btn btn-secondary">
             {t.qfLink}
           </a>
           <a href={GIVETH_DONOR_GUIDE} target="_blank" rel="noopener noreferrer" className="textlink">

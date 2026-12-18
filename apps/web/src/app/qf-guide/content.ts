@@ -7,11 +7,13 @@ export type Lang = "en" | "ru";
 // A line: plain text, a button name (shown as a button chip) or a link.
 export type Part = string | { btn: string } | { link: string; href: string };
 // A screenshot of Giveth's or Passport's own interface, with a one-line caption. `w`/`h` are the file's pixels.
-export type Fig = { img: string; w: number; h: number; alt: string; cap: Part[]; wide?: boolean };
+// `m`: a tighter crop for phones, so the text in it stays readable at 375 px.
+export type Img = { img: string; w: number; h: number };
+export type Fig = Img & { alt: string; cap: Part[]; wide?: boolean; m?: Img };
 // One form of the eligibility strip and what to do about it.
 export type StripState = { says: string; btn?: string; todo: string; done?: boolean };
 
-export type Step = { title: string; tag?: string; line: Part[]; figs: Fig[]; notes?: Part[][] };
+export type Step = { title: string; tag?: string; line: Part[]; figs: Fig[]; ifs?: Part[][]; warn?: Part[]; notes?: Part[][] };
 
 export type GuideText = {
   htmlLang: string;
@@ -56,21 +58,24 @@ export const IMAGE = {
 const D = "/qf-guide/";
 const IMG = {
   chains: { img: D + "g-chains.jpg", w: 186, h: 270 },
-  top: { img: D + "g-top.jpg", w: 1354, h: 140, wide: true },
-  search: { img: D + "g-search.jpg", w: 784, h: 64, wide: true },
+  top: { img: D + "g-top.jpg", w: 1354, h: 140, wide: true, m: { img: D + "g-top-m.jpg", w: 348, h: 131 } },
+  search: { img: D + "g-search.jpg", w: 784, h: 64, wide: true, m: { img: D + "g-search-m.jpg", w: 332, h: 64 } },
   card: { img: D + "g-card.jpg", w: 411, h: 657 },
   cartMenu: { img: D + "g-cart-menu.jpg", w: 410, h: 372 },
-  cartLeft: { img: D + "g-cart-left.jpg", w: 845, h: 440 },
+  cartLeft: { img: D + "g-cart-left.jpg", w: 845, h: 440, m: { img: D + "g-cart-left-m.jpg", w: 418, h: 311 } },
   cartRight: { img: D + "g-cart-right.jpg", w: 423, h: 562 },
   passportHome: { img: D + "passport-home.png", w: 1420, h: 640 },
 };
 
 // Passport Stamp weights (support.passport.human.tech/stamps/stamp-weights, reweight of January 2026), rounded.
+// The main ones; Proof of Clean Hands 3, Steam 2.8, Guild and the ones under 0.5 point are left out.
 export const STAMPS: { name: string; pts: number }[] = [
   { name: "ETH Activity", pts: 22.5 },
   { name: "NFT", pts: 22 },
   { name: "Government ID", pts: 16 },
   { name: "Identity Staking", pts: 12.5 },
+  { name: "Binance BABT", pts: 10 },
+  { name: "Gitcoin", pts: 6.2 },
   { name: "GitHub", pts: 6 },
   { name: "Biometrics", pts: 6 },
   { name: "ZK Email", pts: 4 },
@@ -98,7 +103,7 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Get a wallet ready",
         line: ["$1 or more on one of these 7 networks, plus a little for the fee."],
         figs: [{ ...IMG.chains, alt: "Giveth's chain list: Ethereum, Optimism, Gnosis Chain, Polygon, Arbitrum One, Base, Celo", cap: ["The networks Giveth takes in this round"] }],
-        notes: [["If this wallet receives donations for any project on Giveth, support from a different wallet: Giveth won't count it toward QF matching."]],
+        warn: ["If this wallet receives donations for any project on Giveth, support from a different wallet: Giveth won't count it toward QF matching."],
       },
       {
         title: "Get eligible",
@@ -108,8 +113,13 @@ export const TEXT: Record<Lang, GuideText> = {
           {
             ...IMG.top,
             alt: "Top of giveth.io, signed in: the strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score",
-            cap: ["Here it says ", { btn: "Go to Passport" }, ": get 15+ there, come back, click ", { btn: "Refresh Score" }, "."],
+            cap: ["The strip under the menu"],
           },
+        ],
+        ifs: [
+          ["Says ", { btn: "Check Eligibility" }, "? Click it and sign in with your wallet."],
+          ["Says ", { btn: "Go to Passport" }, "? Get 15+ there (below), come back, click ", { btn: "Refresh Score" }, "."],
+          ["Done when it says \u201cYour donations are eligible to be matched!\u201d"],
         ],
       },
       {
@@ -133,7 +143,7 @@ export const TEXT: Record<Lang, GuideText> = {
         notes: [["With USDC your wallet may ask twice: once to allow, once to send."], ["Signed in with email or Google? Connect a wallet first."]],
       },
     ],
-    stripTitle: "Every form of the strip",
+    stripTitle: "All 6 forms of the strip",
     strip: [
       { says: "Checking Eligibility...", todo: "Wait a few seconds." },
       { says: "Connect your wallet to verify your eligibility for donation matching.", todo: "You are not signed in. Sign in with the wallet you will support from." },
@@ -146,13 +156,13 @@ export const TEXT: Record<Lang, GuideText> = {
     passport: {
       lines: [
         ["Open ", { link: "app.passport.xyz", href: PASSPORT }, ", click ", { btn: "Connect your wallet" }, " and pick the same wallet you support from. Sign the message: it costs nothing."],
-        ["Verify Stamps until your score is 15+. A wallet with history: start with ETH Activity, one click. A new wallet: Government ID is its biggest Stamp (a free path with an NFC passport exists; whether Giveth counts it is not checked)."],
+        ["Verify Stamps until your score is 15+. A wallet with history: start with ETH Activity, one click. A new wallet: Government ID is its biggest Stamp. A passport with an NFC chip gives it for free for one week, or for good for $3; we have not checked whether Giveth accepts the free one."],
         ["Passport's home page talks about 20+. Giveth needs 15+."],
         ["Back on giveth.io/qf click ", { btn: "Refresh Score" }, "."],
       ],
-      fig: { ...IMG.passportHome, alt: "Passport home page: Collect Stamps, build your Unique Humanity Score of 20+, and a Connect your wallet button", cap: ["app.passport.xyz"] },
-      stampsTitle: "Points per Stamp",
-      source: ["Source: ", { link: "Passport Stamp weights", href: STAMP_WEIGHTS }, ", January 2026, rounded."],
+      fig: { ...IMG.passportHome, alt: "Passport home page: Collect Stamps, build your Unique Humanity Score of 20+, and a Connect your wallet button", cap: ["Passport home page: start with ", { btn: "Connect your wallet" }] },
+      stampsTitle: "Main Stamps and their points",
+      source: ["Source: ", { link: "Passport Stamp weights", href: STAMP_WEIGHTS }, ", January 2026, rounded. Some smaller Stamps are left out."],
     },
     knowTitle: "Good to know",
     know: [
@@ -186,7 +196,7 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Подготовьте кошелёк",
         line: ["От $1 в одной из этих 7 сетей и немного на комиссию."],
         figs: [{ ...IMG.chains, alt: "Список сетей Giveth: Ethereum, Optimism, Gnosis Chain, Polygon, Arbitrum One, Base, Celo", cap: ["Сети, которые Giveth принимает в этом раунде"] }],
-        notes: [["Если на этот кошелёк получает поддержку любой проект на Giveth, поддерживайте с другого кошелька: Giveth не засчитает такую поддержку в матчинг QF."]],
+        warn: ["Если на этот кошелёк получает поддержку любой проект на Giveth, поддерживайте с другого кошелька: Giveth не засчитает такую поддержку в матчинг QF."],
       },
       {
         title: "Пройдите проверку",
@@ -196,8 +206,13 @@ export const TEXT: Record<Lang, GuideText> = {
           {
             ...IMG.top,
             alt: "Верх giveth.io после входа: полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score",
-            cap: ["Здесь написано ", { btn: "Go to Passport" }, ": наберите там 15+, вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
+            cap: ["Полоса под меню"],
           },
+        ],
+        ifs: [
+          ["Написано ", { btn: "Check Eligibility" }, "? Нажмите и войдите кошельком."],
+          ["Написано ", { btn: "Go to Passport" }, "? Наберите там 15+ (ниже), вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
+          ["Готово, когда в полосе \u00abYour donations are eligible to be matched!\u00bb"],
         ],
       },
       {
@@ -221,7 +236,7 @@ export const TEXT: Record<Lang, GuideText> = {
         notes: [["С USDC кошелёк может спросить дважды: сначала разрешение, потом отправку."], ["Вошли через почту или Google? Сначала подключите кошелёк."]],
       },
     ],
-    stripTitle: "Все виды полосы",
+    stripTitle: "Все 6 видов полосы",
     strip: [
       { says: "Checking Eligibility...", todo: "Подождите несколько секунд." },
       { says: "Connect your wallet to verify your eligibility for donation matching.", todo: "Вы не вошли. Войдите тем кошельком, с которого будете поддерживать." },
@@ -234,19 +249,19 @@ export const TEXT: Record<Lang, GuideText> = {
     passport: {
       lines: [
         ["Откройте ", { link: "app.passport.xyz", href: PASSPORT }, ", нажмите ", { btn: "Connect your wallet" }, " и выберите тот же кошелёк, которым поддерживаете. Подпишите сообщение: это бесплатно."],
-        ["Подтверждайте Stamps (штампы), пока счёт не станет 15+. У кошелька есть история: начните с ETH Activity, один клик. Новый кошелёк: самый весомый штамп для него Government ID (есть бесплатный путь через паспорт с NFC-чипом; засчитает ли его Giveth, не проверено)."],
+        ["Подтверждайте Stamps (штампы), пока счёт не станет 15+. Если у кошелька есть история, начните с ETH Activity: один клик. Для нового кошелька больше всего даёт Government ID. Паспорт с NFC-чипом даёт его бесплатно на неделю или навсегда за $3; принимает ли Giveth бесплатный вариант, мы не проверяли."],
         ["На главной Passport говорится про 20+. Giveth нужно 15+."],
         ["Вернитесь на giveth.io/qf и нажмите ", { btn: "Refresh Score" }, "."],
       ],
-      fig: { ...IMG.passportHome, alt: "Главная Passport: Collect Stamps, build your Unique Humanity Score of 20+, кнопка Connect your wallet", cap: ["app.passport.xyz"] },
-      stampsTitle: "Баллы за штамп",
-      source: ["Источник: ", { link: "веса штампов Passport", href: STAMP_WEIGHTS }, ", январь 2026, с округлением."],
+      fig: { ...IMG.passportHome, alt: "Главная Passport: Collect Stamps, build your Unique Humanity Score of 20+, кнопка Connect your wallet", cap: ["Главная Passport: начните с ", { btn: "Connect your wallet" }] },
+      stampsTitle: "Основные штампы и их баллы",
+      source: ["Источник: ", { link: "веса штампов Passport", href: STAMP_WEIGHTS }, ", январь 2026, с округлением. Часть мелких штампов не показана."],
     },
     knowTitle: "Полезно знать",
     know: [
       { icon: "users", text: "Поддержите 2–3 проекта: поддержка только одного весит меньше." },
       { icon: "calendar", text: "Проверка нужна один раз за раунд, до 10 января." },
-      { icon: "wallet", text: "Хватает одного кошелька аккаунта." },
+      { icon: "wallet", text: "На аккаунт достаточно одного кошелька." },
       { icon: "star", text: "$1 открывает матчинг. От $5 ещё и розыгрыш GIVbacks от Giveth; на матчинг он не влияет." },
     ],
     qfLink: "Открыть раунд на giveth.io/qf",

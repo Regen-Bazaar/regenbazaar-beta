@@ -178,10 +178,13 @@
   width: 100%;
   height: auto;
 }
-/* A screenshot is never shown wider than it was taken (no blur); on phones it shrinks to fit. */
+/* A screenshot is never shown wider than it was taken (no blur); wide ones have a phone crop. */
 .qf-frame {
   align-self: flex-start;
   max-width: 100%;
+}
+.qf-frame picture {
+  display: block;
 }
 .qf-fig figcaption {
   display: flex;
@@ -401,4 +404,67 @@
   .qf-card {
     max-width: 420px;
   }
+}
+
+/* --- critic round: the donor's action on top, the if/then of the strip, the wallet warning, folded strip list --- */
+.qf-go {
+  align-self: flex-start;
+  white-space: normal;
+  text-align: center;
+}
+.qf-ifs {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 1.125rem;
+  line-height: 1.5;
+}
+.qf-ifs li {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.qf-ifs .ic {
+  flex: none;
+  margin-top: 6px;
+  color: var(--qf);
+}
+.qf-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 62ch;
+  padding: 12px 14px;
+  border-left: 4px solid var(--qf);
+  border-radius: 8px;
+  background: var(--rb-surface);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.45;
+}
+.qf-warn .ic {
+  flex: none;
+  margin-top: 3px;
+  color: var(--qf);
+}
+.qf-more {
+  border: 1px solid var(--rb-line);
+  border-radius: 12px;
+  background: var(--rb-surface);
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}
+.qf-more > summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 0 16px;
+  cursor: pointer;
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.qf-more[open] > summary {
+  border-bottom: 1px solid var(--rb-line);
+}
+.qf-more > .qf-strips {
+  padding: 14px 16px;
 }
