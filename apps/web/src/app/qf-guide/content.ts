@@ -55,12 +55,13 @@ export const IMAGE = {
 
 const D = "/qf-guide/";
 const IMG = {
-  chains: { img: D + "g-chains.jpg", w: 190, h: 270 },
+  chains: { img: D + "g-chains.jpg", w: 186, h: 270 },
   top: { img: D + "g-top.jpg", w: 1354, h: 140, wide: true },
-  search: { img: D + "g-search.jpg", w: 1254, h: 64, wide: true },
+  search: { img: D + "g-search.jpg", w: 784, h: 64, wide: true },
   card: { img: D + "g-card.jpg", w: 411, h: 657 },
   cartMenu: { img: D + "g-cart-menu.jpg", w: 410, h: 372 },
-  cartPage: { img: D + "g-cart-page.jpg", w: 1300, h: 580, wide: true },
+  cartLeft: { img: D + "g-cart-left.jpg", w: 845, h: 440, wide: true },
+  cartRight: { img: D + "g-cart-right.jpg", w: 423, h: 562 },
   passportHome: { img: D + "passport-home.png", w: 1420, h: 640 },
 };
 
@@ -119,9 +120,14 @@ export const TEXT: Record<Lang, GuideText> = {
           { ...IMG.card, alt: "DeCleanup project card in the Winter Round with the Add to cart button marked", cap: [{ btn: "Add to cart" }, " on each project"] },
           { ...IMG.cartMenu, alt: "Cart menu open: the DeCleanup project and a Donate button, both marked", cap: ["Cart icon → ", { btn: "Donate" }] },
           {
-            ...IMG.cartPage,
-            alt: "Giveth cart page: Select a chain, Select a token and amount, the Donate to Giveth switch at 10%, and Donate now, all marked",
-            cap: ["Chain, token, amount → ", { btn: "Donate now" }, " → confirm in your wallet. ", { btn: "Donate to Giveth" }, " adds 10% for Giveth itself: switch it off or change it if you want."],
+            ...IMG.cartLeft,
+            alt: "Giveth cart page with DeCleanup: Select a chain, Select a token and the amount are marked; labels say $5 makes you eligible for GIVbacks and $1 unlocks matching funds",
+            cap: [{ btn: "Select a chain" }, ", then ", { btn: "Select a token" }, " and the amount for each project"],
+          },
+          {
+            ...IMG.cartRight,
+            alt: "Donation Summary: the Donate to Giveth switch on at 10% and the Donate now button, both marked",
+            cap: [{ btn: "Donate to Giveth" }, " adds 10% for Giveth itself: switch it off or change it. Then ", { btn: "Donate now" }, " and confirm in your wallet."],
           },
         ],
         notes: [["With USDC your wallet may ask twice: once to allow, once to send."], ["Signed in with email or Google? Connect a wallet first."]],
@@ -202,9 +208,14 @@ export const TEXT: Record<Lang, GuideText> = {
           { ...IMG.card, alt: "Карточка проекта DeCleanup в раунде, выделена кнопка Add to cart", cap: [{ btn: "Add to cart" }, " у каждого проекта"] },
           { ...IMG.cartMenu, alt: "Открытая корзина: проект DeCleanup и кнопка Donate, выделены", cap: ["Значок корзины → ", { btn: "Donate" }] },
           {
-            ...IMG.cartPage,
-            alt: "Страница корзины Giveth: выделены Select a chain, Select a token и сумма, тумблер Donate to Giveth на 10% и Donate now",
-            cap: ["Сеть, токен, сумма → ", { btn: "Donate now" }, " → подтвердите в кошельке. ", { btn: "Donate to Giveth" }, " добавляет 10% самому Giveth: тумблер можно выключить или поменять долю."],
+            ...IMG.cartLeft,
+            alt: "Страница корзины Giveth с DeCleanup: выделены Select a chain, Select a token и сумма; пометки $5 makes you eligible for GIVbacks и $1 unlocks matching funds",
+            cap: [{ btn: "Select a chain" }, ", затем ", { btn: "Select a token" }, " и сумма у каждого проекта"],
+          },
+          {
+            ...IMG.cartRight,
+            alt: "Donation Summary: тумблер Donate to Giveth на 10% и кнопка Donate now, выделены",
+            cap: [{ btn: "Donate to Giveth" }, " добавляет 10% самому Giveth: тумблер можно выключить или поменять долю. Потом ", { btn: "Donate now" }, " и подтвердите в кошельке."],
           },
         ],
         notes: [["С USDC кошелёк может спросить дважды: сначала разрешение, потом отправку."], ["Вошли через почту или Google? Сначала подключите кошелёк."]],
