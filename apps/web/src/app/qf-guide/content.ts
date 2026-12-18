@@ -32,6 +32,7 @@ export type GuideText = {
   imageAlt: string;
   imageNote?: string;
   download: string;
+  downloadWide: string;
   imageCaption: string;
   linksTitle: string;
   qfLink: string;
@@ -48,8 +49,12 @@ export const RB_ON_GIVETH = "https://www.giveth.io/project/regen-bazaar-tokenize
 const PASSPORT = "https://app.passport.xyz";
 const STAMP_WEIGHTS = "https://support.passport.human.tech/stamps/stamp-weights";
 
-// The guide picture (EN only, Paul 18.12). Null until the final picture is approved: the picture block is hidden.
-export const IMAGE: { src: string; file: string } | null = null;
+// The guide picture, approved by Paul 18.12, EN only. Shown as a light JPEG; the downloads are the original PNGs.
+export const IMAGE = {
+  show: "/qf-guide/giveth-qf-guide-4x5.jpg",
+  tall: { src: "/qf-guide/giveth-qf-guide-4x5.png", file: "giveth-qf-guide-4x5.png" },
+  wide: { src: "/qf-guide/giveth-qf-guide-16x9.png", file: "giveth-qf-guide-16x9.png" },
+};
 
 const D = "/qf-guide/";
 const SHOT = {
@@ -84,7 +89,7 @@ export const TEXT: Record<Lang, GuideText> = {
     htmlLang: "en",
     title: "How to support a project in the Giveth Winter QF Round so it gets matched",
     description: "From $1 to matched in 3 steps. The eligibility check before you give is the step people miss: how to pass it, Passport included.",
-    round: "Giveth Winter QF Round · Dec 16 – Jan 10",
+    round: "Giveth Winter QF Round · Dec 16 to Jan 10",
     h1: "How to support a project in the Giveth Winter QF Round so it gets matched",
     lead: "From $1 to matched in 3 steps.",
     steps: [
@@ -190,8 +195,9 @@ export const TEXT: Record<Lang, GuideText> = {
         ],
       },
     ],
-    imageAlt: "The guide as a picture: from $1 to matched in 3 steps in the Giveth Winter QF Round",
-    download: "Download the picture",
+    imageAlt: "How to support any project in the Giveth Winter QF round (Dec 16 to Jan 10) so it counts in the match. Step 1: get a wallet ready with $1 or more on Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon or Base, plus a little for the fee. Step 2, before you give: sign in on giveth.io/qf and find the strip under the menu. If it says Check Eligibility, click it. If it says Go to Passport, get a score of 15+ there, then click Refresh Score. Step 3: on giveth.io/qf click Add to cart, open the cart, Checkout To Donate, Donate now, and wait for \"Donation successful\". Tip: back 2 or 3 projects, not just one. Guide by Regen Bazaar, free to share. Full guide: app.regenbazaar.com/qf-guide",
+    download: "Download the picture (4:5)",
+    downloadWide: "Wide version, 16:9",
     imageCaption: "Send it to your supporters as it is.",
     linksTitle: "On Giveth",
     qfLink: "The round on giveth.io/qf",
@@ -205,7 +211,7 @@ export const TEXT: Record<Lang, GuideText> = {
     htmlLang: "ru",
     title: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
     description: "От $1 до матчинга за 3 шага. Проверку до поддержки обычно пропускают: как её пройти, включая Passport.",
-    round: "Раунд Giveth Winter QF · 16 дек – 10 янв",
+    round: "Раунд Giveth Winter QF · с 16 декабря по 10 января",
     h1: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
     lead: "От $1 до матчинга за 3 шага.",
     steps: [
@@ -311,9 +317,10 @@ export const TEXT: Record<Lang, GuideText> = {
         ],
       },
     ],
-    imageAlt: "Гайд картинкой (на английском): от $1 до матчинга за 3 шага в раунде Giveth Winter QF",
+    imageAlt: "Гайд картинкой, на английском: как поддержать любой проект раунда Giveth Winter QF, чтобы поддержка попала в матчинг. Шаг 1: кошелёк, на нём от $1 в Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon или Base и немного на комиссию. Шаг 2, до поддержки: войдите на giveth.io/qf и найдите полосу под меню; Check Eligibility, нажмите; Go to Passport, наберите там 15+ и нажмите Refresh Score. Шаг 3: Add to cart, корзина, Checkout To Donate, Donate now, дождитесь «Donation successful». Совет: поддержите 2–3 проекта. Гайд от Regen Bazaar, можно делиться.",
     imageNote: "Картинка на английском.",
-    download: "Скачать картинку",
+    download: "Скачать картинку (4:5)",
+    downloadWide: "Широкая версия, 16:9",
     imageCaption: "Отправьте её своим сторонникам как есть.",
     linksTitle: "На Giveth",
     qfLink: "Раунд на giveth.io/qf",

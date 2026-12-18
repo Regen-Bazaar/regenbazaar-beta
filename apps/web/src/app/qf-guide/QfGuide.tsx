@@ -142,17 +142,21 @@ export function QfGuide({ lang }: { lang: Lang }) {
           ))}
         </ol>
 
-        {IMAGE && (
-          <aside className="qf-pic">
-            {/* eslint-disable-next-line @next/next/no-img-element -- static picture, served as is for download */}
-            <img src={IMAGE.src} alt={t.imageAlt} className="art" width={1080} height={1350} />
-            <a href={IMAGE.src} download={IMAGE.file} className="btn btn-secondary btn-block">
-              <Icon name="download" />
-              {t.download}
-            </a>
-            <p className="hint">{[t.imageNote, t.imageCaption].filter(Boolean).join(" ")}</p>
-          </aside>
-        )}
+        <aside className="qf-pic">
+          <a href={IMAGE.tall.src} target="_blank" rel="noopener">
+            {/* eslint-disable-next-line @next/next/no-img-element -- static picture; the downloads are the original files */}
+            <img src={IMAGE.show} alt={t.imageAlt} className="art" width={1080} height={1350} />
+          </a>
+          <a href={IMAGE.tall.src} download={IMAGE.tall.file} className="btn btn-secondary btn-block">
+            <Icon name="download" />
+            {t.download}
+          </a>
+          <a href={IMAGE.wide.src} download={IMAGE.wide.file} className="textlink">
+            <Icon name="download" />
+            {t.downloadWide}
+          </a>
+          <p className="hint">{[t.imageNote, t.imageCaption].filter(Boolean).join(" ")}</p>
+        </aside>
       </div>
 
       <div className="qf-detail">
