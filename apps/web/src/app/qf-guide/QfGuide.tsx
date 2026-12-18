@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Icon } from "../../components/ui/Icon";
-import { GIVETH_DONOR_GUIDE, GIVETH_QF, IMAGES, RB_ON_GIVETH, TEXT, type Inset, type Lang, type Part } from "./content";
+import { GIVETH_DONOR_GUIDE, GIVETH_QF, IMAGE, RB_ON_GIVETH, TEXT, type Lang, type Part, type Section, type Shot } from "./content";
 import "./qf-guide.css";
 
 const PATH: Record<Lang, string> = { en: "/qf-guide", ru: "/qf-guide/ru" };
@@ -17,45 +17,89 @@ export function qfGuideMetadata(lang: Lang): Metadata {
   };
 }
 
-function Line({ parts }: { parts: Part[] }) {
-  return (
-    <p>
-      {parts.map((p, i) =>
-        typeof p === "string" ? (
-          <span key={i}>{p}</span>
-        ) : "href" in p ? (
-          p.href.startsWith("#") ? (
-            <a key={i} href={p.href} className="link">
-              {p.link}
-            </a>
-          ) : (
-            <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="link">
-              {p.link}
-            </a>
-          )
-        ) : (
-          <span key={i} className="qf-btn">
-            {p.btn}
-          </span>
-        ),
-      )}
-    </p>
+function Parts({ parts }: { parts: Part[] }) {
+  return parts.map((p, i) =>
+    typeof p === "string" ? (
+      <span key={i}>{p}</span>
+    ) : "btn" in p ? (
+      <span key={i} className="qf-btn">
+        {p.btn}
+      </span>
+    ) : p.href.startsWith("#") ? (
+      <a key={i} href={p.href} className="link">
+        {p.link}
+      </a>
+    ) : (
+      <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="link">
+        {p.link}
+      </a>
+    ),
   );
 }
 
-function Strip({ inset }: { inset: Inset }) {
-  // eslint-disable-next-line @next/next/no-img-element -- small static screenshot, shown at its own size
-  return <img src={inset.img} alt={inset.alt} width={inset.width} height={inset.height} className="qf-inset" />;
+function ShotImg({ shot }: { shot: Shot }) {
+  return (
+    // eslint-disable-next-line @next/next/no-img-element -- small static screenshot, shown at its own size
+    <img src={shot.img} alt={shot.alt} width={shot.w} height={shot.h} className="qf-shot" style={{ maxWidth: shot.w }} loading="lazy" />
+  );
+}
+
+function Detail({ s }: { s: Section }) {
+  const List = s.ordered ? "ol" : "ul";
+  return (
+    <section className="sec qf-sec" id={s.id}>
+      <h3>{s.title}</h3>
+      {s.intro && (
+        <p className="qf-intro">
+          <Parts parts={s.intro} />
+        </p>
+      )}
+      <List className={`card qf-items${s.ordered ? " qf-ol" : ""}`}>
+        {s.items.map((it, j) => (
+          <li key={j}>
+            <p>
+              <Parts parts={it.parts} />
+            </p>
+            {it.shot && <ShotImg shot={it.shot} />}
+          </li>
+        ))}
+      </List>
+      {s.table && (
+        <div className="qf-table">
+          <table className="card">
+            <thead>
+              <tr>
+                <th scope="col">{s.table.head[0]}</th>
+                <th scope="col">{s.table.head[1]}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {s.table.rows.map(([name, pts]) => (
+                <tr key={name}>
+                  <td>{name}</td>
+                  <td>{pts}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="hint">
+            <span>
+              <Parts parts={s.table.source} />
+            </span>
+          </p>
+        </div>
+      )}
+    </section>
+  );
 }
 
 export function QfGuide({ lang }: { lang: Lang }) {
   const t = TEXT[lang];
-  const img = IMAGES[lang];
   return (
     <main className="page-wrap qf" lang={t.htmlLang}>
       <div className="qf-top">
         <p className="qf-round">{t.round}</p>
-        <nav className="seg qf-lang" aria-label="Language">
+        <nav className="seg qf-lang" aria-label={lang === "ru" ? "Язык" : "Language"}>
           <Link href={PATH.en} hrefLang="en" aria-current={lang === "en" ? "page" : undefined}>
             EN
           </Link>
@@ -68,85 +112,67 @@ export function QfGuide({ lang }: { lang: Lang }) {
       <p className="qf-lead">{t.lead}</p>
 
       <div className="qf-cols">
-        <div className="qf-main">
-          <ol className="qf-steps">
-            {t.steps.map((s, i) => (
-              <li key={s.title} className={`card qf-step${s.flag ? " qf-step-key" : ""}`}>
-                <span className="qf-n" aria-hidden="true">
-                  {i + 1}
-                </span>
-                <div>
-                  {s.flag && <span className="badge badge-gold qf-flag">{s.flag}</span>}
-                  <h2>{s.title}</h2>
-                  {s.body.map((b, j) =>
-                    Array.isArray(b) ? (
-                      <Line key={j} parts={b} />
-                    ) : (
-                      <Strip key={j} inset={b} />
-                    ),
-                  )}
-                  {s.small.length > 0 && (
-                    <ul className="qf-small">
-                      {s.small.map((x) => (
-                        <li key={x}>{x}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ol>
+        <ol className="qf-steps">
+          {t.steps.map((s, i) => (
+            <li key={s.title} className={`card qf-step${s.flag ? " qf-step-key" : ""}`}>
+              <span className="qf-n" aria-hidden="true">
+                {i + 1}
+              </span>
+              <div>
+                {s.flag && <span className="badge badge-gold qf-flag">{s.flag}</span>}
+                <h2>{s.title}</h2>
+                {s.body.map((b, j) =>
+                  Array.isArray(b) ? (
+                    <p key={j}>
+                      <Parts parts={b} />
+                    </p>
+                  ) : (
+                    <ShotImg key={j} shot={b} />
+                  ),
+                )}
+                {s.small.length > 0 && (
+                  <ul className="qf-small">
+                    {s.small.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
 
-          <section className="sec" id="passport">
-            <h2>{t.passportTitle}</h2>
-            <ol className="card qf-pp">
-              {t.passport.map((b, j) => (
-                <li key={j}>
-                  <Line parts={b} />
-                </li>
-              ))}
-            </ol>
-          </section>
-
-          <div className="card qf-tip">
-            <span className="icbox">
-              <Icon name="users" />
-            </span>
-            <div>
-              <b>{t.tipTitle}</b>
-              <span>{t.tip}</span>
-            </div>
-          </div>
-          <p className="hint">
-            <Icon name="star" />
-            <span>{t.footnote}</span>
-          </p>
-
-          <section className="sec">
-            <h2>{t.linksTitle}</h2>
-            <div className="qf-links">
-              <a href={GIVETH_QF} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
-                {t.qfLink}
-              </a>
-              <a href={GIVETH_DONOR_GUIDE} target="_blank" rel="noopener noreferrer" className="textlink">
-                <Icon name="book" />
-                {t.officialLink}
-              </a>
-            </div>
-          </section>
-        </div>
-
-        {img && (
+        {IMAGE && (
           <aside className="qf-pic">
             {/* eslint-disable-next-line @next/next/no-img-element -- static picture, served as is for download */}
-            <img src={img.src} alt={t.imageAlt} className="art" width={1080} height={1350} />
-            <a href={img.src} download={img.file} className="btn btn-secondary btn-block">
+            <img src={IMAGE.src} alt={t.imageAlt} className="art" width={1080} height={1350} />
+            <a href={IMAGE.src} download={IMAGE.file} className="btn btn-secondary btn-block">
               <Icon name="download" />
               {t.download}
             </a>
-            <p className="hint">{t.imageCaption}</p>
+            <p className="hint">{[t.imageNote, t.imageCaption].filter(Boolean).join(" ")}</p>
           </aside>
         )}
+      </div>
+
+      <div className="qf-detail">
+        <h2>{t.detailTitle}</h2>
+        {t.sections.map((s) => (
+          <Detail key={s.id} s={s} />
+        ))}
+
+        <section className="sec">
+          <h3>{t.linksTitle}</h3>
+          <div className="qf-links">
+            <a href={GIVETH_QF} target="_blank" rel="noopener noreferrer" className="btn btn-primary">
+              {t.qfLink}
+            </a>
+            <a href={GIVETH_DONOR_GUIDE} target="_blank" rel="noopener noreferrer" className="textlink">
+              <Icon name="book" />
+              {t.officialLink}
+            </a>
+          </div>
+        </section>
       </div>
 
       <footer className="qf-foot">

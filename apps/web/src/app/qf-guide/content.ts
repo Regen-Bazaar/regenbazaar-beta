@@ -1,12 +1,23 @@
-// Text of the Giveth Winter QF donor guide, EN and RU. Facts checked on 18.12.2026 against the official
-// "For Donors" guide and giveth.io/qf/winter. Button names stay in English, as Giveth shows them.
+// Text of the Giveth Winter QF donor guide, EN and RU. Draft until Paul approves the final text.
+// Facts checked on 18.12.2026 against Giveth's "For Donors" guide, giveth.io/qf/winter and Passport's support pages.
+// Button names stay in English, as Giveth and Passport show them. Screenshots of their interfaces, no logos.
 
 export type Lang = "en" | "ru";
 
-// A step line: plain text, or a Giveth button name (shown as a button chip).
+// A line: plain text, a button name (shown as a button chip) or a link.
 export type Part = string | { btn: string } | { link: string; href: string };
-// A picture of Giveth's own interface shown inside a step (a screenshot, not a logo).
-export type Inset = { img: string; alt: string; width: number; height: number };
+// A screenshot of Giveth's or Passport's own interface. `w` is the width it is shown at (the file is 2x or 1x).
+export type Shot = { img: string; alt: string; w: number; h: number };
+// One item of a detailed section: text, and optionally a screenshot under it.
+export type Item = { parts: Part[]; shot?: Shot };
+export type Section = {
+  id: string;
+  title: string;
+  intro?: Part[];
+  items: Item[];
+  ordered: boolean;
+  table?: { head: [string, string]; rows: [string, string][]; source: Part[] };
+};
 
 export type GuideText = {
   htmlLang: string;
@@ -15,13 +26,11 @@ export type GuideText = {
   round: string;
   h1: string;
   lead: string;
-  steps: { title: string; flag?: string; body: (Part[] | Inset)[]; small: string[] }[];
-  passportTitle: string;
-  passport: Part[][];
-  tipTitle: string;
-  tip: string;
-  footnote: string;
+  steps: { title: string; flag?: string; body: (Part[] | Shot)[]; small: string[] }[];
+  detailTitle: string;
+  sections: Section[];
   imageAlt: string;
+  imageNote?: string;
   download: string;
   imageCaption: string;
   linksTitle: string;
@@ -35,21 +44,46 @@ export type GuideText = {
 
 export const GIVETH_QF = "https://giveth.io/qf";
 export const GIVETH_DONOR_GUIDE = "https://giveth.notion.site/For-Donors-4083ab28d48c80baa9cdffb2e5d20fa3";
-const STRIP = "/qf-guide/giveth-strip.png";
-const PASSPORT = "https://app.passport.xyz";
 export const RB_ON_GIVETH = "https://www.giveth.io/project/regen-bazaar-tokenize-and-buy-real-world-impact";
+const PASSPORT = "https://app.passport.xyz";
+const STAMP_WEIGHTS = "https://support.passport.human.tech/stamps/stamp-weights";
 
-// Guide pictures in /public/qf-guide. Empty until the final picture is approved: the picture block is hidden.
-export const IMAGES: Record<Lang, { src: string; file: string } | null> = {
-  en: null,
-  ru: null,
+// The guide picture (EN only, Paul 18.12). Null until the final picture is approved: the picture block is hidden.
+export const IMAGE: { src: string; file: string } | null = null;
+
+const D = "/qf-guide/";
+const SHOT = {
+  header: { img: D + "giveth-strip.png", w: 772, h: 134 },
+  signedOut: { img: D + "strip-signed-out.png", w: 630, h: 50 },
+  passportStrip: { img: D + "strip-passport.png", w: 784, h: 45 },
+  passportHome: { img: D + "passport-home.png", w: 520, h: 234 },
+  addToCart: { img: D + "add-to-cart.png", w: 366, h: 52 },
+  cart: { img: D + "cart-icon.png", w: 58, h: 51 },
+  search: { img: D + "search.png", w: 620, h: 50 },
 };
+
+// Passport Stamp weights (support.passport.human.tech/stamps/stamp-weights, reweight of January 2026), rounded.
+const STAMPS: [string, number, boolean?][] = [
+  ["ETH Activity", 22.5, true],
+  ["NFT", 22],
+  ["Government ID", 16],
+  ["Identity Staking", 12.5],
+  ["GitHub", 6],
+  ["Biometrics", 6],
+  ["ZK Email", 4],
+  ["Discord", 2.8],
+  ["LinkedIn", 1.5],
+  ["Phone", 1.5],
+  ["Google", 0.5],
+];
+const stampRows = (locale: string, history: string): [string, string][] =>
+  STAMPS.map(([name, pts, isHistory]) => [isHistory ? `${name} (${history})` : name, pts.toLocaleString(locale)]);
 
 export const TEXT: Record<Lang, GuideText> = {
   en: {
     htmlLang: "en",
     title: "How to support a project in the Giveth Winter QF Round so it gets matched",
-    description: "Three steps so your support of any project in the Giveth Winter QF Round counts for matching. Step 2, the eligibility check, is the one people miss.",
+    description: "From $1 to matched in 3 steps. The eligibility check before you give is the step people miss: how to pass it, Passport included.",
     round: "Giveth Winter QF Round · Dec 16 – Jan 10",
     h1: "How to support a project in the Giveth Winter QF Round so it gets matched",
     lead: "From $1 to matched in 3 steps.",
@@ -64,42 +98,99 @@ export const TEXT: Record<Lang, GuideText> = {
         flag: "Before you give · the step people miss",
         body: [
           ["A separate check on giveth.io/qf, not in the checkout. Sign in with your wallet and find the thin strip under the menu:"],
-          { img: STRIP, alt: "Top of giveth.io: a thin strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          { ...SHOT.header, alt: "Top of giveth.io: a thin strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score" },
           ["It says ", { btn: "Check Eligibility" }, "? Click it. It says ", { btn: "Go to Passport" }, "? Get 15+ there, come back, click ", { btn: "Refresh Score" }, "."],
-          [{ link: "What to do on Passport", href: "#passport" }],
+          [{ link: "Every form of the strip", href: "#strip" }, " · ", { link: "What to do on Passport", href: "#passport" }],
         ],
-        small: ["Once per round, before Jan 10.", "One wallet per account is enough."],
+        small: [],
       },
       {
         title: "Support",
         body: [
-          [
-            "Open giveth.io/qf → ",
-            { btn: "Add to cart" },
-            " on each project → cart icon → ",
-            { btn: "Checkout To Donate" },
-            " → network, token, amount → ",
-            { btn: "Donate now" },
-            ".",
-          ],
+          ["giveth.io/qf → ", { btn: "Add to cart" }, " → cart → ", { btn: "Checkout To Donate" }, " → ", { btn: "Donate now" }, "."],
+          [{ link: "Step by step", href: "#support" }],
         ],
-        small: ['Wait for "Donation successful".', "USDC asks your wallet twice.", "Signed in with email or Google? Connect a wallet first."],
+        small: ['Wait for "Donation successful".'],
       },
     ],
-    passportTitle: "What to do on Passport",
-    passport: [
-      ["Go to ", { link: "app.passport.xyz", href: PASSPORT }, ", click ", { btn: "Sign in With Ethereum" }, " with the same wallet you support from, and sign the message."],
-      [
-        "Your score is the sum of the Stamps you verify. Points differ a lot: wallet history (ETH Activity) 22.5, NFT 22, Government ID 16, Identity Staking 12.5, GitHub 6, Biometrics 6. Socials add little: Discord 2.8, LinkedIn 1.5, Google 0.5.",
-      ],
-      ["New wallet with no history? Government ID is the biggest single Stamp; Passport offers a free path with an NFC passport."],
-      ["Passport's home page talks about 20+. Giveth needs 15+."],
-      ["Back on giveth.io/qf click ", { btn: "Refresh Score" }, ". Done when the strip says your donations are eligible."],
+    detailTitle: "In detail",
+    sections: [
+      {
+        id: "strip",
+        title: "The strip on giveth.io/qf",
+        intro: ["It sits under the menu and changes as you go. What it says and what to do:"],
+        ordered: false,
+        items: [
+          {
+            parts: ["Not signed in: it asks you to connect a wallet. Sign in with the wallet you will support from."],
+            shot: { ...SHOT.signedOut, alt: "Strip on giveth.io: Connect your wallet to verify your eligibility for donation matching." },
+          },
+          { parts: ['"Checking Eligibility…": wait a few seconds.'] },
+          { parts: [{ btn: "Check Eligibility" }, ": click it. Giveth checks your wallet."] },
+          {
+            parts: [{ btn: "Go to Passport" }, " … ", { btn: "Refresh Score" }, ": your wallet needs a Passport score of 15+. ", { link: "What to do on Passport", href: "#passport" }, "."],
+            shot: { ...SHOT.passportStrip, alt: "Strip on giveth.io: Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score" },
+          },
+        ],
+      },
+      {
+        id: "passport",
+        title: "What to do on Passport",
+        ordered: true,
+        items: [
+          {
+            parts: ["Open ", { link: "app.passport.xyz", href: PASSPORT }, ", click ", { btn: "Connect your wallet" }, " and pick the same wallet you support from. Sign the message (Sign in With Ethereum). Signing costs nothing."],
+            shot: { ...SHOT.passportHome, alt: "Passport home page: Collect Stamps, build your Unique Humanity Score of 20+, with a Connect your wallet button" },
+          },
+          { parts: ["Verify Stamps. Your score is the sum of the Stamps you verify, and they weigh very differently (table below). Social accounts add little."] },
+          { parts: ["Wallet with a history? Start with ETH Activity: Passport reads the wallet's history in one click."] },
+          { parts: ["New wallet with no history? Government ID is the biggest Stamp it can get. Passport offers a free path with an NFC passport (a one-week check); whether that one counts for Giveth is not checked."] },
+          { parts: ["Passport's home page talks about 20+. Giveth needs 15+."] },
+          { parts: ["Back on giveth.io/qf click ", { btn: "Refresh Score" }, ". Done when the strip says your donations are eligible."] },
+        ],
+        table: {
+          head: ["Stamp", "Points"],
+          rows: stampRows("en-US", "wallet history"),
+          source: ["Source: ", { link: "Passport Stamp weights", href: STAMP_WEIGHTS }, ", January 2026, rounded."],
+        },
+      },
+      {
+        id: "support",
+        title: "Supporting, step by step",
+        ordered: true,
+        items: [
+          { parts: ["Have $1 or more on one of 7 networks: Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon or Base, plus a little for the fee."] },
+          {
+            parts: ["Looking for one project? On giveth.io/qf use the small magnifier next to Explore 97 projects."],
+            shot: { ...SHOT.search, alt: "Explore 97 projects, with a small magnifier button on the right" },
+          },
+          {
+            parts: ["Click ", { btn: "Add to cart" }, " on each project you want to back."],
+            shot: { ...SHOT.addToCart, alt: "Add to cart button" },
+          },
+          {
+            parts: ["Open the cart at the top right."],
+            shot: { ...SHOT.cart, alt: "Cart icon" },
+          },
+          { parts: ["Click ", { btn: "Checkout To Donate" }, ". Pick the network and the token (", { btn: "Apply to all" }, " sets them for every project), then the amount."] },
+          { parts: ["Click ", { btn: "Donate now" }, ". USDC asks your wallet twice: once to allow, once to send."] },
+          { parts: ['Wait for "Donation successful".'] },
+          { parts: ["Signed in with email or Google? Connect a wallet first."] },
+        ],
+      },
+      {
+        id: "know",
+        title: "Good to know",
+        ordered: false,
+        items: [
+          { parts: ["Back 2–3 projects, not just one. A supporter who backs only one counts for less."] },
+          { parts: ["The check is once per round, until the round ends on Jan 10."] },
+          { parts: ["One wallet per account is enough."] },
+          { parts: ["$5+ also enters Giveth's GIVbacks raffle. It doesn't affect matching."] },
+        ],
+      },
     ],
-    tipTitle: "Back 2–3 projects",
-    tip: "A supporter who backs only one counts for less.",
-    footnote: "$5+ also enters Giveth's GIVbacks raffle. It doesn't affect matching.",
-    imageAlt: "The guide as a picture: three steps to get your support matched in the Giveth Winter QF Round",
+    imageAlt: "The guide as a picture: from $1 to matched in 3 steps in the Giveth Winter QF Round",
     download: "Download the picture",
     imageCaption: "Send it to your supporters as it is.",
     linksTitle: "On Giveth",
@@ -113,7 +204,7 @@ export const TEXT: Record<Lang, GuideText> = {
   ru: {
     htmlLang: "ru",
     title: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
-    description: "Три шага, чтобы ваша поддержка любого проекта раунда Giveth Winter QF засчиталась в матчинг. Шаг 2, проверку, обычно пропускают.",
+    description: "От $1 до матчинга за 3 шага. Проверку до поддержки обычно пропускают: как её пройти, включая Passport.",
     round: "Раунд Giveth Winter QF · 16 дек – 10 янв",
     h1: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
     lead: "От $1 до матчинга за 3 шага.",
@@ -128,42 +219,100 @@ export const TEXT: Record<Lang, GuideText> = {
         flag: "До поддержки · шаг, который пропускают",
         body: [
           ["Это отдельная проверка на giveth.io/qf, в оформлении поддержки её нет. Войдите кошельком и найдите узкую полосу под меню:"],
-          { img: STRIP, alt: "Верх giveth.io: узкая полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          { ...SHOT.header, alt: "Верх giveth.io: узкая полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score" },
           ["Там написано ", { btn: "Check Eligibility" }, "? Нажмите. Написано ", { btn: "Go to Passport" }, "? Наберите там 15+, вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
-          [{ link: "Что делать на Passport", href: "#passport" }],
+          [{ link: "Все виды полосы", href: "#strip" }, " · ", { link: "Что делать на Passport", href: "#passport" }],
         ],
-        small: ["Один раз за раунд, до 10 января.", "Хватает одного кошелька аккаунта."],
+        small: [],
       },
       {
         title: "Поддержите",
         body: [
-          [
-            "giveth.io/qf → ",
-            { btn: "Add to cart" },
-            " у каждого проекта → значок корзины → ",
-            { btn: "Checkout To Donate" },
-            " → сеть, токен, сумма → ",
-            { btn: "Donate now" },
-            ".",
-          ],
+          ["giveth.io/qf → ", { btn: "Add to cart" }, " → корзина → ", { btn: "Checkout To Donate" }, " → ", { btn: "Donate now" }, "."],
+          [{ link: "По шагам", href: "#support" }],
         ],
-        small: ["Дождитесь «Donation successful».", "С USDC кошелёк спросит дважды.", "Вошли через почту или Google? Сначала подключите кошелёк."],
+        small: ["Дождитесь «Donation successful»."],
       },
     ],
-    passportTitle: "Что делать на Passport",
-    passport: [
-      ["Откройте ", { link: "app.passport.xyz", href: PASSPORT }, ", нажмите ", { btn: "Sign in With Ethereum" }, " тем же кошельком, которым поддерживаете, и подпишите сообщение."],
-      [
-        "Счёт складывается из подтверждённых Stamps (штампов). Баллы сильно различаются: история кошелька (ETH Activity) 22,5, NFT 22, Government ID 16, Identity Staking 12,5, GitHub 6, Biometrics 6. Соцсети дают мало: Discord 2,8, LinkedIn 1,5, Google 0,5.",
-      ],
-      ["Новый кошелёк без истории? Самый весомый штамп для него Government ID; у Passport есть бесплатный путь через паспорт с NFC-чипом."],
-      ["На главной странице Passport говорится про 20+. Giveth нужно 15+."],
-      ["Вернитесь на giveth.io/qf и нажмите ", { btn: "Refresh Score" }, ". Готово, когда полоса пишет, что поддержка засчитывается в QF."],
+    detailTitle: "Подробно",
+    sections: [
+      {
+        id: "strip",
+        title: "Полоса на giveth.io/qf",
+        intro: ["Она под меню и меняется по ходу дела. Что в ней написано и что делать:"],
+        ordered: false,
+        items: [
+          {
+            parts: ["Вы не вошли: полоса просит подключить кошелёк. Войдите тем кошельком, с которого будете поддерживать."],
+            shot: { ...SHOT.signedOut, alt: "Полоса на giveth.io: Connect your wallet to verify your eligibility for donation matching." },
+          },
+          { parts: ["«Checking Eligibility…»: подождите несколько секунд."] },
+          { parts: [{ btn: "Check Eligibility" }, ": нажмите. Giveth проверит кошелёк."] },
+          {
+            parts: [{ btn: "Go to Passport" }, " … ", { btn: "Refresh Score" }, ": кошельку нужен счёт Passport 15+. ", { link: "Что делать на Passport", href: "#passport" }, "."],
+            shot: { ...SHOT.passportStrip, alt: "Полоса на giveth.io: Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score" },
+          },
+        ],
+      },
+      {
+        id: "passport",
+        title: "Что делать на Passport",
+        ordered: true,
+        items: [
+          {
+            parts: ["Откройте ", { link: "app.passport.xyz", href: PASSPORT }, ", нажмите ", { btn: "Connect your wallet" }, " и выберите тот же кошелёк, которым поддерживаете. Подпишите сообщение (Sign in With Ethereum). Подпись бесплатна."],
+            shot: { ...SHOT.passportHome, alt: "Главная Passport: Collect Stamps, build your Unique Humanity Score of 20+, кнопка Connect your wallet" },
+          },
+          { parts: ["Подтвердите Stamps (штампы). Счёт складывается из подтверждённых штампов, и весят они очень по-разному (таблица ниже). Соцсети дают мало."] },
+          { parts: ["У кошелька есть история? Начните с ETH Activity: Passport смотрит историю кошелька в один клик."] },
+          { parts: ["Новый кошелёк без истории? Самый весомый штамп для него Government ID. У Passport есть бесплатный путь через паспорт с NFC-чипом (проверка на неделю); засчитает ли её Giveth, не проверено."] },
+          { parts: ["На главной странице Passport говорится про 20+. Giveth нужно 15+."] },
+          { parts: ["Вернитесь на giveth.io/qf и нажмите ", { btn: "Refresh Score" }, ". Готово, когда полоса пишет, что поддержка засчитывается в QF."] },
+        ],
+        table: {
+          head: ["Штамп", "Баллы"],
+          rows: stampRows("ru-RU", "история кошелька"),
+          source: ["Источник: ", { link: "веса штампов Passport", href: STAMP_WEIGHTS }, ", январь 2026, с округлением."],
+        },
+      },
+      {
+        id: "support",
+        title: "Поддержка по шагам",
+        ordered: true,
+        items: [
+          { parts: ["Нужно от $1 в одной из 7 сетей: Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon или Base, и немного на комиссию."] },
+          {
+            parts: ["Ищете конкретный проект? На giveth.io/qf есть маленькая лупа рядом с Explore 97 projects."],
+            shot: { ...SHOT.search, alt: "Explore 97 projects, справа маленькая кнопка с лупой" },
+          },
+          {
+            parts: ["Нажмите ", { btn: "Add to cart" }, " у каждого проекта, который хотите поддержать."],
+            shot: { ...SHOT.addToCart, alt: "Кнопка Add to cart" },
+          },
+          {
+            parts: ["Откройте корзину справа вверху."],
+            shot: { ...SHOT.cart, alt: "Значок корзины" },
+          },
+          { parts: ["Нажмите ", { btn: "Checkout To Donate" }, ". Выберите сеть и токен (", { btn: "Apply to all" }, " задаёт их для всех проектов), затем сумму."] },
+          { parts: ["Нажмите ", { btn: "Donate now" }, ". С USDC кошелёк спросит дважды: сначала разрешение, потом отправку."] },
+          { parts: ["Дождитесь «Donation successful»."] },
+          { parts: ["Вошли через почту или Google? Сначала подключите кошелёк."] },
+        ],
+      },
+      {
+        id: "know",
+        title: "Полезно знать",
+        ordered: false,
+        items: [
+          { parts: ["Поддержите 2–3 проекта, а не один: тот, кто поддержал только один, весит меньше."] },
+          { parts: ["Проверка нужна один раз за раунд, до его конца 10 января."] },
+          { parts: ["Хватает одного кошелька аккаунта."] },
+          { parts: ["От $5 ещё и розыгрыш GIVbacks от Giveth. На матчинг не влияет."] },
+        ],
+      },
     ],
-    tipTitle: "Поддержите 2–3 проекта",
-    tip: "Тот, кто поддержал только один, весит меньше.",
-    footnote: "От $5 ещё и розыгрыш GIVbacks от Giveth. На матчинг не влияет.",
-    imageAlt: "Гайд картинкой: три шага, чтобы поддержка попала в матчинг раунда Giveth Winter QF",
+    imageAlt: "Гайд картинкой (на английском): от $1 до матчинга за 3 шага в раунде Giveth Winter QF",
+    imageNote: "Картинка на английском.",
     download: "Скачать картинку",
     imageCaption: "Отправьте её своим сторонникам как есть.",
     linksTitle: "На Giveth",

@@ -1,4 +1,5 @@
-/* Giveth Winter QF donor guide: three numbered steps, step 3 marked as the key one, picture beside on wide screens. */
+/* Giveth Winter QF donor guide: three numbered steps (step 2 marked as the key one), the picture beside them on
+   wide screens, then the details: strip, Passport, supporting, good to know. */
 .qf {
   display: flex;
   flex-direction: column;
@@ -30,7 +31,6 @@
   color: var(--rb-muted);
 }
 .qf-cols,
-.qf-main,
 .qf-pic {
   display: flex;
   min-width: 0;
@@ -39,6 +39,7 @@
 }
 .qf-steps {
   display: flex;
+  min-width: 0;
   flex-direction: column;
   gap: 12px;
 }
@@ -64,7 +65,8 @@
   margin-bottom: 6px;
   font-size: 1.375rem;
 }
-.qf-step p {
+.qf-step p,
+.qf-items p {
   font-size: 1.0625rem;
   line-height: 1.6;
   overflow-wrap: anywhere;
@@ -88,9 +90,6 @@
   line-height: 1.4;
   color: var(--rb-subtle);
 }
-.qf-small li + li {
-  margin-top: 2px;
-}
 /* The step people miss: stronger edge and a tint, so it reads first when scanning. */
 .qf-step-key {
   border: 2px solid var(--rb-primary);
@@ -102,25 +101,78 @@
 }
 .qf-flag {
   margin-bottom: 6px;
+  white-space: normal;
 }
-.qf-tip {
-  display: grid;
-  grid-template-columns: 44px minmax(0, 1fr);
-  align-items: center;
-  gap: 14px;
-  padding: 14px 16px;
-}
-.qf-tip b {
+/* Screenshots of Giveth and Passport: shown no wider than their own size, framed so white edges don't melt away. */
+.qf-shot {
   display: block;
-  font-size: 1.1875rem;
-  font-weight: 500;
+  width: 100%;
+  height: auto;
+  margin-block: 10px;
+  border: 1px solid var(--rb-line);
+  border-radius: 8px;
+  background: #fff;
 }
-.qf-tip div > span {
-  font-size: 1rem;
+.qf-detail {
+  display: flex;
+  max-width: 760px;
+  flex-direction: column;
+  gap: 28px;
+  margin-top: 16px;
+}
+.qf-detail > h2 {
+  font-size: 1.875rem;
+}
+.qf-sec > h3 {
+  font-size: 1.5rem;
+}
+.qf-sec {
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}
+.qf-intro {
+  font-size: 1.0625rem;
   color: var(--rb-muted);
 }
-.qf .hint {
-  font-size: 0.9375rem;
+.qf-items {
+  padding: 4px 16px;
+}
+.qf-items > li {
+  padding: 12px 0;
+  border-top: 1px solid var(--rb-line);
+}
+.qf-items > li:first-child {
+  border-top: 0;
+}
+.qf-ol {
+  padding-left: 40px;
+  list-style: decimal;
+}
+.qf-ol > li::marker {
+  color: var(--rb-subtle);
+}
+.qf-table table {
+  width: 100%;
+  max-width: 420px;
+  border-collapse: separate;
+  border-spacing: 0;
+  overflow: hidden;
+  font-size: 1rem;
+}
+.qf-table th,
+.qf-table td {
+  padding: 8px 14px;
+  text-align: left;
+  border-top: 1px solid var(--rb-line);
+}
+.qf-table thead th {
+  border-top: 0;
+  font-weight: 600;
+  background: var(--rb-raised);
+}
+.qf-table th:last-child,
+.qf-table td:last-child {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .qf-links {
   display: flex;
@@ -152,7 +204,7 @@
 @media (min-width: 1024px) {
   .qf-cols {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 760px) 320px;
     align-items: start;
     gap: 32px;
   }
@@ -160,32 +212,4 @@
     position: sticky;
     top: calc(var(--rb-appbar-h) + 16px);
   }
-}
-.qf-inset {
-  display: block;
-  width: 100%;
-  max-width: 772px;
-  height: auto;
-  margin-block: 10px;
-  border: 1px solid var(--rb-line);
-  border-radius: 8px;
-}
-.qf-pp {
-  padding: 4px 16px 4px 40px;
-  list-style: decimal;
-}
-.qf-pp li {
-  padding: 10px 0;
-  border-top: 1px solid var(--rb-line);
-  font-size: 1.0625rem;
-  line-height: 1.6;
-}
-.qf-pp li:first-child {
-  border-top: 0;
-}
-.qf-pp li::marker {
-  color: var(--rb-subtle);
-}
-.qf #passport {
-  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
 }
