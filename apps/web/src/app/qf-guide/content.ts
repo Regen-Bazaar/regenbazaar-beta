@@ -60,7 +60,7 @@ const IMG = {
   search: { img: D + "g-search.jpg", w: 784, h: 64, wide: true },
   card: { img: D + "g-card.jpg", w: 411, h: 657 },
   cartMenu: { img: D + "g-cart-menu.jpg", w: 410, h: 372 },
-  cartLeft: { img: D + "g-cart-left.jpg", w: 845, h: 440, wide: true },
+  cartLeft: { img: D + "g-cart-left.jpg", w: 845, h: 440 },
   cartRight: { img: D + "g-cart-right.jpg", w: 423, h: 562 },
   passportHome: { img: D + "passport-home.png", w: 1420, h: 640 },
 };

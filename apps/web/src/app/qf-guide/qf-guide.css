@@ -178,9 +178,10 @@
   width: 100%;
   height: auto;
 }
-.qf-fig:not(.qf-fig-wide) .qf-frame {
+/* A screenshot is never shown wider than it was taken (no blur); on phones it shrinks to fit. */
+.qf-frame {
   align-self: flex-start;
-  max-width: 300px;
+  max-width: 100%;
 }
 .qf-fig figcaption {
   display: flex;

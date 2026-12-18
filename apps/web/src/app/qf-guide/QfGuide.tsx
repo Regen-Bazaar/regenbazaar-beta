@@ -43,7 +43,7 @@ function Shot({ fig, n }: { fig: Fig; n?: number }) {
     <figure className={`qf-fig${fig.wide ? " qf-fig-wide" : ""}`}>
       <div className="qf-frame">
         {/* eslint-disable-next-line @next/next/no-img-element -- static screenshot */}
-        <img src={fig.img} alt={fig.alt} width={fig.w} height={fig.h} loading="lazy" />
+        <img src={fig.img} alt={fig.alt} width={fig.w} height={fig.h} loading="lazy" style={{ maxWidth: fig.w }} />
       </div>
       <figcaption>
         {n !== undefined && (
