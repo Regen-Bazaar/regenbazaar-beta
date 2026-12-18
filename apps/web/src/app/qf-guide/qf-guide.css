@@ -161,3 +161,12 @@
     top: calc(var(--rb-appbar-h) + 16px);
   }
 }
+.qf-inset {
+  display: block;
+  width: 100%;
+  max-width: 772px;
+  height: auto;
+  margin-block: 10px;
+  border: 1px solid var(--rb-line);
+  border-radius: 8px;
+}

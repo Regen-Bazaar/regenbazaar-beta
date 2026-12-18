@@ -1,7 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { Icon } from "../../components/ui/Icon";
-import { GIVETH_DONOR_GUIDE, GIVETH_QF, IMAGES, RB_ON_GIVETH, TEXT, type Lang, type Part } from "./content";
+import { GIVETH_DONOR_GUIDE, GIVETH_QF, IMAGES, RB_ON_GIVETH, TEXT, type Inset, type Lang, type Part } from "./content";
 import "./qf-guide.css";
 
 const PATH: Record<Lang, string> = { en: "/qf-guide", ru: "/qf-guide/ru" };
@@ -31,6 +31,11 @@ function Line({ parts }: { parts: Part[] }) {
       )}
     </p>
   );
+}
+
+function Strip({ inset }: { inset: Inset }) {
+  // eslint-disable-next-line @next/next/no-img-element -- small static screenshot, shown at its own size
+  return <img src={inset.img} alt={inset.alt} width={inset.width} height={inset.height} className="qf-inset" />;
 }
 
 export function QfGuide({ lang }: { lang: Lang }) {
@@ -63,9 +68,13 @@ export function QfGuide({ lang }: { lang: Lang }) {
                 <div>
                   {s.flag && <span className="badge badge-gold qf-flag">{s.flag}</span>}
                   <h2>{s.title}</h2>
-                  {s.body.map((b, j) => (
-                    <Line key={j} parts={b} />
-                  ))}
+                  {s.body.map((b, j) =>
+                    Array.isArray(b) ? (
+                      <Line key={j} parts={b} />
+                    ) : (
+                      <Strip key={j} inset={b} />
+                    ),
+                  )}
                   {s.small.length > 0 && (
                     <ul className="qf-small">
                       {s.small.map((x) => (

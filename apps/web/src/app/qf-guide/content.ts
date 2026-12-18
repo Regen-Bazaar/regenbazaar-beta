@@ -5,6 +5,8 @@ export type Lang = "en" | "ru";
 
 // A step line: plain text, or a Giveth button name (shown as a button chip).
 export type Part = string | { btn: string };
+// A picture of Giveth's own interface shown inside a step (a screenshot, not a logo).
+export type Inset = { img: string; alt: string; width: number; height: number };
 
 export type GuideText = {
   htmlLang: string;
@@ -13,7 +15,7 @@ export type GuideText = {
   round: string;
   h1: string;
   lead: string;
-  steps: { title: string; flag?: string; body: Part[][]; small: string[] }[];
+  steps: { title: string; flag?: string; body: (Part[] | Inset)[]; small: string[] }[];
   tipTitle: string;
   tip: string;
   footnote: string;
@@ -31,6 +33,7 @@ export type GuideText = {
 
 export const GIVETH_QF = "https://giveth.io/qf";
 export const GIVETH_DONOR_GUIDE = "https://giveth.notion.site/For-Donors-4083ab28d48c80baa9cdffb2e5d20fa3";
+const STRIP = "/qf-guide/giveth-strip.png";
 export const RB_ON_GIVETH = "https://www.giveth.io/project/regen-bazaar-tokenize-and-buy-real-world-impact";
 
 // Guide pictures in /public/qf-guide. Empty until the final picture is approved: the picture block is hidden.
@@ -72,8 +75,9 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Get matched",
         flag: "The step people miss",
         body: [
-          ["Sign in with your wallet. At the top of giveth.io/qf click ", { btn: "Check Eligibility" }, ". For most wallets it's one click (Giveth checks the wallet's on-chain history)."],
-          ["New or empty wallet (e.g. one made by email or Google sign-in)? ", { btn: "Go to Passport" }, " → build a score of 15+ → ", { btn: "Refresh Score" }, "."],
+          ["A separate check on giveth.io/qf, not in the checkout. Sign in with your wallet and find the thin strip under the menu:"],
+          { img: STRIP, alt: "Top of giveth.io: a thin strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          ["It says ", { btn: "Check Eligibility" }, "? Click it. It says ", { btn: "Go to Passport" }, "? Build a score of 15+ there, come back, click ", { btn: "Refresh Score" }, "."],
         ],
         small: ["Once per round, before Jan 10. Works after you give too.", "One wallet per account is enough."],
       },
@@ -124,8 +128,9 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Попадите в матчинг",
         flag: "Шаг, который пропускают",
         body: [
-          ["Войдите кошельком. Наверху giveth.io/qf нажмите ", { btn: "Check Eligibility" }, ". Для большинства кошельков это один клик (Giveth смотрит историю кошелька в блокчейне)."],
-          ["Новый или пустой кошелёк (например, созданный при входе через почту или Google)? ", { btn: "Go to Passport" }, " → счёт 15+ → ", { btn: "Refresh Score" }, "."],
+          ["Это отдельная проверка на giveth.io/qf, в оформлении поддержки её нет. Войдите кошельком и найдите узкую полосу под меню:"],
+          { img: STRIP, alt: "Верх giveth.io: узкая полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          ["Там написано ", { btn: "Check Eligibility" }, "? Нажмите. Написано ", { btn: "Go to Passport" }, "? Наберите там счёт 15+, вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
         ],
         small: ["Один раз за раунд, до 10 января. Можно и после поддержки.", "Хватает одного кошелька аккаунта."],
       },
