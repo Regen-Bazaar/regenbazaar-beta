@@ -207,11 +207,11 @@ export default async function Guide({ searchParams }: { searchParams: Promise<{ 
                       <li>Pick one cleanup that DeCleanup has approved and note its number and chain, Celo or Base.</li>
                       <li>Connect the wallet that submitted it, or the one that owns the Safe DeCleanup made for you. Sales are paid to this wallet.</li>
                       <li>Switch the site to Celo Sepolia and describe the cleanup. Write its number and chain in the text.</li>
-                      <li>As proof, link its record on the DeCleanup site or on the block explorer. The validator checks it on the chain before listing.</li>
+                      <li>As proof, link its record on the DeCleanup site or on the block explorer. Before listing, Regen Bazaar reads DeCleanup&apos;s approval from the chain.</li>
                     </ol>
                     <Link href="/methodology#decleanup" className="textlink">
                       <Icon name="ruler" />
-                      How a DeCleanup cleanup is checked
+                      How a DeCleanup cleanup is listed
                     </Link>
                   </div>
                   <p className="hint">

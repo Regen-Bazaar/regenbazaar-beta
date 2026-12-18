@@ -326,12 +326,15 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
             <div className="card sc-card">
               <Pairs
                 rows={[
-                  ["DeCleanup", "its verifier looks at the before and after photos and approves the cleanup; the approval is written on Celo, or on Base for cleanups recorded there"],
+                  [
+                    "DeCleanup",
+                    "verifies the cleanup itself: that it took place and what was collected, with the before and after photos as part of the check; the approval is written on Celo, or on Base for cleanups recorded there",
+                  ],
                   [
                     "Regen Bazaar",
                     "reads that approval from the chain and checks that the impact creator's wallet submitted the cleanup, or owns the Safe that did, and that neither the cleanup nor its photos are listed here already",
                   ],
-                  ["Kilograms", "the number written down by whoever organised the cleanup; neither DeCleanup nor Regen Bazaar has weighed the waste"],
+                  ["Kilograms", "the amount the organiser reported in DeCleanup's impact form, which is part of what DeCleanup verifies"],
                   [
                     "Proof level",
                     `two photos and one verifier fit level 1, which multiplies the price by ${PROOF_FACTORS.P1}. Level 2 needs a checked date and place. Level 3 needs the amount confirmed: a photo of all the bags or of the scale that DeCleanup's verifier accepted. The validator decides`,

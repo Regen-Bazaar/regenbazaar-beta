@@ -31,7 +31,7 @@ export function CameThrough({ partner, record, onSale }: { partner: PublicPartne
             </span>
             <div>
               <b>Verified by {partner.name}</b>
-              <span className="label">Its verifier approved the photos. Open the record on {record.explorer}</span>
+              <span className="label">Its approval is on the chain. Open the record on {record.explorer}</span>
             </div>
             <Icon name="out" />
           </a>

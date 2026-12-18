@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 const FLOW: [IconName, string, string][] = [
   ["users", "People", "do the work"],
   ["list", "Partner", "keeps the record"],
-  ["shield", "Validator", "checks the proof"],
+  ["shield", "Check", "by the partner or a validator"],
   ["store", "Buyer", "buys editions"],
 ];
 const JOIN: [IconName, string, string][] = [
