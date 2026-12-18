@@ -23,6 +23,7 @@ export interface Retry {
   chats: string[]; // chats that did not get the message
   html: string;
   since: number;
+  ackId?: string; // a missed alert: sent again with its button while it is still open
 }
 export interface State {
   v: 1;

@@ -48,7 +48,7 @@ async function retryMissed(ctx: Ctx): Promise<void> {
   for (const r of ctx.state.retry) {
     if (ctx.nowSec - r.since > 6 * 3600) continue; // give up quietly; the daily message shows a chat that keeps failing
     try {
-      const d = await sendAll(ctx.f, ctx.env, r.html, undefined, r.chats);
+      const d = await sendAll(ctx.f, ctx.env, r.html, r.ackId && ctx.state.alerts[r.ackId] ? r.ackId : undefined, r.chats);
       if (d.failed.length) keep.push({ ...r, chats: d.failed });
     } catch {
       keep.push(r);
@@ -77,7 +77,7 @@ async function openAlert(ctx: Ctx, key: string, html: string, every?: number): P
   if (ctx.state.alerts[id] || ctx.state.sent[key]) return;
   const sent = await sendAll(ctx.f, ctx.env, html, id);
   ctx.state.alerts[id] = { key, html, chats: sent.map((s) => ({ chat: s.chat, messageId: s.messageId })), lastSent: ctx.nowSec, count: 1, ...(every ? { every } : {}) };
-  if (sent.failed.length) ctx.state.retry.push({ chats: sent.failed, html, since: ctx.nowSec }); // the button comes with the next repeat
+  if (sent.failed.length) ctx.state.retry.push({ chats: sent.failed, html, since: ctx.nowSec, ackId: id });
   ctx.state.sent[key] = ctx.nowSec;
   ctx.dirty = true;
   ctx.sentCount++;
