@@ -148,7 +148,7 @@ export default async function PartnerPage({ params }: Props) {
                   <b>Regen Bazaar</b>
                   <span className="label">
                     {p.kind === "verifying"
-                      ? `Lists for sale the ${noun}s that ${p.name} has verified, each ${noun} once.`
+                      ? `Lists for sale what ${p.name} has verified, each ${noun} once.`
                       : "A validator checks the proof of every impact and sets its proof level."}
                   </span>
                 </div>

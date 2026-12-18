@@ -337,7 +337,7 @@ export default async function Methodology({ searchParams }: { searchParams: Prom
                   ["Kilograms", "the amount the organiser reported in DeCleanup's impact form, which is part of what DeCleanup verifies"],
                   [
                     "Proof level",
-                    `two photos and one verifier fit level 1, which multiplies the price by ${PROOF_FACTORS.P1}. Level 2 needs a checked date and place. Level 3 needs the amount confirmed: a photo of all the bags or of the scale that DeCleanup's verifier accepted. The validator decides`,
+                    `a cleanup DeCleanup has verified fits level 1, which multiplies the price by ${PROOF_FACTORS.P1}. Level 2 needs a checked date and place. Level 3 needs the amount confirmed: a photo of all the bags or of the scale that DeCleanup's verifier accepted. The validator decides`,
                   ],
                   ["Sale", "on Celo (during the beta on Celo Sepolia, a test network); 2.5% of each sale goes to DeCleanup as partner and 2.5% to the platform"],
                 ]}
