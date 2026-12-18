@@ -253,6 +253,13 @@
       "when": 1797030000000,
       "tag": "0035_attestation_claims",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797040000000,
+      "tag": "0036_decleanup_verifies",
+      "breakpoints": true
     }
   ]
 }
