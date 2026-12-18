@@ -1,0 +1,163 @@
+/* Giveth Winter QF donor guide: three numbered steps, step 3 marked as the key one, picture beside on wide screens. */
+.qf {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 1120px;
+  padding-block: 20px 32px;
+}
+.qf-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+}
+.qf-round {
+  font-size: 1rem;
+  color: var(--rb-subtle);
+}
+.qf-lang {
+  width: 112px;
+}
+.qf > h1 {
+  max-width: 24ch;
+  font-size: clamp(1.75rem, 1.2rem + 2.2vw, 2.75rem);
+}
+.qf-lead {
+  font-size: 1.25rem;
+  line-height: 1.35;
+  color: var(--rb-muted);
+}
+.qf-cols,
+.qf-main,
+.qf-pic {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 16px;
+}
+.qf-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.qf-step {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 14px;
+  padding: 16px;
+}
+.qf-n {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--rb-raised);
+  color: var(--rb-primary);
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  line-height: 1;
+}
+.qf-step h2 {
+  margin-bottom: 6px;
+  font-size: 1.375rem;
+}
+.qf-step p {
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.qf-step p + p {
+  margin-top: 8px;
+}
+.qf-btn {
+  display: inline-block;
+  padding: 0 0.5rem;
+  border: 1px solid var(--rb-line-strong);
+  border-radius: 8px;
+  background: var(--rb-bg);
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.qf-small {
+  margin-top: 10px;
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  color: var(--rb-subtle);
+}
+.qf-small li + li {
+  margin-top: 2px;
+}
+/* The step people miss: stronger edge and a tint, so it reads first when scanning. */
+.qf-step-key {
+  border: 2px solid var(--rb-primary);
+  background: linear-gradient(var(--rb-ok-tint), var(--rb-ok-tint)), var(--rb-surface);
+}
+.qf-step-key .qf-n {
+  background: var(--rb-primary);
+  color: var(--rb-on-primary);
+}
+.qf-flag {
+  margin-bottom: 6px;
+}
+.qf-tip {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+}
+.qf-tip b {
+  display: block;
+  font-size: 1.1875rem;
+  font-weight: 500;
+}
+.qf-tip div > span {
+  font-size: 1rem;
+  color: var(--rb-muted);
+}
+.qf .hint {
+  font-size: 0.9375rem;
+}
+.qf-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+.qf-links .btn {
+  white-space: normal;
+  text-align: center;
+}
+.qf-pic img {
+  width: 100%;
+  height: auto;
+}
+.qf-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 16px;
+  border-top: 1px solid var(--rb-line);
+  font-size: 0.9375rem;
+  color: var(--rb-subtle);
+}
+.qf-rb {
+  margin-top: 8px;
+}
+@media (min-width: 1024px) {
+  .qf-cols {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 360px;
+    align-items: start;
+    gap: 32px;
+  }
+  .qf-pic {
+    position: sticky;
+    top: calc(var(--rb-appbar-h) + 16px);
+  }
+}
