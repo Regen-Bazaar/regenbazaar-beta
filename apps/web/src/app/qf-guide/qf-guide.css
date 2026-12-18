@@ -186,3 +186,6 @@
 .qf-pp li::marker {
   color: var(--rb-subtle);
 }
+.qf #passport {
+  scroll-margin-top: calc(var(--rb-appbar-h) + 12px);
+}

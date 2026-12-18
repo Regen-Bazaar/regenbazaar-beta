@@ -24,9 +24,15 @@ function Line({ parts }: { parts: Part[] }) {
         typeof p === "string" ? (
           <span key={i}>{p}</span>
         ) : "href" in p ? (
-          <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="link">
-            {p.link}
-          </a>
+          p.href.startsWith("#") ? (
+            <a key={i} href={p.href} className="link">
+              {p.link}
+            </a>
+          ) : (
+            <a key={i} href={p.href} target="_blank" rel="noopener noreferrer" className="link">
+              {p.link}
+            </a>
+          )
         ) : (
           <span key={i} className="qf-btn">
             {p.btn}

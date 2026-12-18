@@ -49,15 +49,26 @@ export const TEXT: Record<Lang, GuideText> = {
   en: {
     htmlLang: "en",
     title: "How to support a project in the Giveth Winter QF Round so it gets matched",
-    description: "Three steps so your support of any project in the Giveth Winter QF Round counts for matching. Step 3 is the one people miss.",
+    description: "Three steps so your support of any project in the Giveth Winter QF Round counts for matching. Step 2, the eligibility check, is the one people miss.",
     round: "Giveth Winter QF Round · Dec 16 – Jan 10",
     h1: "How to support a project in the Giveth Winter QF Round so it gets matched",
-    lead: "Support any project in 3 steps. Don't skip step 3.",
+    lead: "From $1 to matched in 3 steps.",
     steps: [
       {
         title: "Get a wallet ready",
         body: [["A crypto wallet with $1 or more on Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon or Base, plus a little for the network fee."]],
         small: [],
+      },
+      {
+        title: "Get eligible",
+        flag: "Before you give · the step people miss",
+        body: [
+          ["A separate check on giveth.io/qf, not in the checkout. Sign in with your wallet and find the thin strip under the menu:"],
+          { img: STRIP, alt: "Top of giveth.io: a thin strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          ["It says ", { btn: "Check Eligibility" }, "? Click it. It says ", { btn: "Go to Passport" }, "? Get 15+ there, come back, click ", { btn: "Refresh Score" }, "."],
+          [{ link: "What to do on Passport", href: "#passport" }],
+        ],
+        small: ["Once per round, before Jan 10.", "One wallet per account is enough."],
       },
       {
         title: "Support",
@@ -72,17 +83,7 @@ export const TEXT: Record<Lang, GuideText> = {
             ".",
           ],
         ],
-        small: ['USDC asks your wallet twice. Wait for "Donation successful".', "Signed in with email or Google? Connect a wallet first."],
-      },
-      {
-        title: "Get matched",
-        flag: "The step people miss",
-        body: [
-          ["A separate check on giveth.io/qf, not in the checkout. Sign in with your wallet and find the thin strip under the menu:"],
-          { img: STRIP, alt: "Top of giveth.io: a thin strip under the menu says Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
-          ["It says ", { btn: "Check Eligibility" }, "? Click it. It says ", { btn: "Go to Passport" }, "? Build a score of 15+ there, come back, click ", { btn: "Refresh Score" }, "."],
-        ],
-        small: ["Once per round, before Jan 10. Works after you give too.", "One wallet per account is enough."],
+        small: ['Wait for "Donation successful".', "USDC asks your wallet twice.", "Signed in with email or Google? Connect a wallet first."],
       },
     ],
     passportTitle: "What to do on Passport",
@@ -112,15 +113,26 @@ export const TEXT: Record<Lang, GuideText> = {
   ru: {
     htmlLang: "ru",
     title: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
-    description: "Три шага, чтобы ваша поддержка любого проекта раунда Giveth Winter QF засчиталась в матчинг. Шаг 3 обычно пропускают.",
+    description: "Три шага, чтобы ваша поддержка любого проекта раунда Giveth Winter QF засчиталась в матчинг. Шаг 2, проверку, обычно пропускают.",
     round: "Раунд Giveth Winter QF · 16 дек – 10 янв",
     h1: "Как поддержать проект в раунде Giveth Winter QF, чтобы поддержка попала в матчинг",
-    lead: "Поддержать любой проект за 3 шага. Не пропустите шаг 3.",
+    lead: "От $1 до матчинга за 3 шага.",
     steps: [
       {
         title: "Подготовьте кошелёк",
         body: [["Криптокошелёк, на нём от $1 в сети Ethereum, Gnosis, Optimism, Arbitrum, Celo, Polygon или Base и немного на комиссию сети."]],
         small: [],
+      },
+      {
+        title: "Пройдите проверку",
+        flag: "До поддержки · шаг, который пропускают",
+        body: [
+          ["Это отдельная проверка на giveth.io/qf, в оформлении поддержки её нет. Войдите кошельком и найдите узкую полосу под меню:"],
+          { img: STRIP, alt: "Верх giveth.io: узкая полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
+          ["Там написано ", { btn: "Check Eligibility" }, "? Нажмите. Написано ", { btn: "Go to Passport" }, "? Наберите там 15+, вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
+          [{ link: "Что делать на Passport", href: "#passport" }],
+        ],
+        small: ["Один раз за раунд, до 10 января.", "Хватает одного кошелька аккаунта."],
       },
       {
         title: "Поддержите",
@@ -135,17 +147,7 @@ export const TEXT: Record<Lang, GuideText> = {
             ".",
           ],
         ],
-        small: ["С USDC кошелёк спросит дважды. Дождитесь «Donation successful».", "Вошли через почту или Google? Сначала подключите кошелёк."],
-      },
-      {
-        title: "Попадите в матчинг",
-        flag: "Шаг, который пропускают",
-        body: [
-          ["Это отдельная проверка на giveth.io/qf, в оформлении поддержки её нет. Войдите кошельком и найдите узкую полосу под меню:"],
-          { img: STRIP, alt: "Верх giveth.io: узкая полоса под меню, в ней Go to Passport to make your donations eligible for QF (score 15+), then click Refresh Score", width: 772, height: 134 },
-          ["Там написано ", { btn: "Check Eligibility" }, "? Нажмите. Написано ", { btn: "Go to Passport" }, "? Наберите там счёт 15+, вернитесь, нажмите ", { btn: "Refresh Score" }, "."],
-        ],
-        small: ["Один раз за раунд, до 10 января. Можно и после поддержки.", "Хватает одного кошелька аккаунта."],
+        small: ["Дождитесь «Donation successful».", "С USDC кошелёк спросит дважды.", "Вошли через почту или Google? Сначала подключите кошелёк."],
       },
     ],
     passportTitle: "Что делать на Passport",
