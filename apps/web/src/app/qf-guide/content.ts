@@ -72,8 +72,8 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Get matched",
         flag: "The step people miss",
         body: [
-          ["Sign in with your wallet. At the top of giveth.io/qf click ", { btn: "Check Eligibility" }, ". For most people that's it."],
-          ["Not eligible? ", { btn: "Go to Passport" }, " → stamps until your score is 15+ → ", { btn: "Refresh Score" }, "."],
+          ["Sign in with your wallet. At the top of giveth.io/qf click ", { btn: "Check Eligibility" }, ". For most wallets it's one click (Giveth checks the wallet's on-chain history)."],
+          ["New or empty wallet (e.g. one made by email or Google sign-in)? ", { btn: "Go to Passport" }, " → build a score of 15+ → ", { btn: "Refresh Score" }, "."],
         ],
         small: ["Once per round, before Jan 10. Works after you give too.", "One wallet per account is enough."],
       },
@@ -124,8 +124,8 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Попадите в матчинг",
         flag: "Шаг, который пропускают",
         body: [
-          ["Войдите кошельком. Наверху giveth.io/qf нажмите ", { btn: "Check Eligibility" }, ". Обычно этого хватает."],
-          ["Не прошло? ", { btn: "Go to Passport" }, " → штампы до 15+ → ", { btn: "Refresh Score" }, "."],
+          ["Войдите кошельком. Наверху giveth.io/qf нажмите ", { btn: "Check Eligibility" }, ". Для большинства кошельков это один клик (Giveth смотрит историю кошелька в блокчейне)."],
+          ["Новый или пустой кошелёк (например, созданный при входе через почту или Google)? ", { btn: "Go to Passport" }, " → счёт 15+ → ", { btn: "Refresh Score" }, "."],
         ],
         small: ["Один раз за раунд, до 10 января. Можно и после поддержки.", "Хватает одного кошелька аккаунта."],
       },
