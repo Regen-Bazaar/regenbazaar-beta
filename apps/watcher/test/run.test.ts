@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ADDR, ANASTASIA, CHAIN, EV, FakeKV, PAUL, SALE, TIMELOCK, TOKEN, TOKEN_SECRET, World, cfg, grantCall, hash, mkEnv, mkLog } from "./helpers.ts";
+import { ADDR, ANASTASIA, attestation, CHAIN, EV, FakeKV, PAUL, SALE, TIMELOCK, TOKEN, TOKEN_SECRET, World, cfg, grantCall, hash, mkEnv, mkLog } from "./helpers.ts";
 import { runOnce } from "../src/run.ts";
 import { handleTelegram } from "../src/webhook.ts";
 
@@ -97,6 +97,15 @@ test("site made the record but did not list it: warning, not a forged alert", as
   await run(w, env);
   assert.match(w.textsTo(PAUL)[0], /листинга нет/);
   assert.ok(!w.texts().some((x) => x.includes("ПОДДЕЛКУ")));
+  // the approval is repeated and reuses the record: the confirmation request still comes, the warning does not repeat
+  w.advance(600, 10);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 1);
+  w.listings.set(UID.toLowerCase(), { listed: true, siteMade: true });
+  w.advance(60, 1);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).length, 2);
+  assert.match(w.textsTo(PAUL)[1], /подтвердите/);
 });
 
 test("site unreachable: the alert still goes out and says the listing could not be checked; later it resolves", async () => {
@@ -282,22 +291,23 @@ test("Telegram down: the event is kept and sent on a later run, once", async () 
   assert.equal(w.textsTo(ANASTASIA).length, 1);
 });
 
-test("the daily 'I am alive' message arrives once a day, after the set hour", async () => {
+test("no daily message while all is well; a daily reminder while something is still wrong", async () => {
   const w = new World();
   const env = mkEnv();
   await run(w, env);
   assert.equal(w.sends.length, 0);
   w.advance(3.5 * 3600, 100); // 06:30 UTC
   await run(w, env);
-  const alive = () => w.textsTo(PAUL).filter((x) => /Я жив/.test(x));
-  assert.equal(alive().length, 1);
-  assert.match(alive()[0], /Celo Sepolia: head/);
-  w.advance(600, 10);
-  await run(w, env);
-  assert.equal(alive().length, 1);
+  assert.equal(w.sends.length, 0, "silent when all is well");
+  const reminders = () => w.textsTo(PAUL).filter((x) => /Не всё исправлено/.test(x));
+  w.balances.set(cfg.chains[0].gasWallets[1].address.toLowerCase(), 1000n);
   w.advance(86400, 1000);
   await run(w, env);
-  assert.equal(alive().length, 2);
+  assert.equal(reminders().length, 1);
+  assert.match(reminders()[0], /still failing: gas:/);
+  w.advance(600, 10);
+  await run(w, env);
+  assert.equal(reminders().length, 1, "once a day");
 });
 
 test("the bot token and node urls never appear in a message, a log line or a thrown error", async () => {
@@ -386,4 +396,96 @@ test("while catching up the place is saved every run, so each run reads new bloc
   w.advance(60, 1);
   await run(w, env);
   assert.ok(state(env).cursors[String(CHAIN.chainId)] > first, "the saved cursor moved on the next run");
+});
+
+const CREATOR = "0x8c55639566af10424c47f3ad464748ef308d73e0";
+const listed = { listed: true, siteMade: true, submissionId: "11111111-2222-3333-4444-555555555555" };
+
+test("a new record shows what the chain says and comes again every 4 hours until a person confirms it", async () => {
+  const w = new World();
+  const env = mkEnv();
+  w.logs.push(attested());
+  w.listings.set(UID.toLowerCase(), listed);
+  w.claims.set(UID.toLowerCase(), attestation(UID, { creator: CREATOR, iv: 12505n * 10n ** 17n, proof: 3, partner: ADDR(0xbeef), editions: 100n, min: 4_625_000n }));
+  const asks = () => w.sends.filter((s) => s.chat === PAUL && s.text.includes("подтвердите"));
+  await run(w, env);
+  const [m] = asks();
+  for (const part of [CREATOR, "Impact Value 1250.5,", "P3", "до 100 шт. не дешевле 4.625 USD", ADDR(0xbeef)]) assert.ok(m.text.includes(part), `${part} in ${m.text}`);
+  const id = /ack:([0-9a-f]{10})/.exec(JSON.stringify(m.markup))![1];
+  w.advance(3 * 3600, 5);
+  await run(w, env);
+  assert.equal(asks().length, 1, "not before 4 hours");
+  w.advance(3600, 5);
+  await run(w, env);
+  assert.equal(asks().length, 2);
+  await hook(w, env, { id: "cb", from: { id: 111 }, data: `ack:${id}`, message: { message_id: 101, chat: { id: 111 } } });
+  w.advance(5 * 3600, 5);
+  await run(w, env);
+  assert.equal(asks().length, 2, "confirmed");
+});
+
+test("when no node can read the record, the message goes out after the grace time and says so", async () => {
+  const w = new World();
+  const env = mkEnv();
+  w.logs.push(attested());
+  w.listings.set(UID.toLowerCase(), listed);
+  w.callsFail = true;
+  await run(w, env);
+  assert.equal(w.sends.length, 0);
+  w.advance(310, 5);
+  await run(w, env);
+  assert.match(w.textsTo(PAUL)[0], /прочитать из сети не удалось/);
+});
+
+const sold = (amount: bigint, total: bigint) =>
+  mkLog(SALE, EV.Sold, { tokenId: BigInt(UID), payer: ADDR(1), recipient: ADDR(1), amount, currency: ADDR(0xc0), payout: { total, creatorPaid: total, platformPaid: 0n, partnerPaid: 0n, beneficiary: ADDR(3), partner: ADDR(0) } }, 995);
+
+test("a sale at or above the approved price is silent, a cheaper one raises a repeating alert", async () => {
+  for (const [amount, total, alarm] of [[3n, 30_000_000n, false], [3n, 30_000_003n, false], [3n, 15_000_000n, true], [1n, 12_000_000n, false], [1n, 9_999_999n, true]] as const) {
+    const w = new World();
+    const env = mkEnv();
+    w.claims.set(UID.toLowerCase(), attestation(UID, { creator: CREATOR, iv: 1n, min: 5_000_000n }));
+    w.logs.push(sold(amount, total));
+    await run(w, env);
+    assert.equal(w.textsTo(PAUL).length, alarm ? 1 : 0, String(total));
+    if (alarm) assert.match(w.textsTo(PAUL)[0], /дешевле одобренной цены/);
+    w.advance(310, 5);
+    await run(w, env);
+    assert.equal(w.textsTo(PAUL).length, alarm ? 2 : 0);
+  }
+});
+
+test("a revision 4 sale has no recorded minimum and is not judged", async () => {
+  const w = new World();
+  w.claims.set(UID.toLowerCase(), attestation(UID, { creator: CREATOR, iv: 1n }, false));
+  w.logs.push(sold(1n, 1n));
+  await run(w, mkEnv());
+  assert.equal(w.sends.length, 0);
+});
+
+test("a sale whose record no node can read now is looked at again, not skipped", async () => {
+  const w = new World();
+  const env = mkEnv();
+  w.claims.set(UID.toLowerCase(), attestation(UID, { creator: CREATOR, iv: 1n, min: 5_000_000n }));
+  w.logs.push(sold(1n, 5_000_000n));
+  w.callsFail = true;
+  await run(w, env);
+  assert.equal(w.sends.length, 0);
+  w.callsFail = false;
+  w.advance(60, 1);
+  await run(w, env);
+  assert.equal(w.textsTo(PAUL).filter((x) => /дешевле одобренной цены/.test(x)).length, 1);
+});
+
+test("a change of a Safe's owners or threshold reaches Telegram, whatever the Safe version", async () => {
+  const w = new World();
+  w.logs.push(
+    mkLog(TIMELOCK, EV.AddedOwner, { owner: ADDR(0xa1) }, 993, 0),
+    mkLog(TIMELOCK, EV.AddedOwnerOld, { owner: ADDR(0xa2) }, 993, 1),
+    mkLog(TIMELOCK, EV.ChangedThreshold, { threshold: 1n }, 994, 0),
+  );
+  await run(w, mkEnv());
+  const t = w.textsTo(PAUL);
+  assert.equal(t.length, 3);
+  assert.ok(t[0].includes(ADDR(0xa1)) && t[1].includes(ADDR(0xa2)) && t[2].includes("ChangedThreshold: 1"), t.join(" | "));
 });

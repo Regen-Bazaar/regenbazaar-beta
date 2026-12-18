@@ -2,10 +2,11 @@
 // Worker storage. No keys, no transactions, nothing from our server's database.
 import { CONFIG, type ChainConfig, type Env, type WatcherConfig } from "./config.ts";
 import {
-  OWN_TOPICS, ROLE_NAMES, SELECTOR_SIGNATURE, TOPIC, addrOf, decodeCallScheduled, decodeReason, describeCall, numOf, word, type CallInfo, type RawLog,
+  OWN_TOPICS, ROLE_NAMES, SAFE_CHANGES, SELECTOR_SIGNATURE, TOPIC, addrOf, decimal, decodeCallScheduled, decodeReason, describeCall, numOf, soldAtApprovedPrice, word,
+  type CallInfo, type Claim, type RawLog,
 } from "./events.ts";
 import { link, msg } from "./messages.ts";
-import { balanceOf, blockNumber, blockTime, getLogs, rpcUrls, type Fetch } from "./rpc.ts";
+import { balanceOf, blockNumber, blockTime, getLogs, readClaim, rpcUrls, type Fetch } from "./rpc.ts";
 import { nameServers, siteListing, siteStatus } from "./site.ts";
 import { loadState, saveState, type State } from "./state.ts";
 import { chatIds, sendAll } from "./telegram.ts";
@@ -47,7 +48,7 @@ async function retryMissed(ctx: Ctx): Promise<void> {
   for (const r of ctx.state.retry) {
     if (ctx.nowSec - r.since > 6 * 3600) continue; // give up quietly; the daily message shows a chat that keeps failing
     try {
-      const d = await sendAll(ctx.f, ctx.env, r.html, undefined, r.chats);
+      const d = await sendAll(ctx.f, ctx.env, r.html, r.ackId && ctx.state.alerts[r.ackId] ? r.ackId : undefined, r.chats);
       if (d.failed.length) keep.push({ ...r, chats: d.failed });
     } catch {
       keep.push(r);
@@ -71,11 +72,12 @@ async function alertId(key: string): Promise<string> {
 }
 
 /** A message that repeats until an approved chat presses the button. */
-async function openAlert(ctx: Ctx, key: string, html: string): Promise<void> {
+async function openAlert(ctx: Ctx, key: string, html: string, every?: number): Promise<void> {
   const id = await alertId(key);
   if (ctx.state.alerts[id] || ctx.state.sent[key]) return;
   const sent = await sendAll(ctx.f, ctx.env, html, id);
-  ctx.state.alerts[id] = { key, html, chats: sent.map((s) => ({ chat: s.chat, messageId: s.messageId })), lastSent: ctx.nowSec, count: 1 };
+  ctx.state.alerts[id] = { key, html, chats: sent.map((s) => ({ chat: s.chat, messageId: s.messageId })), lastSent: ctx.nowSec, count: 1, ...(every ? { every } : {}) };
+  if (sent.failed.length) ctx.state.retry.push({ chats: sent.failed, html, since: ctx.nowSec, ackId: id });
   ctx.state.sent[key] = ctx.nowSec;
   ctx.dirty = true;
   ctx.sentCount++;
@@ -90,7 +92,7 @@ async function repeatAlerts(ctx: Ctx): Promise<void> {
       await ctx.env.STATE.delete(`ack:${id}`);
       continue;
     }
-    if (ctx.nowSec - a.lastSent < ctx.cfg.repeatSec) continue;
+    if (ctx.nowSec - a.lastSent < (a.every ?? ctx.cfg.repeatSec)) continue;
     const sent = await sendAll(ctx.f, ctx.env, `${a.html}\n🔁 ×${a.count + 1}`, id);
     a.chats = sent.map((s) => ({ chat: s.chat, messageId: s.messageId }));
     a.lastSent = ctx.nowSec;
@@ -145,7 +147,12 @@ async function handleLog(ctx: Ctx, c: ChainConfig, log: RawLog, names: Map<strin
     }
     return;
   }
-  if (t0 === TOPIC.Paused || t0 === TOPIC.Unpaused) {
+  if (t0 === TOPIC.Sold) {
+    await checkSale(ctx, c, log, key, pin);
+  } else if (t0 && SAFE_CHANGES[t0]) {
+    const value = log.topics[1] ?? word(log.data, 0);
+    await notify(ctx, key, msg(lang, "safeChanged", { ...base, what: SAFE_CHANGES[t0], value: t0 === TOPIC.ChangedThreshold ? numOf(value).toString() : addrOf(value) }));
+  } else if (t0 === TOPIC.Paused || t0 === TOPIC.Unpaused) {
     await notify(ctx, key, msg(lang, t0 === TOPIC.Paused ? "paused" : "unpaused", { ...base, by: short(addrOf(word(log.data, 0))) }));
   } else if (t0 === TOPIC.RoleGranted || t0 === TOPIC.RoleRevoked) {
     const role = ROLE_NAMES[log.topics[1].toLowerCase()] ?? short(log.topics[1]);
@@ -183,6 +190,22 @@ async function handleLog(ctx: Ctx, c: ChainConfig, log: RawLog, names: Map<strin
       ...base, coin: short(addrOf(log.topics[1])), state: numOf(word(log.data, 0)) ? (lang === "ru" ? "разрешена" : "allowed") : (lang === "ru" ? "запрещена" : "removed"),
     }));
   }
+}
+
+/** Generation 5 only: earlier records hold no minimum price to compare with. */
+async function checkSale(ctx: Ctx, c: ChainConfig, log: RawLog, key: string, pin: number): Promise<void> {
+  const uid = log.topics[1]?.toLowerCase();
+  if (!uid || log.data.length < 2 + 64 * 3) return;
+  const claim = await readClaim(ctx.f, ctx.env, c, uid, pin);
+  if (!claim?.sale) return;
+  const amount = numOf(word(log.data, 0));
+  const total = numOf(word(log.data, 2));
+  const decimals = c.coinDecimals?.[addrOf(word(log.data, 1))] ?? 6;
+  if (soldAtApprovedPrice(total, amount, decimals, claim.sale.minPriceUsd)) return;
+  await openAlert(ctx, `price:${key}`, msg(ctx.cfg.lang, "soldPrice", {
+    chain: c.name, _tx: txLink(c, log.transactionHash), uid, n: amount, paid: decimal(total, decimals),
+    min: decimal(claim.sale.minPriceUsd, 6), expected: decimal(2n * claim.sale.minPriceUsd, 6),
+  }));
 }
 
 function describe(call: CallInfo): string {
@@ -246,6 +269,17 @@ async function scanOn(ctx: Ctx, c: ChainConfig, pin: number): Promise<void> {
 
 // ---------- new impact records ----------
 
+/** The facts a person compares with what was approved. They come from the chain: a stolen server can say anything. */
+function facts(ctx: Ctx, claim: Claim | null): string {
+  const lang = ctx.cfg.lang;
+  if (!claim) return msg(lang, "factsNone");
+  return msg(lang, "facts", {
+    creator: claim.creator, iv: decimal(claim.impactValue, 18), proof: claim.proofLevel,
+    _sale: claim.sale ? msg(lang, "factsSale", { n: claim.sale.maxEditions, min: decimal(claim.sale.minPriceUsd, 6) }) : "",
+    _partner: claim.partner ? msg(lang, "factsPartner", { partner: claim.partner }) : "",
+  });
+}
+
 async function processPending(ctx: Ctx): Promise<void> {
   const lang = ctx.cfg.lang;
   let asked = 0;
@@ -271,12 +305,24 @@ async function processPending(ctx: Ctx): Promise<void> {
       continue;
     }
     if (r.listed) {
+      let claim: Claim | null = null;
+      try {
+        claim = await readClaim(ctx.f, ctx.env, c, p.uid);
+      } catch {
+        if (age < ctx.cfg.graceSec) continue; // no node answers now: try again before sending it without the facts
+      }
       const site = r.submissionId ? link(`${ctx.cfg.site}/submission/${r.submissionId}`, "impact page") : link(ctx.cfg.site, "site");
-      await notify(ctx, `impact:${pk}`, msg(lang, "impactListed", { chain: c.name, _tx: tx, _site: site, _onSale: r.onSaleFrom ? (lang === "ru" ? `В продаже с ${r.onSaleFrom} UTC.` : `On sale from ${r.onSaleFrom} UTC.`) : "" }));
+      await openAlert(ctx, `impact:${pk}`, msg(lang, "impactListed", { chain: c.name, _tx: tx, _site: site, _facts: facts(ctx, claim), hours: ctx.cfg.confirmSec / 3600, _onSale: r.onSaleFrom ? (lang === "ru" ? `В продаже с ${r.onSaleFrom} UTC.` : `On sale from ${r.onSaleFrom} UTC.`) : "" }), ctx.cfg.confirmSec);
     } else if (age < ctx.cfg.graceSec) {
       continue; // the site writes the listing right after the record: give it a few minutes
     } else if (r.siteMade) {
-      await notify(ctx, `impact:${pk}`, msg(lang, "impactNoListing", { chain: c.name, _tx: tx }));
+      // A repeated approval reuses this record without a new chain event: keep watching, so the confirmation still comes.
+      await notify(ctx, `impact-nolisting:${pk}`, msg(lang, "impactNoListing", { chain: c.name, _tx: tx }));
+      if (!p.unchecked) {
+        p.unchecked = true; // already told: no "never checked" message when it is finally dropped
+        ctx.dirty = true;
+      }
+      continue;
     } else {
       await openAlert(ctx, `impact:${pk}`, msg(lang, "forged", { chain: c.name, _tx: tx, uid: p.uid }));
     }
@@ -350,11 +396,19 @@ async function dailyAlive(ctx: Ctx): Promise<void> {
   const d = new Date(ctx.nowSec * 1000);
   const today = d.toISOString().slice(0, 10);
   if (d.getUTCHours() < ctx.cfg.dailyHourUtc || ctx.state.lastAliveDay === today) return;
-  const open = Object.keys(ctx.state.alerts).length;
-  const lines = [...ctx.lines, `open forged alerts: ${open}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
+  const alerts = Object.values(ctx.state.alerts);
+  const down = Object.entries(ctx.state.health).filter(([, h]) => h.down).map(([k]) => k);
+  // Paul (18.12.2026): no daily message when all is well; a reminder only while something is still wrong.
+  if (!alerts.length && !down.length && !ctx.state.retry.length) {
+    ctx.state.lastAliveDay = today;
+    ctx.dirty = true;
+    return;
+  }
+  const red = alerts.filter((a) => !a.every).length;
+  const lines = [...ctx.lines, ...(down.length ? [`still failing: ${down.join(", ")}`] : []), `open red alerts: ${red}`, `records nobody confirmed: ${alerts.length - red}`, `waiting for a listing: ${Object.keys(ctx.state.pending).length}`];
   if (ctx.state.retry.length) lines.push(`messages a chat has not received yet: ${ctx.state.retry.length}`);
   await deliver(ctx, msg(ctx.cfg.lang, "daily", { lines: lines.join("\n") }));
-  ctx.state.lastAliveDay = today;
+  ctx.state.lastAliveDay = today; // only after it went out: a failed send is tried again next run
   ctx.dirty = true;
   ctx.sentCount++;
 }

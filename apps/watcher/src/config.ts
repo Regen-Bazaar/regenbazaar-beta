@@ -22,7 +22,8 @@ export interface ChainConfig {
   maxChunks: number; // requests per chain and run (catch-up after a missed run)
   eas: Hex;
   schemaUID: Hex;
-  contracts: WatchedContract[]; // token, sale, marketplace, timelock, resolver: admin events are read from these
+  contracts: WatchedContract[]; // token, sale, marketplace, timelock, resolver, both Safes: admin events are read from these
+  coinDecimals?: Record<string, number>; // sale coins that do not have 6 decimals, by lower-case address
   gasWallets: GasWallet[];
   recorder: boolean; // the site's recorder must be advancing on this chain
 }
@@ -34,6 +35,7 @@ export interface WatcherConfig {
   dailyHourUtc: number;
   graceSec: number; // wait for the site's listing before calling a record forged
   repeatSec: number; // forged alert repeats this often until confirmed
+  confirmSec: number; // a new record is sent again this often until a person confirms it
   recorderMaxAgeSec: number;
   siteFailsBeforeAlert: number;
 }
@@ -88,6 +90,7 @@ export const CONFIG: WatcherConfig = {
   dailyHourUtc: 6,
   graceSec: 300,
   repeatSec: 300,
+  confirmSec: 4 * 3600,
   recorderMaxAgeSec: 1200,
   siteFailsBeforeAlert: 3,
 };

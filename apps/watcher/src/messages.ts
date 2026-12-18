@@ -6,8 +6,26 @@ type Params = Record<string, unknown>;
 
 const T: Record<string, Record<Lang, string>> = {
   impactListed: {
-    ru: "🟢 <b>Новая запись об эффекте</b> ({chain}). Сайт её знает: {_site}. {_onSale}\nЗапись в сети: {_tx}",
-    en: "🟢 <b>New impact record</b> ({chain}). The site lists it: {_site}. {_onSale}\nOn-chain record: {_tx}",
+    ru: "🟡 <b>Новая запись об эффекте: подтвердите</b> ({chain}). Сайт её знает: {_site}. {_onSale}\n{_facts}\nВы сами одобряли этот импакт, и кошелёк создателя верный? Нажмите кнопку. Если нет, страж должен поставить паузу, пока продажа не началась. Сообщение повторяется каждые {hours} ч, пока его не подтвердят.\nЗапись в сети: {_tx}",
+    en: "🟡 <b>New impact record: please confirm</b> ({chain}). The site lists it: {_site}. {_onSale}\n{_facts}\nDid you approve this impact, and is the creator's wallet right? Press the button. If not, a guardian must pause before the sale starts. This repeats every {hours} h until someone confirms.\nOn-chain record: {_tx}",
+  },
+  facts: {
+    ru: "В сети записано: создатель <code>{creator}</code>, Impact Value {iv}, уровень P{proof}{_sale}{_partner}.",
+    en: "Recorded on the chain: creator <code>{creator}</code>, Impact Value {iv}, level P{proof}{_sale}{_partner}.",
+  },
+  factsSale: { ru: ", до {n} шт. не дешевле {min} USD", en: ", up to {n} editions at no less than {min} USD" },
+  factsPartner: { ru: ", партнёр <code>{partner}</code>", en: ", partner <code>{partner}</code>" },
+  factsNone: {
+    ru: "Данные записи прочитать из сети не удалось: откройте запись в сети и сверьте кошелёк.",
+    en: "The record could not be read from the chain: open the on-chain record and check the wallet.",
+  },
+  soldPrice: {
+    ru: "🔴🔴 <b>Продажа дешевле одобренной цены</b> ({chain}). Куплено {n} шт. за {paid} USD. Одобренная цена около {expected} USD за штуку, минимум в записи {min} USD. Возможно, украден ключ подписи: страж должен поставить паузу. Сообщение повторяется, пока кто-то не нажмёт кнопку.\nНомер: <code>{uid}</code> {_tx}",
+    en: "🔴🔴 <b>Sold below the approved price</b> ({chain}). {n} editions for {paid} USD. The approved price is about {expected} USD each, the recorded minimum {min} USD. The signer key may be stolen: a guardian should pause. This repeats until someone presses the button.\nId: <code>{uid}</code> {_tx}",
+  },
+  safeChanged: {
+    ru: "🔴 <b>Изменён состав или настройка Safe</b> ({chain}): {contract}, {what}: {value}. {_tx}",
+    en: "🔴 <b>A Safe was changed</b> ({chain}): {contract}, {what}: {value}. {_tx}",
   },
   impactUnchecked: {
     ru: "🟠 <b>Новая запись об эффекте</b> ({chain}). Сайт не отвечает, листинг проверить не удалось. Проверьте вручную.\nЗапись в сети: {_tx}",
@@ -99,8 +117,8 @@ const T: Record<string, Record<Lang, string>> = {
   },
   rpcUp: { ru: "🟢 Сеть {chain} снова читается.", en: "🟢 {chain} is readable again." },
   daily: {
-    ru: "🟢 <b>Я жив.</b> Наблюдатель Regen Bazaar работает.\n{lines}",
-    en: "🟢 <b>I am alive.</b> The Regen Bazaar watcher is running.\n{lines}",
+    ru: "🟠 <b>Не всё исправлено.</b> Ежедневное напоминание наблюдателя Regen Bazaar.\n{lines}",
+    en: "🟠 <b>Not everything is fixed.</b> Daily reminder from the Regen Bazaar watcher.\n{lines}",
   },
   acked: { ru: "✅ Принято: {who}", en: "✅ Seen by {who}" },
 };

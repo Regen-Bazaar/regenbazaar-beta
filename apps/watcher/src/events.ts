@@ -17,6 +17,15 @@ export const TOPIC = {
   Upgraded: "0xbc7cd75a20ee27fd9adebab32041f755214dbc6bffa90cc0225b39da2e5c2d3b",
   FeeRecipientUpdated: "0x7a7b5a0a132f9e0581eb8527f66eae9ee89c2a3e79d4ac7e41a1f1f4d48a7fc2",
   CurrencyAllowed: "0x7f9c925d65de277c6a816caf8c29947b41bc528dc4c6a454fb1b58ad9a703d18",
+  Sold: "0x8c517a0b10fda6f7e9f35611e58c465ad3c4d7c90e3ac1a80210d0c235d2051b",
+  AddedOwner: "0x9465fa0c962cc76958e6373a993326400c1c94f8be2fe3a952adfa7f60b2ea26",
+  RemovedOwner: "0xf8d49fc529812e9a7c5c50e69c20f0dccc0db8fa95c98bc58cc9a4f1c1299eaf",
+  ChangedThreshold: "0x610f7ff2b304ae8903c3de74c60c6ab1f7d6226b3f52c5161905bb5ad4039c93",
+  EnabledModule: "0xecdf3a3effea5783a3c4c2140e677577666428d44ed9d474a0b3a4c9943f8440",
+  DisabledModule: "0xaab4fa2b463f581b2b32cb3b7e3b704b9ce37cc209b5fb4d77e593ace4054276",
+  ChangedGuard: "0x1151116914515bc0891ff9047a6cb32cf902546f83066499bcf8ba33d2353fa2",
+  ChangedModuleGuard: "0xcd1966d6be16bc0c030cc741a06c6e0efaf8d00de2c8b6a9e11827e125de8bb8",
+  ChangedFallbackHandler: "0x5ac6c46c93c8d0e53714ba3b53db3e7c046da994313d7ed0d192028bc7c228b0",
 } as const;
 
 export const SIGNATURE: Record<keyof typeof TOPIC, string> = {
@@ -34,7 +43,21 @@ export const SIGNATURE: Record<keyof typeof TOPIC, string> = {
   Upgraded: "Upgraded(address)",
   FeeRecipientUpdated: "FeeRecipientUpdated(address)",
   CurrencyAllowed: "CurrencyAllowed(address,bool)",
+  Sold: "Sold(uint256,address,address,uint256,address,(uint256,uint256,uint256,uint256,address,address))",
+  AddedOwner: "AddedOwner(address)",
+  RemovedOwner: "RemovedOwner(address)",
+  ChangedThreshold: "ChangedThreshold(uint256)",
+  EnabledModule: "EnabledModule(address)",
+  DisabledModule: "DisabledModule(address)",
+  ChangedGuard: "ChangedGuard(address)",
+  ChangedModuleGuard: "ChangedModuleGuard(address)",
+  ChangedFallbackHandler: "ChangedFallbackHandler(address)",
 };
+
+/** A Safe's own changes: who controls it. The value is one word, indexed or not depending on the Safe version. */
+export const SAFE_CHANGES: Record<string, string> = Object.fromEntries(
+  (["AddedOwner", "RemovedOwner", "ChangedThreshold", "EnabledModule", "DisabledModule", "ChangedGuard", "ChangedModuleGuard", "ChangedFallbackHandler"] as const).map((n) => [TOPIC[n], n]),
+);
 
 /** Events read from our own contracts (everything except the EAS record, which is filtered by schema). */
 export const OWN_TOPICS: string[] = Object.entries(TOPIC)
@@ -45,6 +68,7 @@ export const ROLE_NAMES: Record<string, string> = {
   "0x0000000000000000000000000000000000000000000000000000000000000000": "DEFAULT_ADMIN_ROLE",
   "0xca77cd8f9856ef5fcd36f6b15bf469fe216c2f9114f60dd031f0a2b97b67aaa9": "ATTESTER_ROLE",
   "0x55435dd261a4b9b3364963f7738a7a662ad9c84396d64be3365284bb7f0a5041": "GUARDIAN_ROLE",
+  "0x8ec07e268e32cae7f300b49ad34f20106d088445cb9d9b2d62cbd864638308b2": "PAYER_ROLE",
   "0xe2f4eaae4a9751e85a3e4a7b9587827a877f29914755229b07a7b2da98285f70": "SIGNER_ROLE",
   "0x9f2df0fed2c77648de5860a4cc508cd0818c85b8b8a1ab4ceeef8d981c8956a6": "MINTER_ROLE",
   "0x189ab7a9244df0848122154315af71fe140f3db0fe014031783b0946b8c9d2e3": "UPGRADER_ROLE",
@@ -126,6 +150,59 @@ export function describeCall(calldata: string): CallInfo {
     }
   }
   return { selector, fn, args };
+}
+
+export const GET_ATTESTATION = "0xa3112a64"; // getAttestation(bytes32)
+
+/** What a record says, read from the chain and not from the site. */
+export interface Claim {
+  creator: string;
+  impactValue: bigint; // 18 decimals
+  proofLevel: number;
+  partner: string | null;
+  sale: { maxEditions: bigint; minPriceUsd: bigint } | null; // price with 6 decimals; null before generation 5
+}
+
+/** EAS getAttestation(uid) -> the claim in its data. null = no such record, or not a shape we know. */
+export function decodeClaim(answer: string, schemaUID: string): Claim | null {
+  if (!isHex(answer) || answer.length < 2 + 64 * 12) return null;
+  if (word(answer, 2).toLowerCase() !== schemaUID.toLowerCase()) return null; // 0: offset, 1: uid, 2: schema ... 10: data offset
+  const lenIdx = 1 + Number(numOf(word(answer, 10))) / 32;
+  if (!Number.isInteger(lenIdx) || lenIdx < 11 || lenIdx > 64) return null;
+  const len = Number(numOf(word(answer, lenIdx)));
+  const start = 2 + 64 * (lenIdx + 1);
+  if (!Number.isSafeInteger(len) || len < 32 * 8 || answer.length < start + len * 2) return null;
+  const d = "0x" + answer.slice(start, start + len * 2);
+  const head = Number(numOf(word(d, 2))) / 32; // the first text starts right after the fixed part: 8 words, or 14 in generation 5
+  if (head !== 8 && head !== 14) return null;
+  const partner = addrOf(word(d, 6));
+  return {
+    creator: addrOf(word(d, 0)),
+    impactValue: numOf(word(d, 1)),
+    proofLevel: Number(numOf(word(d, 3))),
+    partner: /^0x0{40}$/.test(partner) ? null : partner,
+    sale: head === 14 ? { maxEditions: numOf(word(d, 8)), minPriceUsd: numOf(word(d, 9)) } : null,
+  };
+}
+
+/**
+ * The recorded minimum is half of the first approved price, rounded down. A record reused after a failed listing may be
+ * listed higher (never lower), so only a sale below twice the minimum was not made by the site: that is what a stolen
+ * signer key would do.
+ */
+export function soldAtApprovedPrice(total: bigint, amount: bigint, coinDecimals: number, minPriceUsd: bigint): boolean {
+  if (amount === 0n || coinDecimals < 6) return false;
+  const unit = amount * 10n ** BigInt(coinDecimals - 6);
+  if (total % unit) return false;
+  const price = total / unit;
+  return price >= 2n * minPriceUsd || (minPriceUsd === 1n && price === 1n);
+}
+
+/** A number with `decimals` decimals as short text: 12.5, never 12.500000. */
+export function decimal(v: bigint, decimals: number): string {
+  const s = v.toString().padStart(decimals + 1, "0");
+  const frac = s.slice(-decimals).slice(0, 6).replace(/0+$/, "");
+  return s.slice(0, -decimals) + (frac ? "." + frac : "");
 }
 
 export interface ScheduledCall {
