@@ -59,6 +59,22 @@ function Shot({ fig, n }: { fig: Fig; n?: number }) {
   );
 }
 
+function Notes({ notes }: { notes?: Part[][] }) {
+  if (!notes?.length) return null;
+  return (
+    <ul className="qf-notes">
+      {notes.map((n, j) => (
+        <li key={j}>
+          <Icon name="alert" className="ic-sm" />
+          <span>
+            <Parts parts={n} />
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 export function QfGuide({ lang }: { lang: Lang }) {
   const t = TEXT[lang];
   const [s1, s2, s3] = t.steps;
@@ -122,6 +138,7 @@ export function QfGuide({ lang }: { lang: Lang }) {
             <Shot key={f.img} fig={f} />
           ))}
         </div>
+        <Notes notes={s1.notes} />
       </section>
 
       <section className="qf-step qf-c2" id="step-2">
@@ -208,18 +225,7 @@ export function QfGuide({ lang }: { lang: Lang }) {
             <Shot key={f.img} fig={f} n={i + 1} />
           ))}
         </div>
-        {s3.notes && (
-          <ul className="qf-notes">
-            {s3.notes.map((n, j) => (
-              <li key={j}>
-                <Icon name="alert" className="ic-sm" />
-                <span>
-                  <Parts parts={n} />
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <Notes notes={s3.notes} />
       </section>
 
       <section className="qf-know">

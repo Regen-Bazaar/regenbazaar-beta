@@ -97,6 +97,7 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Get a wallet ready",
         line: ["$1 or more on one of these 7 networks, plus a little for the fee."],
         figs: [{ ...IMG.chains, alt: "Giveth's chain list: Ethereum, Optimism, Gnosis Chain, Polygon, Arbitrum One, Base, Celo", cap: ["The networks Giveth takes in this round"] }],
+        notes: [["If this wallet receives donations for any project on Giveth, support from a different wallet: Giveth won't count it toward QF matching."]],
       },
       {
         title: "Get eligible",
@@ -179,6 +180,7 @@ export const TEXT: Record<Lang, GuideText> = {
         title: "Подготовьте кошелёк",
         line: ["От $1 в одной из этих 7 сетей и немного на комиссию."],
         figs: [{ ...IMG.chains, alt: "Список сетей Giveth: Ethereum, Optimism, Gnosis Chain, Polygon, Arbitrum One, Base, Celo", cap: ["Сети, которые Giveth принимает в этом раунде"] }],
+        notes: [["Если на этот кошелёк получает поддержку любой проект на Giveth, поддерживайте с другого кошелька: Giveth не засчитает такую поддержку в матчинг QF."]],
       },
       {
         title: "Пройдите проверку",
