@@ -489,3 +489,21 @@ test("a change of a Safe's owners or threshold reaches Telegram, whatever the Sa
   assert.equal(t.length, 3);
   assert.ok(t[0].includes(ADDR(0xa1)) && t[1].includes(ADDR(0xa2)) && t[2].includes("ChangedThreshold: 1"), t.join(" | "));
 });
+
+test("finished runs leave a mark for the server's uptime check at least every 10 minutes", async () => {
+  const w = new World();
+  const env = mkEnv();
+  const last = () => Math.max(Number(env.STATE.m.get("beat") ?? 0), Number(JSON.parse(env.STATE.m.get("state") ?? "{}").lastFlush ?? 0));
+  for (let i = 0; i < 120; i++) {
+    w.advance(60, 60);
+    await run(w, env);
+    assert.ok(w.now / 1000 - last() < 600, `stale at minute ${i}`);
+  }
+  // nodes down: no blocks are read and nothing is saved, the mark still moves
+  w.node = { "https://rpc1.test": "fail", "https://rpc2.test": "fail" };
+  for (let i = 0; i < 40; i++) {
+    w.advance(60, 0);
+    await run(w, env);
+    assert.ok(w.now / 1000 - last() < 660, `stale with nodes down at minute ${i}`);
+  }
+});

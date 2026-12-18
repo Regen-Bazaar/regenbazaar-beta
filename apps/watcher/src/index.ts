@@ -17,6 +17,13 @@ export default {
   async fetch(req: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(req.url);
     if (req.method === "POST" && url.pathname === "/telegram") return handleTelegram(req, withStore(env), deps);
+    if (req.method === "GET" && url.pathname === "/alive") {
+      const store = withStore(env).STATE;
+      const [beat, state] = await Promise.all([store.get("beat"), store.get("state")]);
+      let flushed = 0;
+      try { flushed = Number((JSON.parse(state ?? "{}") as { lastFlush?: number }).lastFlush ?? 0); } catch { /* unreadable: beat only */ }
+      return Response.json({ last: Math.max(Number(beat ?? 0), flushed) }, { headers: { "cache-control": "no-store" } });
+    }
     return new Response("not found", { status: 404 });
   },
 };
